@@ -92,10 +92,17 @@ function ArtworkImageComponent({
       placeholder="empty"
       referrerPolicy="no-referrer"
       className={`${className} artwork-image ${loaded ? 'artwork-image-loaded' : 'artwork-image-loading'}`.trim()}
-      onLoad={() => setLoaded(true)}
+      onLoad={() => {
+        setLoaded((prev) => (prev ? prev : true))
+      }}
       onError={() => {
         setLoaded(false)
-        setCandidateIndex((current) => Math.min(current + 1, candidates.length - 1))
+        setCandidateIndex((current) => {
+          if (current + 1 < candidates.length) {
+            return current + 1
+          }
+          return current
+        })
       }}
     />
   )

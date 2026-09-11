@@ -92,14 +92,21 @@ export function HomeDeduplicationProvider({ children }: { children: React.ReactN
  */
 export function useDeduplicatedSection(index = 0, rawSection: HomeSection | null): HomeSection | null {
   const context = useContext(HomeDeduplicationContext)
+  const registerSection = context?.registerSection
+
+  const sectionId = rawSection?.id ?? ''
+  const sectionItemIds = useMemo(() => {
+    return rawSection?.items ? rawSection.items.map((i) => i.id).join(',') : ''
+  }, [rawSection])
 
   useEffect(() => {
-    if (!context) return
-    context.registerSection(index, rawSection)
+    if (!registerSection) return
+    registerSection(index, rawSection)
     return () => {
-      context.registerSection(index, null)
+      registerSection(index, null)
     }
-  }, [context, index, rawSection])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerSection, index, sectionId, sectionItemIds])
 
   if (!context) {
     // If not within HomeDeduplicationProvider, safely return single-section deduplicated items
