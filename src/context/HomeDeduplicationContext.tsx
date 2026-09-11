@@ -14,16 +14,29 @@ export function HomeDeduplicationProvider({ children }: { children: React.ReactN
 
   const registerSection = useCallback((index: number, section: HomeSection | null) => {
     setSectionsMap((prev) => {
-      const next = new Map(prev)
       if (!section) {
+        if (!prev.has(index)) return prev
+        const next = new Map(prev)
         next.delete(index)
-      } else {
-        const existing = next.get(index)
-        // Only update state if reference or items changed to prevent unnecessary re-renders
-        if (existing !== section) {
-          next.set(index, section)
-        }
+        return next
       }
+
+      const existing = prev.get(index)
+      if (existing === section) {
+        return prev
+      }
+
+      if (
+        existing &&
+        existing.id === section.id &&
+        existing.items.length === section.items.length &&
+        existing.items.every((item, i) => item.id === section.items[i]?.id)
+      ) {
+        return prev
+      }
+
+      const next = new Map(prev)
+      next.set(index, section)
       return next
     })
   }, [])
