@@ -2,13 +2,15 @@ import { useInView } from 'react-intersection-observer'
 import type { HomeFeedConfig } from '../services/recommendationService'
 import SectionSlider from './SectionSlider'
 import { useHomeSection } from '../hooks/useHomeSection'
+import { useDeduplicatedSection } from '../context/HomeDeduplicationContext'
 
 interface LazySectionProps {
   config: HomeFeedConfig
+  index?: number
   eager?: boolean
 }
 
-export default function LazySection({ config, eager = false }: LazySectionProps) {
+export default function LazySection({ config, index = 0, eager = false }: LazySectionProps) {
   const { ref, inView } = useInView({
     triggerOnce: true,
     rootMargin: '200px 0px', // Load before it comes into view
@@ -18,7 +20,8 @@ export default function LazySection({ config, eager = false }: LazySectionProps)
   // Note: if there is offline cache, initialData will synchronously populate `data`, 
   // ensuring the section renders instantly without a skeleton, while the network request
   // waits until `enabled` is true to revalidate.
-  const { data: section, isLoading } = useHomeSection(config, eager || inView)
+  const { data: rawSection, isLoading } = useHomeSection(config, eager || inView)
+  const section = useDeduplicatedSection(index, rawSection ?? null)
 
   // Only show skeleton if we have NO data AND it's still loading the initial fetch.
   // If we have stale data, it renders immediately (SWR).
@@ -35,7 +38,7 @@ export default function LazySection({ config, eager = false }: LazySectionProps)
     )
   }
 
-  if (!section) return <div ref={ref} /> // Empty div so intersection observer still has a target if data is null
+  if (!section || section.items.length === 0) return <div ref={ref} /> // Empty div so intersection observer still has a target if data is null or empty
 
   return (
     <div ref={ref}>

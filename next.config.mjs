@@ -3,7 +3,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
-const saavnApiOrigin = (process.env.NEXT_PUBLIC_SAAVN_API_URL || 'https://saavn.sumit.co').replace(/\/+$/, '')
+const rawApiUrl = process.env.NEXT_PUBLIC_SAAVN_API_URL?.trim()
+const isValidApiUrl = Boolean(rawApiUrl && (rawApiUrl.startsWith('http://') || rawApiUrl.startsWith('https://')) && !rawApiUrl.includes('your-saavn-api-url'))
+const saavnApiOrigin = (isValidApiUrl ? rawApiUrl : 'https://saavn.sumit.co').replace(/\/+$/, '')
 const hasSentryAuth = Boolean(process.env.SENTRY_AUTH_TOKEN)
 const sentryTunnelRoute = process.env.SENTRY_TUNNEL_ROUTE?.trim() || undefined
 
@@ -15,7 +17,6 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Content-Security-Policy', value: "default-src 'self' 'unsafe-inline' 'unsafe-eval' https: wss: data: blob:;" }
 ]
 
 /** @type {import('next').NextConfig} */

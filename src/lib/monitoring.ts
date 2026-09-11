@@ -49,12 +49,13 @@ export async function auditLog(eventType: SecurityEventType, metadata: Record<st
       })
       await captureAppError(error, { eventType, metadata })
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null
     console.warn('Supabase Error (auditLog catch)', {
-      code: err?.code,
-      message: err?.message,
-      details: err?.details,
-      hint: err?.hint
+      code: errorObj?.code,
+      message: errorObj?.message,
+      details: errorObj?.details,
+      hint: errorObj?.hint,
     })
     // Monitoring must never affect the user-facing request or flood the Next.js
     // development error overlay when the logging backend is unavailable.

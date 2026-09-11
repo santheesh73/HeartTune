@@ -1,5 +1,4 @@
-import { useEffect, useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from '../context/LanguageContext'
@@ -7,10 +6,9 @@ import { useLanguage } from '../context/LanguageContext'
 import { generateHomeFeedConfigs, clearRecommendationsCache, type HomeFeedConfig } from '../services/recommendationService'
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
 import LazySection from '../components/LazySection'
+import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
 
 export default function Home() {
-
-  const navigate = useNavigate()
   const { user } = useAuth()
   const { language } = useLanguage()
   
@@ -71,21 +69,23 @@ export default function Home() {
 
 
 
-      <div className="flex flex-col gap-2">
-        {configs.map((config, i) => (
-          <motion.div 
-            key={config.id || `section-${i}`}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.05 }}
-          >
-            <LazySection config={config} eager={i < 4} />
-          </motion.div>
-        ))}
+      <HomeDeduplicationProvider>
+        <div className="flex flex-col gap-2">
+          {configs.map((config, i) => (
+            <motion.div 
+              key={config.id || `section-${i}`}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+            >
+              <LazySection config={config} index={i} eager={i < 4} />
+            </motion.div>
+          ))}
 
-        {/* Preserve original language-specific album blocks */}
-        {language === 'tamil' ? <TamilArtistAlbums /> : null}
-      </div>
+          {/* Preserve original language-specific album blocks */}
+          {language === 'tamil' ? <TamilArtistAlbums /> : null}
+        </div>
+      </HomeDeduplicationProvider>
     </div>
   )
 }

@@ -11,7 +11,15 @@ export async function updateSession(request: NextRequest) {
     },
   })
 
-  if (!supabaseUrl || !supabaseKey) {
+  const isConfigured = Boolean(
+    supabaseUrl &&
+    supabaseKey &&
+    !supabaseUrl.includes('your-supabase-url') &&
+    !supabaseKey.includes('your-supabase') &&
+    (supabaseUrl.startsWith('http://') || supabaseUrl.startsWith('https://'))
+  )
+
+  if (!isConfigured) {
     return { response, user: null }
   }
 

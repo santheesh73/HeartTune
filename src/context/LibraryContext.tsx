@@ -18,8 +18,8 @@ import { getAllDownloads, getDownload, removeDownload, saveDownload } from '../u
 import type { Album, UserPlaylist } from '../types'
 import { getUserPlaylists } from '../services/playlistService'
 import { getLikedAlbums, addLikedAlbum, removeLikedAlbum } from '../services/likedAlbumsService'
-import { getArtworkUrl, FALLBACK_ARTWORK_URL } from '../lib/utils/artwork'
-import { getLyrics } from '../api/lyrics'
+import { getArtworkUrl, FALLBACK_ARTWORK_URL, mirrorArtworkUrl, resizeArtworkUrl } from '../lib/utils/artwork'
+import { getLyrics, type LyricsData } from '../api/lyrics'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 
 interface LibraryContextType {
@@ -191,26 +191,44 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const artworkUrl = getArtworkUrl(resolved.image, '500x500')
       let artworkBlob: Blob | undefined
       if (artworkUrl && artworkUrl !== FALLBACK_ARTWORK_URL) {
-        try {
-          const artRes = await fetch(artworkUrl)
-          if (artRes.ok) {
-            artworkBlob = await artRes.blob()
-            // Put it in cache for service worker matching
-            try {
-              const imgCache = await window.caches.open('hearttune-images-v3')
-              await imgCache.put(artworkUrl, new Response(artworkBlob.slice(), {
-                headers: { 'Content-Type': artworkBlob.type }
-              }))
-            } catch (err) {
-              console.warn('Failed to cache artwork in window caches', err)
+        const fetchUrls = [
+          artworkUrl,
+          mirrorArtworkUrl(artworkUrl, '500x500'),
+          `/api/artwork?url=${encodeURIComponent(artworkUrl)}`,
+        ].filter(Boolean)
+
+        for (const candidate of fetchUrls) {
+          try {
+            const artRes = await fetch(candidate)
+            if (artRes.ok) {
+              const b = await artRes.blob()
+              if (b && b.size > 0) {
+                artworkBlob = b
+                try {
+                  const imgCache = await window.caches.open('hearttune-images-v3')
+                  const cachedUrls = new Set([artworkUrl, candidate])
+                  for (const s of ['500x500', '150x150', '50x50']) {
+                    const r = resizeArtworkUrl(artworkUrl, s)
+                    if (r) cachedUrls.add(r)
+                  }
+                  for (const cUrl of cachedUrls) {
+                    await imgCache.put(cUrl, new Response(artworkBlob.slice(), {
+                      headers: { 'Content-Type': artworkBlob.type || 'image/jpeg' }
+                    }))
+                  }
+                } catch (err) {
+                  console.warn('Failed to cache artwork in window caches', err)
+                }
+                break
+              }
             }
+          } catch (err) {
+            console.warn('Failed to fetch artwork blob candidate during download', candidate, err)
           }
-        } catch (err) {
-          console.warn('Failed to fetch artwork blob during download', err)
         }
       }
 
-      let lyrics: any = null
+      let lyrics: LyricsData | null = null
       const artistName = resolved.artists?.primary?.[0]?.name || ''
       if (artistName) {
         try {

@@ -1,3 +1,4 @@
+import type { Song } from '../types'
 import { isOffline } from './serviceUtils'
 
 const SYNC_QUEUE_KEY = 'hearttune_sync_queue'
@@ -6,7 +7,7 @@ export interface SyncItem {
   id: string
   type: 'like' | 'unlike' | 'recently_played' | 'download_metadata' | 'remove_download_metadata'
   userId: string
-  payload: any
+  payload: Song | { id: string }
   timestamp: number
 }
 
@@ -76,23 +77,23 @@ export async function processSyncQueue() {
 
       try {
         if (item.type === 'like') {
-          await likeSong(item.userId, item.payload, true)
+          await likeSong(item.userId, item.payload as unknown as Song, true)
         } else if (item.type === 'unlike') {
-          await unlikeSong(item.userId, item.payload.id, true)
+          if (item.payload.id) await unlikeSong(item.userId, item.payload.id, true)
         } else if (item.type === 'recently_played') {
-          await addRecentlyPlayed(item.userId, item.payload, true)
+          await addRecentlyPlayed(item.userId, item.payload as unknown as Song, true)
         } else if (item.type === 'download_metadata') {
-          await saveDownloadMetadata(item.userId, item.payload, true)
+          await saveDownloadMetadata(item.userId, item.payload as unknown as Song, true)
         } else if (item.type === 'remove_download_metadata') {
-          await removeDownloadMetadata(item.userId, item.payload.id, true)
+          if (item.payload.id) await removeDownloadMetadata(item.userId, item.payload.id, true)
         }
 
         const idx = nextQueue.findIndex((x) => x.id === item.id)
         if (idx !== -1) nextQueue.splice(idx, 1)
         saveSyncQueue(nextQueue)
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.warn(`Sync failed for item ${item.type}:`, err)
-        const msg = (err?.message || '').toLowerCase()
+        const msg = (err instanceof Error ? err.message : '').toLowerCase()
         const isNetErr = msg.includes('fetch') || msg.includes('network') || msg.includes('supabase')
         if (isOffline() || isNetErr) {
           break

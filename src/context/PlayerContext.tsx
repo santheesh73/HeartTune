@@ -71,6 +71,7 @@ interface PlayerProgressContextType {
 const PlayerContext = createContext<PlayerContextType | null>(null)
 const PlayerProgressContext = createContext<PlayerProgressContextType | null>(null)
 
+const CACHE_EXPIRY = 60 * 60 * 1000 // 1 hour
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
@@ -99,12 +100,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const currentSongRef = useRef<Song | null>(currentSong)
   const progressRef = useRef(progress)
   const isPlayingRef = useRef(isPlaying)
+  const userRef = useRef(user)
   
-  // Refs for media session callbacks
+  // Refs for media session callbacks and hoisted handlers
   const togglePlayRef = useRef<() => void>(() => {})
   const playNextRef = useRef<() => void | Promise<void>>(() => {})
   const playPrevRef = useRef<() => void>(() => {})
   const seekRef = useRef<(t: number) => void>(() => {})
+  const preloadNextTrackRef = useRef<() => Promise<void>>(async () => {})
+  const loadAndPlayRef = useRef<(song: Song, forceResumeProgress?: boolean) => Promise<boolean>>(async () => false)
   
   const autoRecommendationLoadingRef = useRef(false)
   const isAdvancingRef = useRef(false)
@@ -114,7 +118,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // In-memory cache for resolved stream URLs
   // Map of songId -> { url: string, song: Song, expiresAt: number }
   const streamCacheRef = useRef<Map<string, { url: string; song: Song; expiresAt: number }>>(new Map())
-  const CACHE_EXPIRY = 60 * 60 * 1000 // 1 hour
+
+  useEffect(() => {
+    userRef.current = user
+  }, [user])
 
   // Sync state changes with refs
   useEffect(() => {
@@ -204,7 +211,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         try {
           const related = await searchRelatedSongs(artist, 20)
           recommendations = filterFullSongs(related.results).filter(s => !excludedIds.has(s.id))
-        } catch {}
+        } catch {
+          // Ignore related song fetch errors
+        }
       }
 
       // 2. Try trending in the same language as fallback
@@ -212,7 +221,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         try {
           const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
           recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(s => !excludedIds.has(s.id))
-        } catch {}
+        } catch {
+          // Ignore trending fetch errors
+        }
       }
 
       if (recommendations.length > 0) {
@@ -225,7 +236,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           
           // Trigger preload of the first newly added song
           setTimeout(() => {
-            void preloadNextTrack()
+            void preloadNextTrackRef.current?.()
           }, 500)
 
           return nextQueue
@@ -363,19 +374,31 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       // Trigger background preloading for the next track after playback begins
       setTimeout(() => {
-        void preloadNextTrack()
+        void preloadNextTrackRef.current?.()
       }, 1500)
 
-      if (user) {
-        void addRecentlyPlayed(user.id, resolvedSong).catch((error) => {
+      const currentUser = userRef.current
+      if (currentUser) {
+        void addRecentlyPlayed(currentUser.id, resolvedSong).catch((error) => {
           if (!isOfflineError(error)) {
             console.warn('Unable to store recently played song:', error)
           }
         })
+        void fetch('/api/interaction', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.id,
+            trackId: resolvedSong.id,
+            eventType: 'play',
+            song: resolvedSong,
+          }),
+        }).catch(() => {})
       }
       return true
-    } catch (error: any) {
-      if (error.name !== 'AbortError') {
+    } catch (error: unknown) {
+      const isAbort = error instanceof Error && error.name === 'AbortError'
+      if (!isAbort) {
         console.warn('Unable to play song:', error)
         
         // Retry logic: up to 2 attempts for transient stream load failures
@@ -383,7 +406,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           retryCountRef.current += 1
           console.log(`Retrying stream load (attempt ${retryCountRef.current})...`)
           await new Promise(resolve => setTimeout(resolve, 1000))
-          return loadAndPlay(song, forceResumeProgress)
+          return loadAndPlayRef.current(song, forceResumeProgress)
         }
       }
 
@@ -391,7 +414,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       retryCountRef.current = 0
 
       // Skip broken tracks automatically
-      if (error.name !== 'AbortError') {
+      if (!isAbort) {
         console.log('Skipping broken/unavailable track...')
         setTimeout(() => {
           void playNextRef.current?.()
@@ -399,7 +422,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       return false
     }
-  }, [updateDuration, updateMediaSession, user, preloadNextTrack])
+  }, [updateDuration, updateMediaSession])
 
   const playSmartAutoplay = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -423,7 +446,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         try {
           const related = await searchRelatedSongs(artist, 20)
           recommendations = filterFullSongs(related.results).filter(s => !excludedIds.has(s.id))
-        } catch {}
+        } catch {
+          // Ignore related song fetch failure
+        }
       }
 
       // 2. Try trending in current language
@@ -431,7 +456,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         try {
           const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
           recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(s => !excludedIds.has(s.id))
-        } catch {}
+        } catch {
+          // Ignore trending fetch failure
+        }
       }
 
       if (!recommendations.length) {
@@ -468,8 +495,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const idx = queueIndexRef.current
     const sh = shuffleRef.current
     const rep = repeatRef.current
+    const currentUser = userRef.current
 
     try {
+      if (currentUser?.id && currentSongRef.current && progressRef.current < (currentSongRef.current.duration || 1) * 0.8) {
+        void fetch('/api/interaction', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.id,
+            trackId: currentSongRef.current.id,
+            eventType: 'skip',
+            song: currentSongRef.current,
+            context: { playbackDuration: progressRef.current },
+          }),
+        }).catch(() => {})
+      }
+
       if (!q.length) {
         await playSmartAutoplay()
         return
@@ -567,18 +609,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             playbackRate: audioRef.current.playbackRate,
             position: time
           })
-        } catch {}
+        } catch {
+          // Ignore media session position state errors
+        }
       }
     }
   }, [])
 
-  // Assign functions to stable refs for Media Session handlers
+  // Assign functions to stable refs for Media Session handlers and callbacks
   useEffect(() => {
     togglePlayRef.current = togglePlay
     playPrevRef.current = playPrev
     seekRef.current = seek
     playNextRef.current = playNextInternal
-  }, [togglePlay, playPrev, seek, playNextInternal])
+    preloadNextTrackRef.current = preloadNextTrack
+    loadAndPlayRef.current = loadAndPlay
+  }, [togglePlay, playPrev, seek, playNextInternal, preloadNextTrack, loadAndPlay])
 
   // Media Session Setup (mounted once)
   useEffect(() => {
@@ -652,7 +698,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               repeat: repeatRef.current
             }))
           }
-        } catch {}
+        } catch {
+          // Ignore storage quota or serialization errors
+        }
 
         if (currentSongRef.current) {
           void updatePlaybackPosition(currentSongRef.current.id, now)
@@ -670,13 +718,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                playbackRate: audio.playbackRate,
                position: audio.currentTime
              })
-           } catch {}
+           } catch {
+             // Ignore media session position state errors
+           }
          }
        }
     }
     
     const onEnd = () => {
       console.log('Audio finished, moving to next track.')
+      const currentUser = userRef.current
+      if (currentUser?.id && currentSongRef.current) {
+        void fetch('/api/interaction', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.id,
+            trackId: currentSongRef.current.id,
+            eventType: 'complete',
+            song: currentSongRef.current,
+          }),
+        }).catch(() => {})
+      }
       const rep = repeatRef.current
       if (rep === 'one' && currentSongRef.current) {
         if (audio) {

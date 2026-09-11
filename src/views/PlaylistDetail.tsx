@@ -44,7 +44,7 @@ export default function PlaylistDetail() {
             created_at: new Date().toISOString(),
             songCount: section.items.length,
             songs: section.items,
-            cover_image: section.items[0]?.image.find((img: any) => img.quality === '500x500')?.url || section.items[0]?.image[0]?.url,
+            cover_image: section.items[0]?.image.find((img) => img.quality === '500x500')?.url || section.items[0]?.image[0]?.url,
           })
           setError(null)
         } else {
@@ -64,7 +64,7 @@ export default function PlaylistDetail() {
     }
 
     void load()
-  }, [id, loadPlaylist])
+  }, [id, loadPlaylist, language])
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
 

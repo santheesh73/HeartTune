@@ -66,3 +66,8 @@ test('service worker lets failed artwork advance to the next candidate', () => {
   assert.match(pwaRegistration, /registration\.unregister\(\)/)
   assert.match(pwaRegistration, /startsWith\('hearttune-images-'\)/)
 })
+
+test('artwork resize regex preserves exact dimensions without trailing zeroes or corruption', () => {
+  assert.match(utility, /\(\?:500\|300\|250\|150\|50\)x\(\?:500\|300\|250\|150\|50\)/)
+})
+

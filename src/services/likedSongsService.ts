@@ -57,6 +57,16 @@ export async function likeSong(userId: string, song: Song, skipQueue = false) {
   
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('hearttune:recommendations-invalidate'))
+    void fetch('/api/interaction', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId,
+        trackId: song.id,
+        eventType: 'save',
+        song,
+      }),
+    }).catch(() => {})
   }
   
   return data

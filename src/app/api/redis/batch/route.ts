@@ -22,7 +22,7 @@ export async function POST(request: Request) {
 
       // mget returns values in the exact same order as keys
       const values = await redis.mget(...keys)
-      const data: Record<string, any> = {}
+      const data: Record<string, unknown> = {}
       
       keys.forEach((key, i) => {
         data[key] = values[i]
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     } 
     
     if (action === 'SET') {
-      const { items } = body as { items: { key: string, value: any, ttlSeconds?: number }[] }
+      const { items } = body as { items: { key: string, value: unknown, ttlSeconds?: number }[] }
       if (!items || !items.length) return NextResponse.json({ success: true })
 
       const p = redis.pipeline()
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
-  } catch (error) {
+  } catch {
     return NextResponse.json({ success: false, data: {} })
   }
 }

@@ -137,7 +137,7 @@ const queryClient = new QueryClient({
       gcTime: 30 * 60 * 1000, // 30 minutes
       refetchOnWindowFocus: false,
       networkMode: 'offlineFirst',
-      retry: (failureCount, error) => {
+      retry: (failureCount) => {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           return false
         }
@@ -162,7 +162,7 @@ export default function App() {
     }
 
     // Subscribe to query cache changes to persist them
-    let timeout: any
+    let timeout: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = queryClient.getQueryCache().subscribe(() => {
       clearTimeout(timeout)
       timeout = setTimeout(() => {

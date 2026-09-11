@@ -1,0 +1,101 @@
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react'
+import type { HomeSection } from '../services/recommendationService'
+import { deduplicateCrossSections, deduplicateItems } from '../lib/recommendation/deduplication/homeDeduplication'
+
+interface HomeDeduplicationContextType {
+  registerSection: (index: number, section: HomeSection | null) => void
+  getDeduplicatedSection: (index: number, fallback: HomeSection | null) => HomeSection | null
+}
+
+const HomeDeduplicationContext = createContext<HomeDeduplicationContextType | null>(null)
+
+export function HomeDeduplicationProvider({ children }: { children: React.ReactNode }) {
+  const [sectionsMap, setSectionsMap] = useState<Map<number, HomeSection>>(new Map())
+
+  const registerSection = useCallback((index: number, section: HomeSection | null) => {
+    setSectionsMap((prev) => {
+      const next = new Map(prev)
+      if (!section) {
+        next.delete(index)
+      } else {
+        const existing = next.get(index)
+        // Only update state if reference or items changed to prevent unnecessary re-renders
+        if (existing !== section) {
+          next.set(index, section)
+        }
+      }
+      return next
+    })
+  }, [])
+
+  // Memoize the globally deduplicated sections map
+  const deduplicatedSectionsMap = useMemo(() => {
+    if (sectionsMap.size === 0) return new Map<number, HomeSection>()
+
+    // Sort registered indexes by priority (ascending index: 0, 1, 2, ...)
+    const sortedIndexes = Array.from(sectionsMap.keys()).sort((a, b) => a - b)
+    const sectionsInOrder = sortedIndexes.map((idx) => sectionsMap.get(idx)!)
+
+    // Run global cross-section deduplication
+    const deduplicated = deduplicateCrossSections(sectionsInOrder)
+
+    const resultMap = new Map<number, HomeSection>()
+    sortedIndexes.forEach((idx, i) => {
+      resultMap.set(idx, deduplicated[i])
+    })
+
+    return resultMap
+  }, [sectionsMap])
+
+  const getDeduplicatedSection = useCallback(
+    (index: number, fallback: HomeSection | null): HomeSection | null => {
+      if (deduplicatedSectionsMap.has(index)) {
+        return deduplicatedSectionsMap.get(index)!
+      }
+      return fallback
+    },
+    [deduplicatedSectionsMap]
+  )
+
+  const value = useMemo(
+    () => ({
+      registerSection,
+      getDeduplicatedSection,
+    }),
+    [registerSection, getDeduplicatedSection]
+  )
+
+  return (
+    <HomeDeduplicationContext.Provider value={value}>
+      {children}
+    </HomeDeduplicationContext.Provider>
+  )
+}
+
+/**
+ * Hook for consuming the global deduplication layer inside a section.
+ * Automatically registers the section with the provider and returns the
+ * deduplicated version of the section.
+ */
+export function useDeduplicatedSection(index = 0, rawSection: HomeSection | null): HomeSection | null {
+  const context = useContext(HomeDeduplicationContext)
+
+  useEffect(() => {
+    if (!context) return
+    context.registerSection(index, rawSection)
+    return () => {
+      context.registerSection(index, null)
+    }
+  }, [context, index, rawSection])
+
+  if (!context) {
+    // If not within HomeDeduplicationProvider, safely return single-section deduplicated items
+    if (!rawSection) return null
+    return {
+      ...rawSection,
+      items: deduplicateItems(rawSection.items),
+    }
+  }
+
+  return context.getDeduplicatedSection(index, rawSection)
+}

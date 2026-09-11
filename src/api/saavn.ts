@@ -1,4 +1,4 @@
-import type { Album, Playlist, Song, ArtistDetail } from '../types'
+import type { Album, Playlist, Song, ArtistDetail, Artist } from '../types'
 import { secureJsonFetch } from '../lib/apiClient'
 import { auditLog, captureAppError } from '../lib/monitoring'
 
@@ -15,7 +15,11 @@ function readEnv(name: string) {
 }
 
 function getApiBase() {
-  return 'https://jiosaavn-api-v4.vercel.app/api'
+  const configured = readEnv('NEXT_PUBLIC_SAAVN_API_URL')
+  if (configured && !configured.includes('your-saavn-api-url')) {
+    return `${trimTrailingSlash(configured)}/api`
+  }
+  return 'https://saavn.sumit.co/api'
 }
 
 const BASE = getApiBase()
@@ -370,6 +374,13 @@ export async function searchAlbumSongs(query: string, language = 'all', limit = 
 export async function searchPlaylists(query: string, page = 1, limit = 12) {
   const data = await fetchApi<{ results: Playlist[]; total: number }>(
     `/search/playlists?query=${encodeURIComponent(query)}&page=${page}&limit=${limit}`
+  )
+  return data
+}
+
+export async function searchArtists(query: string, page = 1, limit = 12) {
+  const data = await fetchApi<{ results: Artist[]; total: number }>(
+    `/search/artists?query=${encodeURIComponent(query)}&page=${page}&limit=${limit}`
   )
   return data
 }

@@ -9,7 +9,13 @@ const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+  supabaseAnonKey &&
+  !supabaseUrl.includes('your-supabase-url') &&
+  !supabaseAnonKey.includes('your-supabase') &&
+  (supabaseUrl.startsWith('http://') || supabaseUrl.startsWith('https://'))
+)
 
 export function getSupabaseClient(): SupabaseClient<Database> {
   if (!isSupabaseConfigured) {

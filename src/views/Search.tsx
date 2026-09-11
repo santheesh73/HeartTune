@@ -1,21 +1,26 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Search as SearchIcon, Music, Disc, Globe2, X } from 'lucide-react'
+import { Search as SearchIcon, Music, Disc, Mic, ListMusic, Globe2, X, Sparkles } from 'lucide-react'
 import {
   ensureMinimumSongs,
   searchSongs,
   searchRelatedSongs,
   searchAlbumSongs,
   searchAlbums,
+  searchArtists,
   getSongSuggestions,
   getArtistNames,
   filterFullSongs,
   preferLanguageSongs,
 } from '../api/saavn'
-import type { Song, Album } from '../types'
+import type { Song, Album, Artist, Playlist, UserPlaylist } from '../types'
 import SongRow from '../components/SongRow'
 import AlbumCard from '../components/AlbumCard'
+import ArtistCard from '../components/ArtistCard'
+import PlaylistCard from '../components/PlaylistCard'
+import TopResultCard from '../components/TopResultCard'
+import type { TopResult } from '../lib/search/types'
 import { useLanguage, type AppLanguage } from '../context/LanguageContext'
 import { usePlayer } from '../context/PlayerContext'
 import SongArtwork from '../components/SongArtwork'
@@ -23,8 +28,9 @@ import { getArtworkUrl } from '../lib/utils/artwork'
 import ArtworkImage from '../components/ArtworkImage'
 import { useAuth } from '../hooks/useAuth'
 import { addSearchHistory } from '../services/searchHistoryService'
+import { executeHybridSearch } from '../lib/search/hybridSearchEngine'
 
-type Tab = 'songs' | 'albums'
+type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
 const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
 
 interface RecentSearchItem {
@@ -108,9 +114,13 @@ export default function Search() {
   const [params, setParams] = useSearchParams()
   const initialQ = params.get('q') || ''
   const [query, setQuery] = useState(initialQ)
-  const [activeTab, setActiveTab] = useState<Tab>('songs')
+  const [activeTab, setActiveTab] = useState<Tab>('all')
+  const [topResult, setTopResult] = useState<TopResult | null>(null)
   const [songs, setSongs] = useState<Song[]>([])
+  const [artists, setArtists] = useState<Artist[]>([])
   const [albums, setAlbums] = useState<Album[]>([])
+  const [playlists, setPlaylists] = useState<(Playlist | UserPlaylist)[]>([])
+  const [relatedSongs, setRelatedSongs] = useState<Song[]>([])
   const [suggestions, setSuggestions] = useState<Song[]>([])
   const [loading, setLoading] = useState(false)
   const [suggestLoading, setSuggestLoading] = useState(false)
@@ -185,13 +195,45 @@ export default function Search() {
         if (requestId !== searchRequestRef.current) return
         setSongs(offlineResults.songs)
         setAlbums(offlineResults.albums)
+        setArtists([])
+        setPlaylists([])
+        setRelatedSongs([])
+        if (offlineResults.songs.length > 0) {
+          setTopResult({
+            type: 'song',
+            id: offlineResults.songs[0].id,
+            title: decodeHtmlEntities(offlineResults.songs[0].name),
+            subtitle: `Song • ${getArtistNames(offlineResults.songs[0])}`,
+            imageUrl: getArtworkUrl(offlineResults.songs[0].image, '500x500'),
+            item: offlineResults.songs[0],
+            song: offlineResults.songs[0],
+            confidence: 0.9,
+            reason: 'Downloaded track match',
+          })
+        } else if (offlineResults.albums.length > 0) {
+          setTopResult({
+            type: 'album',
+            id: offlineResults.albums[0].id,
+            title: decodeHtmlEntities(offlineResults.albums[0].name),
+            subtitle: 'Album',
+            imageUrl: getArtworkUrl(offlineResults.albums[0].image, '500x500'),
+            item: offlineResults.albums[0],
+            confidence: 0.85,
+            reason: 'Downloaded album match',
+          })
+        } else {
+          setTopResult(null)
+        }
         setQuery(trimmed)
-        setActiveTab((tab) => (tab === 'albums' && offlineResults.albums.length === 0 ? 'songs' : tab))
       } catch (err) {
         console.warn('Failed local offline search:', err)
         if (requestId !== searchRequestRef.current) return
         setSongs([])
         setAlbums([])
+        setArtists([])
+        setPlaylists([])
+        setRelatedSongs([])
+        setTopResult(null)
       } finally {
         if (requestId === searchRequestRef.current) {
           setLoading(false)
@@ -201,43 +243,115 @@ export default function Search() {
     }
 
     try {
-      const [s, related, a, albumSongs] = await Promise.all([
-        searchSongs(trimmed, 1, 24),
-        searchRelatedSongs(trimmed, 16),
-        searchAlbums(trimmed, 1, 12),
-        searchAlbumSongs(trimmed, language, 24),
-      ])
-      const primarySongs = filterFullSongs(s.results)
-      const relatedSongs = filterFullSongs(related.results)
-      const soundtrackSongs = filterFullSongs(albumSongs)
-      const languagePreferred = preferLanguageSongs(primarySongs, language)
-      const relatedPreferred = preferLanguageSongs(relatedSongs, language)
-      const finalSongs = ensureMinimumSongs(
-        [...soundtrackSongs, ...languagePreferred],
-        relatedPreferred,
-        16
-      )
+      const searchRes = await executeHybridSearch({
+        query: trimmed,
+        userId: user?.id,
+        language,
+        limit: 24,
+      })
 
       if (requestId !== searchRequestRef.current) return
-      setSongs(finalSongs)
-      setAlbums(a.results)
+      setTopResult(searchRes.top_result || null)
+      setSongs(searchRes.songs || searchRes.results || [])
+      setArtists(searchRes.artists || [])
+      setAlbums(searchRes.albums || [])
+      setPlaylists(searchRes.playlists || [])
+      setRelatedSongs(searchRes.related_songs || [])
       setQuery(trimmed)
-      setActiveTab((tab) => (tab === 'albums' && a.results.length === 0 ? 'songs' : tab))
-      if (finalSongs[0]) {
-        saveRecentSearchItem(buildSongRecentItem(finalSongs[0], trimmed))
-      } else if (a.results[0]) {
-        saveRecentSearchItem(buildAlbumRecentItem(a.results[0], trimmed))
+
+      if (searchRes.top_result) {
+        if (searchRes.top_result.type === 'song' && searchRes.top_result.song) {
+          saveRecentSearchItem(buildSongRecentItem(searchRes.top_result.song, trimmed))
+        } else if (searchRes.top_result.type === 'album') {
+          saveRecentSearchItem(buildAlbumRecentItem(searchRes.top_result.item as Album, trimmed))
+        }
+      } else if (searchRes.songs?.[0]) {
+        saveRecentSearchItem(buildSongRecentItem(searchRes.songs[0], trimmed))
+      } else if (searchRes.albums?.[0]) {
+        saveRecentSearchItem(buildAlbumRecentItem(searchRes.albums[0], trimmed))
       }
     } catch {
-      if (requestId !== searchRequestRef.current) return
-      setSongs([])
-      setAlbums([])
+      try {
+        const [s, related, a, albumSongs, art] = await Promise.all([
+          searchSongs(trimmed, 1, 24),
+          searchRelatedSongs(trimmed, 16),
+          searchAlbums(trimmed, 1, 12),
+          searchAlbumSongs(trimmed, language, 24),
+          searchArtists(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
+        ])
+        const primarySongs = filterFullSongs(s.results)
+        const relatedSongsList = filterFullSongs(related.results)
+        const soundtrackSongs = filterFullSongs(albumSongs)
+        const languagePreferred = preferLanguageSongs(primarySongs, language)
+        const relatedPreferred = preferLanguageSongs(relatedSongsList, language)
+        const finalSongs = ensureMinimumSongs(
+          [...soundtrackSongs, ...languagePreferred],
+          relatedPreferred,
+          16
+        )
+
+        if (requestId !== searchRequestRef.current) return
+        setSongs(finalSongs)
+        setAlbums(a.results || [])
+        setArtists(art.results || [])
+        setPlaylists([])
+        setRelatedSongs(relatedSongsList.slice(0, 8))
+
+        if (finalSongs[0]) {
+          setTopResult({
+            type: 'song',
+            id: finalSongs[0].id,
+            title: decodeHtmlEntities(finalSongs[0].name),
+            subtitle: `Song • ${getArtistNames(finalSongs[0])}`,
+            imageUrl: getArtworkUrl(finalSongs[0].image, '500x500'),
+            item: finalSongs[0],
+            song: finalSongs[0],
+            confidence: 0.85,
+            reason: 'Primary song match',
+          })
+          saveRecentSearchItem(buildSongRecentItem(finalSongs[0], trimmed))
+        } else if (art.results?.[0]) {
+          setTopResult({
+            type: 'artist',
+            id: art.results[0].id,
+            title: decodeHtmlEntities(art.results[0].name),
+            subtitle: 'Artist',
+            imageUrl: getArtworkUrl(art.results[0].image, '500x500'),
+            item: art.results[0],
+            confidence: 0.8,
+            reason: 'Artist match',
+          })
+        } else if (a.results?.[0]) {
+          setTopResult({
+            type: 'album',
+            id: a.results[0].id,
+            title: decodeHtmlEntities(a.results[0].name),
+            subtitle: 'Album',
+            imageUrl: getArtworkUrl(a.results[0].image, '500x500'),
+            item: a.results[0],
+            confidence: 0.75,
+            reason: 'Album match',
+          })
+          saveRecentSearchItem(buildAlbumRecentItem(a.results[0], trimmed))
+        } else {
+          setTopResult(null)
+        }
+        setQuery(trimmed)
+      } catch {
+        if (requestId !== searchRequestRef.current) return
+        setSongs([])
+        setAlbums([])
+        setArtists([])
+        setPlaylists([])
+        setRelatedSongs([])
+        setTopResult(null)
+      }
     } finally {
       if (requestId === searchRequestRef.current) {
         setLoading(false)
       }
     }
-  }, [language, saveRecentSearchItem, setParams, user?.id])
+  }, [language, saveRecentSearchItem, setParams, user])
 
   useEffect(() => {
     if (initialQ && (initialQ !== lastSearchQueryRef.current || language !== lastSearchLanguageRef.current)) {
@@ -312,6 +426,19 @@ export default function Search() {
     saveRecentSearchItem(buildSongRecentItem(song, decodedName))
     setQuery(decodedName)
     setShowSuggestions(false)
+    if (user?.id) {
+      void fetch('/api/interaction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          trackId: song.id,
+          eventType: 'search_click',
+          song,
+          context: { query: decodedName },
+        }),
+      }).catch(() => {})
+    }
     void doSearch(decodedName)
   }
 
@@ -351,11 +478,17 @@ export default function Search() {
     void doSearch(item.query)
   }
 
+  const allCount = songs.length + artists.length + albums.length + playlists.length
+
   const tabs: { id: Tab; label: string; icon: typeof Music; count: number }[] = [
+    { id: 'all', label: 'All', icon: Sparkles, count: allCount },
     { id: 'songs', label: 'Songs', icon: Music, count: songs.length },
+    { id: 'artists', label: 'Artists', icon: Mic, count: artists.length },
     { id: 'albums', label: 'Albums', icon: Disc, count: albums.length },
+    { id: 'playlists', label: 'Playlists', icon: ListMusic, count: playlists.length },
   ]
 
+  const visibleTabs = tabs.filter((t) => t.id === 'all' || t.count > 0)
   const showDropdown = showSuggestions && query.trim().length > 0
 
   return (
@@ -515,7 +648,7 @@ export default function Search() {
 
       {searched && (
         <div className="search-tabs">
-          {tabs.map(({ id, label, icon: Icon, count }) => (
+          {visibleTabs.map(({ id, label, icon: Icon, count }) => (
             <button
               key={id}
               className={`search-tab ${activeTab === id ? 'active' : ''}`}
@@ -523,7 +656,7 @@ export default function Search() {
             >
               <Icon size={18} />
               {label}
-              <span className="tab-count">{count}</span>
+              {id !== 'all' && <span className="tab-count">{count}</span>}
             </button>
           ))}
         </div>
@@ -541,6 +674,189 @@ export default function Search() {
           <h2>Search for your favorite music</h2>
           <p>Start typing to see song suggestions</p>
         </div>
+      ) : activeTab === 'all' ? (
+        songs.length === 0 && artists.length === 0 && albums.length === 0 && playlists.length === 0 ? (
+          <p className="no-results">No results found for "{query}"</p>
+        ) : (
+          <div className="search-all-container" style={{ display: 'flex', flexDirection: 'column', gap: '36px', marginTop: '20px' }}>
+            {/* Top Result + Songs Hero Grid */}
+            {(topResult || songs.length > 0) && (
+              <div className="search-hero-grid">
+                {/* Left Column: Top Result */}
+                {topResult ? (
+                  <div className="search-hero-col">
+                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '14px', color: 'var(--text)' }}>
+                      Top result
+                    </h2>
+                    <TopResultCard topResult={topResult} />
+                  </div>
+                ) : null}
+
+                {/* Right Column: Top Songs */}
+                {songs.length > 0 && (
+                  <div className="search-hero-col" style={{ display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+                      <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                        Songs
+                      </h2>
+                      {songs.length > 4 && (
+                        <button
+                          type="button"
+                          className="search-see-all-btn"
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--text-muted)',
+                            fontSize: '0.85rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => setActiveTab('songs')}
+                        >
+                          See all ({songs.length})
+                        </button>
+                      )}
+                    </div>
+                    <div className="search-hero-songs" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {songs.slice(0, 4).map((song, i) => (
+                        <SongRow
+                          key={song.id}
+                          song={song}
+                          index={i}
+                          queue={songs}
+                          compactDesktopActions
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Artists Section */}
+            {artists.length > 0 && (
+              <section className="search-section">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                    Artists
+                  </h2>
+                  {artists.length > 6 && (
+                    <button
+                      type="button"
+                      className="search-see-all-btn"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--text-muted)',
+                        fontSize: '0.85rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => setActiveTab('artists')}
+                    >
+                      See all ({artists.length})
+                    </button>
+                  )}
+                </div>
+                <div className="artists-grid">
+                  {artists.slice(0, 6).map((artist, i) => (
+                    <ArtistCard key={artist.id} artist={artist} index={i} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Albums Section */}
+            {albums.length > 0 && (
+              <section className="search-section">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                    Albums
+                  </h2>
+                  {albums.length > 6 && (
+                    <button
+                      type="button"
+                      className="search-see-all-btn"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--text-muted)',
+                        fontSize: '0.85rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => setActiveTab('albums')}
+                    >
+                      See all ({albums.length})
+                    </button>
+                  )}
+                </div>
+                <div className="album-grid">
+                  {albums.slice(0, 6).map((album, i) => (
+                    <AlbumCard key={album.id} album={album} index={i} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Playlists Section */}
+            {playlists.length > 0 && (
+              <section className="search-section">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                    Playlists
+                  </h2>
+                  {playlists.length > 6 && (
+                    <button
+                      type="button"
+                      className="search-see-all-btn"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--text-muted)',
+                        fontSize: '0.85rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => setActiveTab('playlists')}
+                    >
+                      See all ({playlists.length})
+                    </button>
+                  )}
+                </div>
+                <div className="playlists-grid">
+                  {playlists.slice(0, 6).map((playlist, i) => (
+                    <PlaylistCard key={playlist.id} playlist={playlist} index={i} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Related Songs Section */}
+            {relatedSongs.length > 0 && (
+              <section className="search-section related-songs-section">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+                  <Sparkles size={20} style={{ color: 'var(--accent)' }} />
+                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                    Related Songs
+                  </h2>
+                </div>
+                <div className="song-list">
+                  <div className="song-list-header">
+                    <span>#</span>
+                    <span>Title</span>
+                    <span>Album</span>
+                    <span>Duration</span>
+                    <span />
+                  </div>
+                  {relatedSongs.slice(0, 8).map((song, i) => (
+                    <SongRow key={song.id} song={song} index={i} queue={relatedSongs} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )
       ) : activeTab === 'songs' ? (
         songs.length ? (
           <div className="song-list">
@@ -558,6 +874,16 @@ export default function Search() {
         ) : (
           <p className="no-results">No songs found for "{query}"</p>
         )
+      ) : activeTab === 'artists' ? (
+        artists.length ? (
+          <div className="artists-grid">
+            {artists.map((artist, i) => (
+              <ArtistCard key={artist.id} artist={artist} index={i} />
+            ))}
+          </div>
+        ) : (
+          <p className="no-results">No artists found for "{query}"</p>
+        )
       ) : activeTab === 'albums' ? (
         albums.length ? (
           <div className="album-grid">
@@ -566,11 +892,19 @@ export default function Search() {
             ))}
           </div>
         ) : (
-          <p className="no-results">No albums found</p>
+          <p className="no-results">No albums found for "{query}"</p>
         )
-      ) : (
-        <p className="no-results">No albums found</p>
-      )}
+      ) : activeTab === 'playlists' ? (
+        playlists.length ? (
+          <div className="playlists-grid">
+            {playlists.map((playlist, i) => (
+              <PlaylistCard key={playlist.id} playlist={playlist} index={i} />
+            ))}
+          </div>
+        ) : (
+          <p className="no-results">No playlists found for "{query}"</p>
+        )
+      ) : null}
     </div>
   )
 }

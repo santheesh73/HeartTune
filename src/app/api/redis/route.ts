@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try {
     const data = await redis.get(key)
     return NextResponse.json({ data })
-  } catch (error) {
+  } catch {
     return NextResponse.json({ data: null })
   }
 }
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   try {
     await redis.set(key, value, { ex: ttlSeconds })
     return NextResponse.json({ success: true })
-  } catch (error) {
+  } catch {
     return NextResponse.json({ success: false })
   }
 }

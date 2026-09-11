@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Camera, LogOut, PencilLine, User2, Settings as SettingsIcon, Play } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Camera, LogOut, PencilLine, User2 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 
 function getEditableAvatarUrl(avatar?: string) {

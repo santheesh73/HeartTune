@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 
-export async function addSearchHistory(userId: string, query: string, type: 'all' | 'song' | 'album' | 'artist' = 'all') {
+export async function addSearchHistory(userId: string, query: string) {
   try {
     if (!supabase) return null
 
@@ -12,7 +12,6 @@ export async function addSearchHistory(userId: string, query: string, type: 'all
       .insert({
         user_id: userId,
         query: trimmed,
-        type,
       })
       .select()
       .single()
@@ -32,12 +31,13 @@ export async function addSearchHistory(userId: string, query: string, type: 'all
     }
 
     return data
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null
     console.warn('Supabase Error (addSearchHistory catch)', {
-      code: err?.code,
-      message: err?.message,
-      details: err?.details,
-      hint: err?.hint
+      code: errorObj?.code,
+      message: errorObj?.message,
+      details: errorObj?.details,
+      hint: errorObj?.hint
     })
     return null
   }
@@ -64,12 +64,13 @@ export async function getRecentSearchHistory(userId: string, limit = 10) {
       throw error
     }
     return data
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null
     console.warn('Supabase Error (getRecentSearchHistory catch)', {
-      code: err?.code,
-      message: err?.message,
-      details: err?.details,
-      hint: err?.hint
+      code: errorObj?.code,
+      message: errorObj?.message,
+      details: errorObj?.details,
+      hint: errorObj?.hint
     })
     return []
   }

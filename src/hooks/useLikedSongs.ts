@@ -5,6 +5,8 @@ import { getErrorMessage, isOffline, isOfflineError } from '../services/serviceU
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { useAuth } from './useAuth'
 
+import { resizeArtworkUrl } from '../lib/utils/artwork'
+
 const LAST_LIKED_SONGS_CACHE_KEY = 'hearttune-liked-songs:last'
 
 export function useLikedSongs() {
@@ -14,9 +16,20 @@ export function useLikedSongs() {
   const [error, setError] = useState<string | null>(null)
 
   const cacheKey = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
+
+  const sanitizeCachedSongs = useCallback((songs: Song[]) => {
+    return (songs || []).map((song) => ({
+      ...song,
+      image: (song.image || []).map((img) => ({
+        ...img,
+        url: resizeArtworkUrl(img.url, img.quality),
+      })),
+    }))
+  }, [])
+
   const readCachedLikedSongs = useCallback(
-    () => readOfflineCache<Song[]>(cacheKey, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, [])),
-    [cacheKey]
+    () => sanitizeCachedSongs(readOfflineCache<Song[]>(cacheKey, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, []))),
+    [cacheKey, sanitizeCachedSongs]
   )
   const persistLikedSongs = useCallback((songs: Song[]) => {
     writeOfflineCache(cacheKey, songs)

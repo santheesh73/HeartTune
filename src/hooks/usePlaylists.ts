@@ -92,7 +92,7 @@ export function usePlaylists() {
       const cacheKey = `hearttune_playlist_detail:${user.id}:${playlistId}`
 
       if (isOffline()) {
-        return readOfflineCache<any>(cacheKey, null)
+        return readOfflineCache<UserPlaylist | null>(cacheKey, null)
       }
 
       try {
@@ -103,7 +103,7 @@ export function usePlaylists() {
         return data
       } catch (nextError) {
         setError(getErrorMessage(nextError, 'Unable to load playlist'))
-        return readOfflineCache<any>(cacheKey, null)
+        return readOfflineCache<UserPlaylist | null>(cacheKey, null)
       }
     },
     [user]

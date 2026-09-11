@@ -47,6 +47,8 @@ function ArtworkImageComponent({
 
   useEffect(() => {
     let active = true
+    let createdUrl: string | null = null
+
     if (!activeSrc || activeSrc === FALLBACK_ARTWORK_URL) {
       setLocalBlobUrl(null)
       return
@@ -55,10 +57,12 @@ function ArtworkImageComponent({
     async function loadLocalArtwork() {
       try {
         const blob = await getArtworkBlob(activeSrc)
-        if (blob && active) {
-          const url = URL.createObjectURL(blob)
-          setLocalBlobUrl(url)
-        } else if (active) {
+        if (!active) return
+
+        if (blob) {
+          createdUrl = URL.createObjectURL(blob)
+          setLocalBlobUrl(createdUrl)
+        } else {
           setLocalBlobUrl(null)
         }
       } catch {
@@ -69,8 +73,8 @@ function ArtworkImageComponent({
     void loadLocalArtwork()
     return () => {
       active = false
-      if (localBlobUrl) {
-        URL.revokeObjectURL(localBlobUrl)
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl)
       }
     }
   }, [activeSrc])

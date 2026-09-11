@@ -39,7 +39,7 @@ export function buildSongRecord(song: Song): SongRecordShape {
 }
 
 export function mapRecordToSong(record: SongRecordShape): Song {
-  let imageUrl = record.image_url || ''
+  const imageUrl = record.image_url || ''
   let parsedLegacyImages = null
 
   if (imageUrl.startsWith('[') && imageUrl.endsWith(']')) {
@@ -50,8 +50,11 @@ export function mapRecordToSong(record: SongRecordShape): Song {
     }
   }
 
-  const images = parsedLegacyImages
-    ? parsedLegacyImages
+  const images = Array.isArray(parsedLegacyImages)
+    ? parsedLegacyImages.map((img: { quality?: string; url?: string }) => ({
+        quality: img.quality || '500x500',
+        url: resizeArtworkUrl(img.url || '', img.quality || '500x500'),
+      }))
     : imageUrl
     ? [
         { quality: '50x50', url: resizeArtworkUrl(imageUrl, '50x50') },

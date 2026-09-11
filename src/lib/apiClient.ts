@@ -15,14 +15,22 @@ interface SecureFetchOptions<T> extends RequestInit {
 
 const circuits = new Map<string, CircuitState>()
 
+function getOriginBase(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin
+  }
+  return process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+}
+
 function circuitKey(url: string) {
-  return new URL(url, window.location.origin).origin
+  return new URL(url, getOriginBase()).origin
 }
 
 function assertAllowedUrl(url: string) {
-  const target = new URL(url, window.location.origin)
+  const base = getOriginBase()
+  const target = new URL(url, base)
   const allowedOrigins = new Set([
-    window.location.origin,
+    base,
     new URL(process.env.NEXT_PUBLIC_SAAVN_API_URL || 'https://saavn.sumit.co').origin,
     'https://jiosaavn-api-v4.vercel.app',
     'https://api.dicebear.com',
@@ -71,7 +79,7 @@ export async function secureJsonFetch<T>(url: string, options: SecureFetchOption
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), timeoutMs)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
       const response = await fetch(url, {
@@ -99,7 +107,7 @@ export async function secureJsonFetch<T>(url: string, options: SecureFetchOption
       if (attempt >= retries) throw error
       await delay(250 * (attempt + 1))
     } finally {
-      window.clearTimeout(timeout)
+      clearTimeout(timeout)
     }
   }
 

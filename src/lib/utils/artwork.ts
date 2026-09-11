@@ -4,7 +4,7 @@ export const FALLBACK_ARTWORK_URL = '/images/default-album.svg'
 export const JIOSAAVN_ARTWORK_HOST = 'c.saavncdn.com'
 // Bump when proxy behavior changes so Next/Image and service-worker caches do
 // not keep an old 200 response containing the branded fallback image.
-const ARTWORK_PROXY_VERSION = '5'
+export const ARTWORK_PROXY_VERSION = '5'
 
 const SUPPORTED_SIZES = new Set(['50x50', '150x150', '500x500'])
 
@@ -36,8 +36,8 @@ export function resizeArtworkUrl(value: string, requestedSize = '500x500') {
 
   const size = normalizeArtworkSize(requestedSize)
   return url
-    .replace(/(?:50|150|250|300|500)x(?:50|150|250|300|500)/gi, size)
-    .replace(/_(?:50|150|250|300|500)\.(?=[a-z]+(?:\?|$))/gi, `_${size.split('x')[0]}.`)
+    .replace(/(?:500|300|250|150|50)x(?:500|300|250|150|50)0*\b/gi, size)
+    .replace(/_(?:500|300|250|150|50)0*\.(?=[a-z]+(?:\?|$))/gi, `_${size.split('x')[0]}.`)
 }
 
 export function isJioSaavnArtworkUrl(value?: string | null) {
@@ -56,7 +56,8 @@ export function isJioSaavnArtworkUrl(value?: string | null) {
 
 /** Independent HTTPS fallback for JioSaavn CDN outages and TLS failures. */
 export function mirrorArtworkUrl(value?: string | null, requestedSize = '500x500') {
-  const normalized = normalizeArtworkUrl(value)
+  const resized = resizeArtworkUrl(value || '', requestedSize)
+  const normalized = normalizeArtworkUrl(resized || value)
   if (!isJioSaavnArtworkUrl(normalized)) return ''
 
   const pixels = normalizeArtworkSize(requestedSize).split('x')[0]
@@ -72,7 +73,13 @@ export function mirrorArtworkUrl(value?: string | null, requestedSize = '500x500
 
 function addOriginalCandidate(urls: Set<string>, value: string) {
   const original = normalizeArtworkUrl(value)
-  if (original) urls.add(original)
+  if (original) {
+    const sanitized = resizeArtworkUrl(original)
+    if (sanitized && sanitized !== original) {
+      urls.add(sanitized)
+    }
+    urls.add(original)
+  }
 }
 
 function addRecoveryCandidates(urls: Set<string>, value: string, size: string) {

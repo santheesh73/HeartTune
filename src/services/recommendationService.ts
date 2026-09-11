@@ -1,17 +1,22 @@
-import type { Song } from '../types'
-import { searchSongs, searchRelatedSongs, filterFullSongs, getSongs } from '../api/saavn'
+import type { Song, DownloadMetadata } from '../types'
+import { searchSongs, searchRelatedSongs, filterFullSongs } from '../api/saavn'
 import { getRecentlyPlayed } from './recentlyPlayedService'
 import { getLikedSongs } from './likedSongsService'
 import { getRecentSearchHistory } from './searchHistoryService'
 import { getDownloads } from './downloadService'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
+import { getRecommendations } from '../lib/recommendation/engine'
+import { deduplicateRecommendations } from '../lib/recommendation/deduplication/duplicateFilter'
+import { deduplicateCrossSections } from '../lib/recommendation/deduplication/homeDeduplication'
 
 export interface HomeSection {
   id: string
   title: string
   subtitle?: string
   items: Song[]
+  candidates?: Song[]
   type: 'song'
+  priority?: number
 }
 
 export interface HomeFeedConfig {
@@ -27,8 +32,8 @@ export interface UserProfile {
   recentSeedSongs: string[]
 }
 
-let getCacheQueue: { key: string; resolve: (val: any) => void }[] = []
-let getCacheTimeout: any = null
+let getCacheQueue: { key: string; resolve: (val: unknown) => void }[] = []
+let getCacheTimeout: ReturnType<typeof setTimeout> | null = null
 
 async function flushGetCacheQueue() {
   if (getCacheQueue.length === 0) return
@@ -52,7 +57,7 @@ async function flushGetCacheQueue() {
 
 async function getRedisCache<T>(key: string): Promise<T | null> {
   return new Promise((resolve) => {
-    getCacheQueue.push({ key, resolve })
+    getCacheQueue.push({ key, resolve: resolve as (val: unknown) => void })
     if (!getCacheTimeout) {
       getCacheTimeout = setTimeout(() => {
         getCacheTimeout = null
@@ -62,8 +67,8 @@ async function getRedisCache<T>(key: string): Promise<T | null> {
   })
 }
 
-let setCacheQueue: { key: string; value: any; ttlSeconds: number }[] = []
-let setCacheTimeout: any = null
+let setCacheQueue: { key: string; value: unknown; ttlSeconds: number }[] = []
+let setCacheTimeout: ReturnType<typeof setTimeout> | null = null
 
 async function flushSetCacheQueue() {
   if (setCacheQueue.length === 0) return
@@ -99,7 +104,9 @@ export async function clearRecommendationsCache(userId: string) {
       `because_you_liked:${userId}`
     ]
     await Promise.all(keys.map(key => setRedisCache(key, null, 0)))
-  } catch { }
+  } catch {
+    // Best effort cache clear
+  }
 }
 
 function shuffle<T>(array: T[]): T[] {
@@ -139,9 +146,17 @@ export async function generateUserPreferenceModel(userId: string): Promise<UserP
   const DOWNLOAD_WEIGHT = 5
   const RECENT_WEIGHT = 3
 
-  const addWeight = (songs: any[], weight: number) => {
-    songs.forEach(item => {
-      const song = item.song || item
+  type WeightedItem = Song | { song?: Song } | DownloadMetadata
+  const addWeight = (items: WeightedItem[], weight: number) => {
+    items.forEach(item => {
+      if ('artist_name' in item && typeof item.artist_name === 'string') {
+        const artists = item.artist_name.split(',').map(a => a.trim()).filter(Boolean)
+        artists.forEach(artist => {
+          artistWeights.set(artist, (artistWeights.get(artist) || 0) + weight)
+        })
+        return
+      }
+      const song = ('song' in item && item.song) ? item.song : (item as Song)
       if (!song) return
       getArtistNames(song).forEach(artist => {
         artistWeights.set(artist, (artistWeights.get(artist) || 0) + weight)
@@ -193,14 +208,23 @@ export async function getTrendingSongs(language: string): Promise<HomeSection | 
 
   try {
     const trending = await searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, 50)
-    const valid = strictLanguageFilter(filterFullSongs(trending.results), language).slice(0, 24)
+    const valid = strictLanguageFilter(filterFullSongs(trending.results), language)
     if (valid.length > 0) {
-      const section: HomeSection = { id: 'trending_songs', title: '🔥 Trending Songs', items: valid, type: 'song' }
+      const section: HomeSection = {
+        id: 'trending_songs',
+        title: '🔥 Trending Songs',
+        items: valid.slice(0, 24),
+        candidates: valid,
+        type: 'song',
+        priority: 1
+      }
       await setRedisCache(cacheKey, section, 3600)
       writeOfflineCache(cacheKey, section)
       return section
     }
-  } catch { }
+  } catch {
+    // Fallback to offline cache
+  }
   
   const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
   if (offline) return offline
@@ -224,26 +248,32 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             try {
               const profile = await generateUserPreferenceModel(userId)
               if (profile.topArtists.length > 0) query = profile.topArtists[0]
-            } catch {}
+            } catch {
+              // Ignore profile generation failure
+            }
           }
           const queryWithLang = userId 
             ? `${query} ${language === 'all' ? '' : language}` 
             : `hits ${language === 'all' ? '' : language}`;
           const res = await searchSongs(queryWithLang, 1, 50)
-          const valid = strictLanguageFilter(filterFullSongs(res.results), language).slice(0, 24)
+          const valid = strictLanguageFilter(filterFullSongs(res.results), language)
           if (valid.length > 0) {
             const section: HomeSection = { 
               id: 'based_on_likes_custom', 
               title: '❤️ Based on Your Likes', 
               subtitle: "Shows top hits matching your preferences (or general top hits if you haven't liked any songs yet).",
-              items: valid, 
-              type: 'song' 
+              items: valid.slice(0, 24),
+              candidates: valid,
+              type: 'song',
+              priority: 2
             }
             await setRedisCache(cacheKey, section, 43200)
             writeOfflineCache(cacheKey, section)
             return section
           }
-        } catch { }
+        } catch {
+          // Fallback to offline cache
+        }
         const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
         if (offline) return offline
         return null
@@ -270,20 +300,24 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           try {
             const queryWithLang = `${sa.artist} ${language === 'all' ? '' : language}`.trim()
             const res = await searchSongs(queryWithLang, 1, 50)
-            const valid = strictLanguageFilter(filterFullSongs(res.results), language).slice(0, 24)
+            const valid = strictLanguageFilter(filterFullSongs(res.results), language)
             if (valid.length > 0) {
               const section: HomeSection = { 
                 id: sa.id, 
                 title: sa.title, 
                 subtitle: sa.subtitle,
-                items: valid, 
-                type: 'song' 
+                items: valid.slice(0, 24),
+                candidates: valid,
+                type: 'song',
+                priority: 10
               }
               await setRedisCache(cacheKey, section, 86400)
               writeOfflineCache(cacheKey, section)
               return section
             }
-          } catch { }
+          } catch {
+            // Fallback to offline cache
+          }
           const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
           if (offline) return offline
           return null
@@ -305,20 +339,24 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           if (cached) return cached
           try {
             const res = await searchSongs(pl.query, 1, 50)
-            const valid = strictLanguageFilter(filterFullSongs(res.results), language).slice(0, 24)
+            const valid = strictLanguageFilter(filterFullSongs(res.results), language)
             if (valid.length > 0) {
               const section: HomeSection = { 
                 id: pl.id, 
                 title: pl.title, 
-                subtitle: pl.subtitle,
-                items: valid, 
-                type: 'song' 
+                subtitle: pl.subtitle, 
+                items: valid.slice(0, 24),
+                candidates: valid,
+                type: 'song',
+                priority: 20
               }
               await setRedisCache(cacheKey, section, 86400)
               writeOfflineCache(cacheKey, section)
               return section
             }
-          } catch { }
+          } catch {
+            // Fallback to offline cache
+          }
           const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
           if (offline) return offline
           return null
@@ -350,9 +388,16 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           if (cached) return cached
           try {
             const res = await searchSongs(g.q, 1, 50)
-            const valid = strictLanguageFilter(filterFullSongs(res.results), language).slice(0, 24)
+            const valid = strictLanguageFilter(filterFullSongs(res.results), language)
             if (valid.length === 0) return null
-            const section: HomeSection = { id: g.id, title: g.title, items: valid, type: 'song' }
+            const section: HomeSection = {
+              id: g.id,
+              title: g.title,
+              items: valid.slice(0, 24),
+              candidates: valid,
+              type: 'song',
+              priority: 30
+            }
             await setRedisCache(cacheKey, section, 3600 * 2)
             return section
           } catch {
@@ -370,11 +415,18 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
     id: 'continue_listening',
     queryKey: ['home', 'continue_listening', userId],
     fetchFn: async () => {
-      const recentSongs = await getRecentlyPlayed(userId, 20).catch(() => [])
+      const recentSongs = await getRecentlyPlayed(userId, 30).catch(() => [])
       const recent = Array.from(new Map(recentSongs.map(e => e.song).filter(Boolean).map(s => [s.id, s])).values()) as Song[]
       const valid = strictLanguageFilter(recent, language)
       if (valid.length > 0) {
-        return { id: 'continue_listening', title: '🎧 Continue Listening', items: valid.slice(0, 24), type: 'song' }
+        return {
+          id: 'continue_listening',
+          title: '🎧 Continue Listening',
+          items: valid.slice(0, 24),
+          candidates: valid,
+          type: 'song',
+          priority: 0
+        }
       }
       return null
     }
@@ -399,19 +451,49 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
       if (cached) return cached
 
       try {
+        // Upgraded Two-Stage Recommendation Engine Funnel
+        const recResult = await getRecommendations({ userId, language, limit: 50 })
+        const rankedSongs = strictLanguageFilter(filterFullSongs(recResult.tracks), language)
+        if (rankedSongs.length > 0) {
+          const section: HomeSection = {
+            id: 'discover_weekly',
+            title: '🎶 Discover Weekly',
+            subtitle: 'Personalized multi-stage recommendations tuned to your taste.',
+            items: rankedSongs.slice(0, 24),
+            candidates: rankedSongs,
+            type: 'song',
+            priority: 25
+          }
+          await setRedisCache(cacheKey, section, 43200)
+          return section
+        }
+      } catch {
+        // Fallback to related artist search
+      }
+
+      try {
         const relatedPromises = profile.topArtists.slice(0, 2).map(artist => {
           const query = `${artist} ${language === 'all' ? '' : language}`.trim()
           return searchRelatedSongs(query, 20)
         })
         const results = await Promise.all(relatedPromises)
         
-        const mixed = shuffle(results.flatMap(r => strictLanguageFilter(filterFullSongs(r.results), language))).slice(0, 24)
+        const mixed = shuffle(results.flatMap(r => strictLanguageFilter(filterFullSongs(r.results), language)))
         if (mixed.length > 0) {
-          const section: HomeSection = { id: 'discover_weekly', title: '🎶 Discover Weekly', items: mixed, type: 'song' }
+          const section: HomeSection = {
+            id: 'discover_weekly',
+            title: '🎶 Discover Weekly',
+            items: mixed.slice(0, 24),
+            candidates: mixed,
+            type: 'song',
+            priority: 25
+          }
           await setRedisCache(cacheKey, section, 43200) // 12 hours
           return section
         }
-      } catch { }
+      } catch {
+        // Silent catch on empty discover weekly
+      }
       return null
     }
   })
@@ -428,13 +510,22 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
 
       try {
         const trending = await searchSongs(`top ${prefLang === 'all' ? 'hits' : prefLang + ' hits'}`, 1, 50)
-        const valid = strictLanguageFilter(filterFullSongs(trending.results), prefLang).slice(0, 24)
+        const valid = strictLanguageFilter(filterFullSongs(trending.results), prefLang)
         if (valid.length > 0) {
-          const section: HomeSection = { id: 'trending_for_you', title: '🔥 Trending For You', items: valid, type: 'song' }
+          const section: HomeSection = {
+            id: 'trending_for_you',
+            title: '🔥 Trending For You',
+            items: valid.slice(0, 24),
+            candidates: valid,
+            type: 'song',
+            priority: 26
+          }
           await setRedisCache(cacheKey, section, 14400) // 4 hours
           return section
         }
-      } catch { }
+      } catch {
+        // Fallback to generic trending
+      }
       return getTrendingSongs(language)
     }
   })
@@ -456,11 +547,20 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         const related = await searchRelatedSongs(query, 50)
         const valid = strictLanguageFilter(filterFullSongs(related.results), language)
         if (valid.length > 0) {
-          const section: HomeSection = { id: 'because_you_liked', title: `❤️ Because You Liked ${topArtist}`, items: valid, type: 'song' }
+          const section: HomeSection = {
+            id: 'because_you_liked',
+            title: `❤️ Because You Liked ${topArtist}`,
+            items: valid.slice(0, 24),
+            candidates: valid,
+            type: 'song',
+            priority: 27
+          }
           await setRedisCache(cacheKey, section, 43200)
           return section
         }
-      } catch { }
+      } catch {
+        // Silent catch on empty recommendations
+      }
       return null
     }
   })
@@ -488,13 +588,22 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         try {
           const query = `${artist} ${mix.suffix} ${language === 'all' ? '' : language}`.trim()
           const res = await searchSongs(query, 1, 50)
-          const valid = strictLanguageFilter(filterFullSongs(res.results), language).slice(0, 24)
+          const valid = strictLanguageFilter(filterFullSongs(res.results), language)
           if (valid.length > 0) {
-            const section: HomeSection = { id: mix.id, title: `${mix.icon} ${mix.prefix}`, items: valid, type: 'song' }
+            const section: HomeSection = {
+              id: mix.id,
+              title: `${mix.icon} ${mix.prefix}`,
+              items: valid.slice(0, 24),
+              candidates: valid,
+              type: 'song',
+              priority: 30
+            }
             await setRedisCache(cacheKey, section, 43200)
             return section
           }
-        } catch { }
+        } catch {
+          // Silent catch on empty mix
+        }
         return null
       }
     })
@@ -515,7 +624,9 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             id: 'search_based',
             title: `Because you searched for "${topSearch}"`,
             items: validSearch.slice(0, 24),
-            type: 'song'
+            candidates: validSearch,
+            type: 'song',
+            priority: 40
           }
         }
       }
@@ -529,27 +640,57 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
 export async function generateHomeFeed(userId: string | null, language: string): Promise<HomeSection[]> {
   const configs = generateHomeFeedConfigs(userId, language)
   const results = await Promise.all(configs.map(c => c.fetchFn()))
-  return results.filter(Boolean) as HomeSection[]
+  const validSections = results.filter(Boolean) as HomeSection[]
+  // Global cross-section deduplication across the entire Home feed
+  const crossDeduplicated = deduplicateCrossSections(validSections)
+  return crossDeduplicated.map((sec) => ({
+    ...sec,
+    items: deduplicateRecommendations(sec.items),
+  }))
 }
 
 export async function getGenericSections(language: string): Promise<HomeSection[]> {
   try {
     const [trending, chill, workout, romantic, party] = await Promise.all([
-      searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, 30),
-      searchSongs(`chill vibes ${language === 'all' ? '' : language}`, 1, 30),
-      searchSongs(`workout mix ${language === 'all' ? '' : language}`, 1, 30),
-      searchSongs(`romantic hits ${language === 'all' ? '' : language}`, 1, 30),
-      searchSongs(`party mix ${language === 'all' ? '' : language}`, 1, 30)
+      searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, 40),
+      searchSongs(`chill vibes ${language === 'all' ? '' : language}`, 1, 40),
+      searchSongs(`workout mix ${language === 'all' ? '' : language}`, 1, 40),
+      searchSongs(`romantic hits ${language === 'all' ? '' : language}`, 1, 40),
+      searchSongs(`party mix ${language === 'all' ? '' : language}`, 1, 40)
     ])
 
-    return [
-      { id: 'trending', title: '🔥 Trending Now', items: filterFullSongs(trending.results).slice(0, 24), type: 'song' as const },
-      { id: 'chill', title: '🌙 Chill Vibes', items: filterFullSongs(chill.results).slice(0, 24), type: 'song' as const },
-      { id: 'workout', title: '💪 Workout Mix', items: filterFullSongs(workout.results).slice(0, 24), type: 'song' as const },
-      { id: 'romantic', title: '❤️ Romantic Hits', items: filterFullSongs(romantic.results).slice(0, 24), type: 'song' as const },
-      { id: 'party', title: '🎉 Party Mix', items: filterFullSongs(party.results).slice(0, 24), type: 'song' as const }
+    const rawSections: HomeSection[] = [
+      { id: 'trending', title: '🔥 Trending Now', items: filterFullSongs(trending.results).slice(0, 24), candidates: filterFullSongs(trending.results), type: 'song' as const, priority: 1 },
+      { id: 'chill', title: '🌙 Chill Vibes', items: filterFullSongs(chill.results).slice(0, 24), candidates: filterFullSongs(chill.results), type: 'song' as const, priority: 2 },
+      { id: 'workout', title: '💪 Workout Mix', items: filterFullSongs(workout.results).slice(0, 24), candidates: filterFullSongs(workout.results), type: 'song' as const, priority: 3 },
+      { id: 'romantic', title: '❤️ Romantic Hits', items: filterFullSongs(romantic.results).slice(0, 24), candidates: filterFullSongs(romantic.results), type: 'song' as const, priority: 4 },
+      { id: 'party', title: '🎉 Party Mix', items: filterFullSongs(party.results).slice(0, 24), candidates: filterFullSongs(party.results), type: 'song' as const, priority: 5 }
     ].filter(section => section.items.length > 0)
+
+    const crossDeduplicated = deduplicateCrossSections(rawSections)
+    return crossDeduplicated.map(sec => ({
+      ...sec,
+      items: deduplicateRecommendations(sec.items),
+    }))
   } catch {
     return []
   }
 }
+
+/**
+ * Returns ranked recommendations using the full Two-Stage Funnel.
+ */
+export async function getRankedRecommendations(
+  userId: string | null,
+  language = 'all',
+  limit = 35
+): Promise<Song[]> {
+  try {
+    const res = await getRecommendations({ userId, language, limit })
+    return deduplicateRecommendations(res.tracks)
+  } catch {
+    const trending = await searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, limit)
+    return deduplicateRecommendations(filterFullSongs(trending.results))
+  }
+}
+
