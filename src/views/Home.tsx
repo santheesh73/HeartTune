@@ -6,6 +6,7 @@ import { useLanguage } from '../context/LanguageContext'
 import { generateHomeFeedConfigs, clearRecommendationsCache, type HomeFeedConfig } from '../services/recommendationService'
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
 import LazySection from '../components/LazySection'
+import LanguageChanger from '../components/LanguageChanger'
 import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
 
 export default function Home() {
@@ -46,11 +47,10 @@ export default function Home() {
   const firstName = user?.name?.split(' ')[0]
   const greetingLine = firstName ? `${greeting}, ${firstName}` : greeting
 
-
   return (
     <div className="page home-page pb-20">
       <motion.header
-        className="page-header hero-header"
+        className="page-header hero-header flex items-start justify-between gap-4"
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
       >
@@ -62,6 +62,9 @@ export default function Home() {
             </span>
           </h1>
           <p>Discover music that moves your heart</p>
+        </div>
+        <div className="pt-1 shrink-0">
+          <LanguageChanger />
         </div>
       </motion.header>
 
