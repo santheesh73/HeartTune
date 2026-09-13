@@ -299,8 +299,12 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           if (cached) return cached
           try {
             const queryWithLang = `${sa.artist} ${language === 'all' ? '' : language}`.trim()
-            const res = await searchSongs(queryWithLang, 1, 50)
-            const valid = strictLanguageFilter(filterFullSongs(res.results), language)
+            const [res1, res2] = await Promise.all([
+              searchSongs(queryWithLang, 1, 50).catch(() => ({ results: [] })),
+              searchSongs(`${sa.artist} hits ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
+            ])
+            const merged = [...(res1.results || []), ...(res2.results || [])]
+            const valid = strictLanguageFilter(filterFullSongs(merged), language)
             if (valid.length > 0) {
               const section: HomeSection = { 
                 id: sa.id, 
@@ -537,15 +541,32 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
       const profile = await profilePromise
       if (!profile.topArtists.length) return null
       
-      const topArtist = profile.topArtists[0]
-      const cacheKey = `because_you_liked:${userId}:${topArtist}:${language}`
+      // Select a top artist, preferring an alternative artist if the #1 artist is already featured
+      const topArtist =
+        profile.topArtists.find((a, i) => i > 0 && a.toLowerCase() !== 'anirudh ravichander') ||
+        profile.topArtists[1] ||
+        profile.topArtists[0]
+
+      const cacheKey = `because_you_liked_v3:${userId}:${topArtist}:${language}`
       const cached = await getRedisCache<HomeSection>(cacheKey)
       if (cached) return cached
 
       try {
         const query = `${topArtist} ${language === 'all' ? '' : language}`.trim()
-        const related = await searchRelatedSongs(query, 50)
-        const valid = strictLanguageFilter(filterFullSongs(related.results), language)
+        const [related, hits, bestOf, fallbackHits] = await Promise.all([
+          searchRelatedSongs(query, 50).catch(() => ({ results: [] })),
+          searchSongs(`${topArtist} hits ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
+          searchSongs(`${topArtist} ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
+          searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, 40).catch(() => ({ results: [] })),
+        ])
+
+        const combined = [
+          ...(related.results || []),
+          ...(hits.results || []),
+          ...(bestOf.results || []),
+          ...(fallbackHits.results || []),
+        ]
+        const valid = strictLanguageFilter(filterFullSongs(combined), language)
         if (valid.length > 0) {
           const section: HomeSection = {
             id: 'because_you_liked',

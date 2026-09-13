@@ -21,6 +21,8 @@ export interface CrossSectionDeduplicationOptions {
   existingUsedCanonicalKeys?: Set<string> | string[]
   preserveEmptySections?: boolean
   maxArtistTracksPerSection?: number
+  fallbackCandidates?: Song[]
+  minSectionSize?: number
 }
 
 /**
@@ -155,7 +157,8 @@ export function deduplicateItems<T extends { id?: unknown }>(items: T[]): T[] {
  *    preferring the official original studio version and resolving them to one canonical key.
  * 4. Title safety: Uses canonical track IDs (`canonical::title::artist`), NEVER title-alone. Legitimate different
  *    songs with the same title by different artists are fully preserved.
- * 5. Deterministic carousel backfilling: When a duplicate is excluded, backfills from candidate pool up to target size.
+ * 5. Full Playlist / Carousel Guarantee: When duplicates are excluded, automatically backfills from candidate pools
+ *    and shared recommendation pools to ensure NO playlist/carousel is left empty or incomplete.
  * 6. Single carousel safety: Guarantees zero duplicates inside each carousel/section.
  * 7. Cross-section diversity: Caps repeated appearances of the same artist across general sections when alternatives exist.
  */
@@ -269,9 +272,7 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     const uniqueItems: Song[] = []
     const deferredDueToArtistLimit: Song[] = []
 
-    for (const item of resolvedCandidates) {
-      if (uniqueItems.length >= targetSize) break
-
+    const tryAcceptTrack = (item: Song, enforceArtistLimit = true): boolean => {
       const rawId = normalizeContentId(item?.id)
       const canonicalKey = getContentCanonicalKey(item)
       const canonicalId = getCanonicalTrackId(item)
@@ -287,16 +288,16 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
         (canonicalId ? usedTrackIds.has(canonicalId) : false)
 
       if (isDuplicateInCarousel || isGloballyUsed) {
-        continue
+        return false
       }
 
       // Cross-section artist diversity check (only for general/mixed sections)
-      if (!isArtistDedicated && item.artists?.primary?.[0]?.name) {
+      if (enforceArtistLimit && !isArtistDedicated && item.artists?.primary?.[0]?.name) {
         const artist = item.artists.primary[0].name.toLowerCase().trim()
         const count = artistCounts.get(artist) || 0
         if (count >= maxArtistTracks) {
           deferredDueToArtistLimit.push(item)
-          continue
+          return false
         }
         artistCounts.set(artist, count + 1)
       }
@@ -317,45 +318,37 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
       }
 
       uniqueItems.push(item)
+      return true
     }
 
-    // Phase 3: Backfill from deferred tracks if target size was not reached
+    // Process primary candidates
+    for (const item of resolvedCandidates) {
+      if (uniqueItems.length >= targetSize) break
+      tryAcceptTrack(item, true)
+    }
+
+    // Phase 3: Backfill from deferred artist tracks if target size was not reached
     if (uniqueItems.length < targetSize && deferredDueToArtistLimit.length > 0) {
       for (const item of deferredDueToArtistLimit) {
         if (uniqueItems.length >= targetSize) break
+        tryAcceptTrack(item, false)
+      }
+    }
 
-        const rawId = normalizeContentId(item?.id)
-        const canonicalKey = getContentCanonicalKey(item)
-        const canonicalId = getCanonicalTrackId(item)
-
-        const isDuplicateInCarousel =
-          (rawId ? sectionSeenIds.has(rawId) : false) ||
-          (canonicalKey ? sectionSeenCanonicalKeys.has(canonicalKey) : false)
-
-        const isGloballyUsed =
-          (rawId ? (usedTrackIds.has(rawId) || usedTrackIds.has(`id::${rawId}`)) : false) ||
-          (canonicalKey ? (usedTrackIds.has(canonicalKey) || usedTrackIds.has(`canonical::${canonicalKey}`)) : false) ||
-          (canonicalId ? usedTrackIds.has(canonicalId) : false)
-
-        if (isDuplicateInCarousel || isGloballyUsed) {
-          continue
+    // Phase 4: Universal Backfill Guarantee
+    // If duplicates depleted this section so it would otherwise be incomplete,
+    // backfill with eligible unique tracks from this section's candidate pool
+    // and explicit fallbackCandidates so the carousel is completely filled.
+    if (uniqueItems.length < targetSize) {
+      for (const candidate of sourceCandidates) {
+        if (uniqueItems.length >= targetSize) break
+        tryAcceptTrack(candidate, false)
+      }
+      if (uniqueItems.length < targetSize && Array.isArray(options.fallbackCandidates)) {
+        for (const candidate of options.fallbackCandidates) {
+          if (uniqueItems.length >= targetSize) break
+          tryAcceptTrack(candidate, false)
         }
-
-        if (rawId) {
-          sectionSeenIds.add(rawId)
-          usedTrackIds.add(rawId)
-          usedTrackIds.add(`id::${rawId}`)
-        }
-        if (canonicalKey) {
-          sectionSeenCanonicalKeys.add(canonicalKey)
-          usedTrackIds.add(canonicalKey)
-          usedTrackIds.add(`canonical::${canonicalKey}`)
-        }
-        if (canonicalId) {
-          usedTrackIds.add(canonicalId)
-        }
-
-        uniqueItems.push(item)
       }
     }
 

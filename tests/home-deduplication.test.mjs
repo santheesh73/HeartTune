@@ -257,8 +257,7 @@ function deduplicateCrossSections(sections, options = {}) {
     const uniqueItems = []
     const deferredDueToArtistLimit = []
 
-    for (const item of resolvedCandidates) {
-      if (uniqueItems.length >= targetSize) break
+    const tryAcceptTrack = (item, enforceArtistLimit = true) => {
       const rawId = normalizeContentId(item?.id)
       const canonicalKey = getContentCanonicalKey(item)
       const canonicalId = getCanonicalTrackId(item)
@@ -273,15 +272,15 @@ function deduplicateCrossSections(sections, options = {}) {
         (canonicalId ? usedTrackIds.has(canonicalId) : false)
 
       if (isDuplicateInCarousel || isGloballyUsed) {
-        continue
+        return false
       }
 
-      if (!isArtistDedicated && item.artists?.primary?.[0]?.name) {
+      if (enforceArtistLimit && !isArtistDedicated && item.artists?.primary?.[0]?.name) {
         const artist = item.artists.primary[0].name.toLowerCase().trim()
         const count = artistCounts.get(artist) || 0
         if (count >= maxArtistTracks) {
           deferredDueToArtistLimit.push(item)
-          continue
+          return false
         }
         artistCounts.set(artist, count + 1)
       }
@@ -301,43 +300,32 @@ function deduplicateCrossSections(sections, options = {}) {
       }
 
       uniqueItems.push(item)
+      return true
+    }
+
+    for (const item of resolvedCandidates) {
+      if (uniqueItems.length >= targetSize) break
+      tryAcceptTrack(item, true)
     }
 
     if (uniqueItems.length < targetSize && deferredDueToArtistLimit.length > 0) {
       for (const item of deferredDueToArtistLimit) {
         if (uniqueItems.length >= targetSize) break
-        const rawId = normalizeContentId(item?.id)
-        const canonicalKey = getContentCanonicalKey(item)
-        const canonicalId = getCanonicalTrackId(item)
+        tryAcceptTrack(item, false)
+      }
+    }
 
-        const isDuplicateInCarousel =
-          (rawId ? sectionSeenIds.has(rawId) : false) ||
-          (canonicalKey ? sectionSeenCanonicalKeys.has(canonicalKey) : false)
-
-        const isGloballyUsed =
-          (rawId ? (usedTrackIds.has(rawId) || usedTrackIds.has(`id::${rawId}`)) : false) ||
-          (canonicalKey ? (usedTrackIds.has(canonicalKey) || usedTrackIds.has(`canonical::${canonicalKey}`)) : false) ||
-          (canonicalId ? usedTrackIds.has(canonicalId) : false)
-
-        if (isDuplicateInCarousel || isGloballyUsed) {
-          continue
+    // Universal Backfill Guarantee: Ensure sections are completely filled
+    if (uniqueItems.length < targetSize) {
+      for (const candidate of sourceCandidates) {
+        if (uniqueItems.length >= targetSize) break
+        tryAcceptTrack(candidate, false)
+      }
+      if (uniqueItems.length < targetSize && Array.isArray(options.fallbackCandidates)) {
+        for (const candidate of options.fallbackCandidates) {
+          if (uniqueItems.length >= targetSize) break
+          tryAcceptTrack(candidate, false)
         }
-
-        if (rawId) {
-          sectionSeenIds.add(rawId)
-          usedTrackIds.add(rawId)
-          usedTrackIds.add(`id::${rawId}`)
-        }
-        if (canonicalKey) {
-          sectionSeenCanonicalKeys.add(canonicalKey)
-          usedTrackIds.add(canonicalKey)
-          usedTrackIds.add(`canonical::${canonicalKey}`)
-        }
-        if (canonicalId) {
-          usedTrackIds.add(canonicalId)
-        }
-
-        uniqueItems.push(item)
       }
     }
 
@@ -671,3 +659,44 @@ test('API endpoints expose deduplicated Home feed directly', () => {
   assert.match(recRouteSource, /feed === 'home'/)
   assert.match(recRouteSource, /generateHomeFeed/)
 })
+
+test('Requirement: No playlist or carousel is left empty or incomplete - all sections are completely filled', () => {
+  // Simulate the screenshot scenario:
+  // Section 1 (Trending) and Section 2 (More like Anirudh) claim 48 Anirudh songs.
+  const claimedAnirudh = Array.from({ length: 48 }, (_, i) =>
+    createMockSong(`anirudh-${i + 1}`, `Anirudh Hit ${i + 1}`, 'Anirudh Ravichander')
+  )
+
+  // Section 3 (Because You Liked Anirudh) only has 1 unique Anirudh song ("Badass"),
+  // all other 48 of its candidates were already shown in Section 1 or Section 2.
+  const badass = createMockSong('badass-1', 'Badass', 'Anirudh Ravichander')
+  const section3Candidates = [badass, ...claimedAnirudh]
+
+  // A rich pool of diverse high-quality songs is available across recommendation sources
+  const fallbackPool = Array.from({ length: 60 }, (_, i) =>
+    createMockSong(`pool-${i + 1}`, `Top Hit ${i + 1}`, `Artist ${i + 1}`)
+  )
+
+  const sections = [
+    { id: 'trending', title: 'Trending', items: claimedAnirudh.slice(0, 24), candidates: claimedAnirudh.slice(0, 24), type: 'song' },
+    { id: 'more_anirudh', title: 'More like Anirudh', items: claimedAnirudh.slice(24, 48), candidates: claimedAnirudh.slice(24, 48), type: 'song' },
+    { id: 'because_you_liked', title: '❤️ Because You Liked Anirudh Ravichander', items: [badass], candidates: section3Candidates, type: 'song' },
+  ]
+
+  const result = deduplicateCrossSections(sections, { targetSize: 24, fallbackCandidates: fallbackPool })
+
+  // Section 1 and Section 2 have 24 items
+  assert.equal(result[0].items.length, 24)
+  assert.equal(result[1].items.length, 24)
+
+  // Section 3 ("Because You Liked Anirudh Ravichander") is NOT incomplete with only 1 song!
+  // It is 100% COMPLETELY FILLED with 24 songs!
+  assert.equal(result[2].items.length, 24)
+  assert.equal(result[2].items[0].id, 'badass-1')
+
+  // Zero duplicate canonical tracks anywhere across the feed
+  const allIds = result.flatMap((s) => s.items.map((i) => i.id))
+  assert.equal(allIds.length, 72)
+  assert.equal(new Set(allIds).size, 72)
+})
+
