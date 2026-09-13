@@ -26,6 +26,81 @@ import { getDownload, updatePlaybackPosition } from '../utils/downloads'
 
 const QUEUE_STORAGE_KEY = 'hearttune_queue_state'
 
+function sanitizeSongForStorage(song: Song | null): Song | null {
+  if (!song) return null
+  return {
+    id: song.id,
+    name: song.name,
+    type: song.type,
+    year: song.year,
+    duration: song.duration,
+    language: song.language,
+    album: song.album,
+    artists: {
+      primary: song.artists?.primary || [],
+      all: song.artists?.all,
+    },
+    image: song.image,
+    downloadUrl: song.downloadUrl,
+    url: song.url,
+    playCount: song.playCount,
+  }
+}
+
+function saveQueueStateSafely(state: {
+  currentSong: Song | null
+  queue: Song[]
+  queueIndex: number
+  progress: number
+  shuffle: boolean
+  repeat: unknown
+}) {
+  if (typeof window === 'undefined') return
+
+  try {
+    if (state.queue.length > 0 || state.currentSong) {
+      // Store a sliding window of up to 30 songs to avoid excessive localStorage payload
+      const windowStart = Math.max(0, state.queueIndex - 5)
+      const windowEnd = Math.min(state.queue.length, windowStart + 30)
+      const trimmedQueue = state.queue.slice(windowStart, windowEnd).map((s) => sanitizeSongForStorage(s) as Song)
+      const relativeIndex = state.queueIndex - windowStart
+
+      const payload = JSON.stringify({
+        currentSong: sanitizeSongForStorage(state.currentSong),
+        queue: trimmedQueue,
+        queueIndex: Math.max(0, relativeIndex),
+        progress: state.progress,
+        shuffle: state.shuffle,
+        repeat: state.repeat,
+      })
+
+      localStorage.setItem(QUEUE_STORAGE_KEY, payload)
+    } else {
+      localStorage.removeItem(QUEUE_STORAGE_KEY)
+    }
+  } catch {
+    // If quota exceeded, clean up bloated non-essential caches and retry with minimal state
+    try {
+      localStorage.removeItem('hearttune-query-cache')
+      if (state.currentSong) {
+        localStorage.setItem(
+          QUEUE_STORAGE_KEY,
+          JSON.stringify({
+            currentSong: sanitizeSongForStorage(state.currentSong),
+            queue: [sanitizeSongForStorage(state.currentSong)],
+            queueIndex: 0,
+            progress: state.progress,
+            shuffle: state.shuffle,
+            repeat: state.repeat,
+          })
+        )
+      }
+    } catch {
+      // Gracefully ignore if storage remains unavailable
+    }
+  }
+}
+
 function loadQueueState() {
   if (typeof window === 'undefined') return null
   try {
@@ -133,17 +208,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentSongRef.current = currentSong
     isPlayingRef.current = isPlaying
 
-    try {
-      if (queue.length > 0 || currentSong) {
-        localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify({ 
-          currentSong, queue, queueIndex, progress: progressRef.current, shuffle, repeat
-        }))
-      } else {
-        localStorage.removeItem(QUEUE_STORAGE_KEY)
-      }
-    } catch (e) {
-      console.warn('Failed to save queue state', e)
-    }
+    saveQueueStateSafely({
+      currentSong,
+      queue,
+      queueIndex,
+      progress: progressRef.current,
+      shuffle,
+      repeat,
+    })
   }, [currentSong, language, queue, queueIndex, repeat, shuffle, isPlaying])
 
   const updateDuration = useCallback((audio: HTMLAudioElement, song: Song | null) => {
@@ -687,20 +759,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const now = audio.currentTime
       if (Math.abs(now - lastSavedTime) > 3) {
         lastSavedTime = now
-        try {
-          if (queueRef.current.length > 0 || currentSongRef.current) {
-            localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify({ 
-              currentSong: currentSongRef.current, 
-              queue: queueRef.current, 
-              queueIndex: queueIndexRef.current, 
-              progress: now, 
-              shuffle: shuffleRef.current, 
-              repeat: repeatRef.current
-            }))
-          }
-        } catch {
-          // Ignore storage quota or serialization errors
-        }
+        saveQueueStateSafely({
+          currentSong: currentSongRef.current,
+          queue: queueRef.current,
+          queueIndex: queueIndexRef.current,
+          progress: now,
+          shuffle: shuffleRef.current,
+          repeat: repeatRef.current,
+        })
 
         if (currentSongRef.current) {
           void updatePlaybackPosition(currentSongRef.current.id, now)

@@ -13,14 +13,30 @@ interface UpstashPipelineResult<T> {
   error?: string
 }
 
+let isRedisDisabled = false
+let hasWarnedAuth = false
+
+function isPlaceholderToken(token: string | undefined): boolean {
+  if (!token) return true
+  const clean = token.replace(/["']/g, '').trim()
+  return (
+    clean.length === 0 ||
+    clean.includes('*') ||
+    clean.toLowerCase().includes('placeholder') ||
+    clean.toLowerCase().includes('your_')
+  )
+}
+
 function getRedisConfig() {
+  if (isRedisDisabled) return null
+
   const url = process.env.UPSTASH_REDIS_REST_URL
   const token = process.env.UPSTASH_REDIS_REST_TOKEN
 
-  if (!url || !token) return null
+  if (!url || !token || isPlaceholderToken(token) || isPlaceholderToken(url)) return null
   return {
     url: url.replace(/\/+$/, ''),
-    token,
+    token: token.replace(/["']/g, '').trim(),
   }
 }
 
@@ -52,6 +68,17 @@ async function runPipeline<T>(commands: unknown[][]): Promise<Array<UpstashPipel
     body: JSON.stringify(commands),
     cache: 'no-store',
   })
+
+  if (response.status === 401 || response.status === 403) {
+    isRedisDisabled = true
+    if (!hasWarnedAuth) {
+      hasWarnedAuth = true
+      console.warn(
+        `[RateLimit] Upstash Redis credentials unauthorized (${response.status}). Rate limiting disabled in development.`
+      )
+    }
+    return []
+  }
 
   if (!response.ok) {
     throw new Error(`Upstash Redis request failed: ${response.status}`)

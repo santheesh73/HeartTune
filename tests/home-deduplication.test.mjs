@@ -263,3 +263,52 @@ test('recommendationService integrates cross-section deduplication and candidate
   assert.match(recServiceSource, /generateHomeFeed/)
   assert.match(recServiceSource, /getGenericSections/)
 })
+
+test('Requirement: Deduplication uses playlist unique ID, NOT playlist title', () => {
+  // Two different items with the exact same title but distinct IDs
+  const item1 = createMockSong('id-101', 'Tamil Hits 2024')
+  const item2 = createMockSong('id-102', 'Tamil Hits 2024')
+  const item3 = createMockSong('id-103', 'Other Hits')
+
+  const sections = [
+    { id: 'sec-1', title: 'Trending', items: [item1], type: 'song' },
+    { id: 'sec-2', title: 'Recommended', items: [item2, item3], type: 'song' },
+  ]
+
+  const result = deduplicateCrossSections(sections)
+  // Both distinct IDs remain because they have different IDs, even though titles are identical
+  assert.equal(result[0].items.length, 1)
+  assert.equal(result[0].items[0].id, 'id-101')
+  assert.equal(result[1].items.length, 2)
+  assert.equal(result[1].items[0].id, 'id-102')
+  assert.equal(result[1].items[1].id, 'id-103')
+
+  // If same ID appears twice, it is deduplicated:
+  const duplicateIdItem = createMockSong('id-101', 'Completely Different Title')
+  const dupSections = [
+    { id: 'sec-1', title: 'Trending', items: [item1], type: 'song' },
+    { id: 'sec-2', title: 'Recommended', items: [duplicateIdItem, item3], type: 'song' },
+  ]
+  const dupResult = deduplicateCrossSections(dupSections)
+  assert.equal(dupResult[0].items[0].id, 'id-101')
+  assert.equal(dupResult[1].items.length, 1)
+  assert.equal(dupResult[1].items[0].id, 'id-103')
+})
+
+test('Requirement: Every playlist ID appears at most once across entire Home feed', () => {
+  const common = createMockSong('shared-1', 'Shared Hit')
+  const sA = [createMockSong('a-1', 'A1'), common, createMockSong('a-2', 'A2')]
+  const sB = [common, createMockSong('b-1', 'B1'), createMockSong('b-2', 'B2')]
+  const sC = [createMockSong('c-1', 'C1'), common, createMockSong('c-2', 'C2')]
+
+  const sections = [
+    { id: 'sec-a', items: sA, type: 'song' },
+    { id: 'sec-b', items: sB, type: 'song' },
+    { id: 'sec-c', items: sC, type: 'song' },
+  ]
+
+  const result = deduplicateCrossSections(sections)
+  const allIds = result.flatMap((s) => s.items.map((i) => i.id))
+  assert.equal(allIds.filter((id) => id === 'shared-1').length, 1)
+  assert.equal(new Set(allIds).size, allIds.length)
+})

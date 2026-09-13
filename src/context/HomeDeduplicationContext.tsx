@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react'
 import type { HomeSection } from '../services/recommendationService'
-import { deduplicateCrossSections, deduplicateItems } from '../lib/recommendation/deduplication/homeDeduplication'
+import { deduplicateCrossSections, deduplicateItems, normalizeContentId } from '../lib/recommendation/deduplication/homeDeduplication'
 
 interface HomeDeduplicationContextType {
   registerSection: (index: number, section: HomeSection | null) => void
@@ -65,9 +65,24 @@ export function HomeDeduplicationProvider({ children }: { children: React.ReactN
       if (deduplicatedSectionsMap.has(index)) {
         return deduplicatedSectionsMap.get(index)!
       }
-      return fallback
+      if (!fallback) return null
+
+      // If not yet in deduplicatedSectionsMap, deduplicate immediately against all known higher-priority sections
+      const usedIds = new Set<string>()
+      for (const [idx, sec] of sectionsMap.entries()) {
+        if (idx < index && sec) {
+          const items = deduplicatedSectionsMap.get(idx)?.items || sec.items
+          for (const item of items) {
+            const id = normalizeContentId(item?.id)
+            if (id) usedIds.add(id)
+          }
+        }
+      }
+
+      const deduplicated = deduplicateCrossSections([fallback], { existingUsedIds: usedIds })
+      return deduplicated[0] || fallback
     },
-    [deduplicatedSectionsMap]
+    [deduplicatedSectionsMap, sectionsMap]
   )
 
   const value = useMemo(

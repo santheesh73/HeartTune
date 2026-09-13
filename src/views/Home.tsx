@@ -50,11 +50,11 @@ export default function Home() {
   return (
     <div className="page home-page pb-20">
       <motion.header
-        className="page-header hero-header flex items-start justify-between gap-4"
+        className="page-header hero-header flex items-center justify-between gap-4"
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <div>
+        <div className="min-w-0 flex-1">
           <h1>
             {greetingLine}{' '}
             <span role="img" aria-label="waving hand">
@@ -63,7 +63,7 @@ export default function Home() {
           </h1>
           <p>Discover music that moves your heart</p>
         </div>
-        <div className="pt-1 shrink-0">
+        <div className="shrink-0">
           <LanguageChanger />
         </div>
       </motion.header>

@@ -53,7 +53,6 @@ export function deduplicateItems<T extends { id?: unknown }>(items: T[]): T[] {
   if (!Array.isArray(items) || items.length === 0) return []
 
   const seenIds = new Set<string>()
-  const seenCanonicalKeys = new Set<string>()
   const uniqueItems: T[] = []
 
   for (const item of items) {
@@ -61,15 +60,7 @@ export function deduplicateItems<T extends { id?: unknown }>(items: T[]): T[] {
     if (!rawId) continue
     if (seenIds.has(rawId)) continue
 
-    const canonicalKey = getContentCanonicalKey(item)
-    if (canonicalKey && seenCanonicalKeys.has(canonicalKey)) {
-      continue
-    }
-
     seenIds.add(rawId)
-    if (canonicalKey) {
-      seenCanonicalKeys.add(canonicalKey)
-    }
     uniqueItems.push(item)
   }
 
@@ -80,10 +71,11 @@ export function deduplicateItems<T extends { id?: unknown }>(items: T[]): T[] {
  * Global Home-page Cross-Section Deduplication Layer.
  *
  * Processes sections in deterministic priority order:
- * 1. Tracks globally used stable IDs and canonical song keys.
+ * 1. Tracks globally used stable IDs (deduplicating strictly by unique ID, NOT title).
  * 2. Removes duplicates from lower-priority sections when already shown in higher-priority ones.
  * 3. Replenishes depleted sections from their candidate pool up to `targetSize` (default 24).
  * 4. Preserves the original ranking/ordering of candidates.
+ * 5. Handles null, undefined, and duplicate IDs safely.
  */
 export function deduplicateCrossSections<S extends HomeSectionCandidate>(
   sections: S[],
@@ -93,7 +85,6 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
 
   const targetSize = options.targetSize ?? 24
   const globallyUsedIds = new Set<string>(options.existingUsedIds || [])
-  const globallyUsedCanonicalKeys = new Set<string>(options.existingUsedCanonicalKeys || [])
 
   // Process sections in deterministic order
   return sections.map((section) => {
@@ -105,7 +96,6 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
       : (Array.isArray(section.items) ? section.items : [])
 
     const sectionSeenIds = new Set<string>()
-    const sectionSeenCanonicalKeys = new Set<string>()
     const uniqueItems: Song[] = []
 
     for (const item of sourceCandidates) {
@@ -119,22 +109,9 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
         continue
       }
 
-      // Check canonical song key to avoid different IDs of the exact same composition
-      const canonicalKey = getContentCanonicalKey(item)
-      if (canonicalKey) {
-        if (sectionSeenCanonicalKeys.has(canonicalKey) || globallyUsedCanonicalKeys.has(canonicalKey)) {
-          continue
-        }
-      }
-
       // Mark as seen locally and globally
       sectionSeenIds.add(id)
       globallyUsedIds.add(id)
-
-      if (canonicalKey) {
-        sectionSeenCanonicalKeys.add(canonicalKey)
-        globallyUsedCanonicalKeys.add(canonicalKey)
-      }
 
       uniqueItems.push(item)
     }

@@ -151,26 +151,49 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    // Hydrate cache on startup
+    // Hydrate cache on startup (prune oversized cache if present to recover quota)
     try {
       const savedCache = localStorage.getItem('hearttune-query-cache')
       if (savedCache) {
-        hydrate(queryClient, JSON.parse(savedCache))
+        if (savedCache.length > 500 * 1024) {
+          localStorage.removeItem('hearttune-query-cache')
+        } else {
+          hydrate(queryClient, JSON.parse(savedCache))
+        }
       }
     } catch (err) {
       console.warn('Failed to hydrate query cache', err)
+      try {
+        localStorage.removeItem('hearttune-query-cache')
+      } catch {}
     }
 
-    // Subscribe to query cache changes to persist them
+    // Subscribe to query cache changes to persist small, non-heavy queries safely
     let timeout: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = queryClient.getQueryCache().subscribe(() => {
       clearTimeout(timeout)
       timeout = setTimeout(() => {
         try {
-          const dehydrated = dehydrate(queryClient)
-          localStorage.setItem('hearttune-query-cache', JSON.stringify(dehydrated))
-        } catch (err) {
-          console.warn('Failed to persist query cache', err)
+          const dehydrated = dehydrate(queryClient, {
+            shouldDehydrateQuery: (query) => {
+              const key = String(query.queryKey[0] || '')
+              const skippedKeys = ['search', 'song', 'songs', 'album', 'artist', 'stream', 'lyrics', 'trending', 'top-picks']
+              if (skippedKeys.includes(key)) {
+                return false
+              }
+              return query.state.status === 'success'
+            },
+          })
+          const serialized = JSON.stringify(dehydrated)
+          // Ensure it stays small (max 200KB)
+          if (serialized.length < 200 * 1024) {
+            localStorage.setItem('hearttune-query-cache', serialized)
+          }
+        } catch {
+          // If storage quota exceeded, clear the query cache to protect critical app storage
+          try {
+            localStorage.removeItem('hearttune-query-cache')
+          } catch {}
         }
       }, 1000)
     })
