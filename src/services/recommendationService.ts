@@ -1,4 +1,4 @@
-import type { Song, DownloadMetadata } from '../types'
+import type { Song, DownloadMetadata, UserPlaylist } from '../types'
 import { searchSongs, searchRelatedSongs, filterFullSongs } from '../api/saavn'
 import { getRecentlyPlayed } from './recentlyPlayedService'
 import { getLikedSongs } from './likedSongsService'
@@ -202,13 +202,19 @@ export async function generateUserPreferenceModel(userId: string): Promise<UserP
 }
 
 export async function getTrendingSongs(language: string): Promise<HomeSection | null> {
-  const cacheKey = `home:trending:${language}`
+  const cacheKey = `home:trending_v3:${language}`
   const cached = await getRedisCache<HomeSection>(cacheKey)
   if (cached) return cached
 
   try {
-    const trending = await searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, 50)
-    const valid = strictLanguageFilter(filterFullSongs(trending.results), language)
+    const langTerm = language === 'all' ? 'hits' : `${language} hits`
+    const [t1, t2, t3] = await Promise.all([
+      searchSongs(`top ${langTerm}`, 1, 50).catch(() => ({ results: [] })),
+      searchSongs(`latest ${langTerm}`, 1, 50).catch(() => ({ results: [] })),
+      searchSongs(`chartbusters ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
+    ])
+    const combined = [...(t1.results || []), ...(t2.results || []), ...(t3.results || [])]
+    const valid = strictLanguageFilter(filterFullSongs(combined), language)
     if (valid.length > 0) {
       const section: HomeSection = {
         id: 'trending_songs',
@@ -239,7 +245,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
       id: 'based_on_likes_custom',
       queryKey: ['home', 'based_on_likes', userId || 'guest', language],
       fetchFn: async () => {
-        const cacheKey = `custom:based_on_likes_v2:${userId || 'guest'}:${language}`
+        const cacheKey = `custom:based_on_likes_v3:${userId || 'guest'}:${language}`
         const cached = await getRedisCache<HomeSection>(cacheKey)
         if (cached) return cached
         try {
@@ -254,9 +260,13 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           }
           const queryWithLang = userId 
             ? `${query} ${language === 'all' ? '' : language}` 
-            : `hits ${language === 'all' ? '' : language}`;
-          const res = await searchSongs(queryWithLang, 1, 50)
-          const valid = strictLanguageFilter(filterFullSongs(res.results), language)
+            : `hits ${language === 'all' ? '' : language}`
+          const [res1, res2] = await Promise.all([
+            searchSongs(queryWithLang, 1, 50).catch(() => ({ results: [] })),
+            searchSongs(`${query} best songs ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
+          ])
+          const merged = [...(res1.results || []), ...(res2.results || [])]
+          const valid = strictLanguageFilter(filterFullSongs(merged), language)
           if (valid.length > 0) {
             const section: HomeSection = { 
               id: 'based_on_likes_custom', 
@@ -294,16 +304,17 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         id: sa.id,
         queryKey: ['home', 'specific', sa.id, language],
         fetchFn: async () => {
-          const cacheKey = `custom:specific_v2:${sa.id}:${language}`
+          const cacheKey = `custom:specific_v3:${sa.id}:${language}`
           const cached = await getRedisCache<HomeSection>(cacheKey)
           if (cached) return cached
           try {
             const queryWithLang = `${sa.artist} ${language === 'all' ? '' : language}`.trim()
-            const [res1, res2] = await Promise.all([
+            const [res1, res2, res3] = await Promise.all([
               searchSongs(queryWithLang, 1, 50).catch(() => ({ results: [] })),
               searchSongs(`${sa.artist} hits ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
+              searchSongs(`${sa.artist} best songs ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
             ])
-            const merged = [...(res1.results || []), ...(res2.results || [])]
+            const merged = [...(res1.results || []), ...(res2.results || []), ...(res3.results || [])]
             const valid = strictLanguageFilter(filterFullSongs(merged), language)
             if (valid.length > 0) {
               const section: HomeSection = { 
@@ -338,12 +349,20 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         id: pl.id,
         queryKey: ['home', 'playlist', pl.id, language],
         fetchFn: async () => {
-          const cacheKey = `custom:playlist_v2:${pl.id}:${language}`
+          const cacheKey = `custom:playlist_v3:${pl.id}:${language}`
           const cached = await getRedisCache<HomeSection>(cacheKey)
           if (cached) return cached
           try {
-            const res = await searchSongs(pl.query, 1, 50)
-            const valid = strictLanguageFilter(filterFullSongs(res.results), language)
+            const langParam = language === 'all' ? '' : language
+            const altQueries = pl.id === 'playlist_hits'
+              ? [`super hit playlist ${langParam}`.trim(), `chartbuster hits ${langParam}`.trim(), `blockbuster songs ${langParam}`.trim()]
+              : [`dance party playlist ${langParam}`.trim(), `party mix hits ${langParam}`.trim(), `club dance songs ${langParam}`.trim()]
+
+            const [res1, res2, res3] = await Promise.all(
+              altQueries.map(q => searchSongs(q, 1, 50).catch(() => ({ results: [] })))
+            )
+            const merged = [...(res1.results || []), ...(res2.results || []), ...(res3.results || [])]
+            const valid = strictLanguageFilter(filterFullSongs(merged), language)
             if (valid.length > 0) {
               const section: HomeSection = { 
                 id: pl.id, 
@@ -387,12 +406,17 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         id: g.id,
         queryKey: ['home', 'generic', g.id, language],
         fetchFn: async () => {
-          const cacheKey = `home:generic:${g.id}:${language}`
+          const cacheKey = `home:generic_v2:${g.id}:${language}`
           const cached = await getRedisCache<HomeSection>(cacheKey)
           if (cached) return cached
           try {
-            const res = await searchSongs(g.q, 1, 50)
-            const valid = strictLanguageFilter(filterFullSongs(res.results), language)
+            const langSuffix = language === 'all' ? '' : ` ${language}`
+            const [res1, res2] = await Promise.all([
+              searchSongs(g.q, 1, 50).catch(() => ({ results: [] })),
+              searchSongs(`${g.id} songs${langSuffix}`.trim(), 1, 50).catch(() => ({ results: [] })),
+            ])
+            const merged = [...(res1.results || []), ...(res2.results || [])]
+            const valid = strictLanguageFilter(filterFullSongs(merged), language)
             if (valid.length === 0) return null
             const section: HomeSection = {
               id: g.id,
@@ -662,33 +686,203 @@ export async function generateHomeFeed(userId: string | null, language: string):
   const configs = generateHomeFeedConfigs(userId, language)
   const results = await Promise.all(configs.map(c => c.fetchFn()))
   const validSections = results.filter(Boolean) as HomeSection[]
-  // Global cross-section deduplication across the entire Home feed
-  const crossDeduplicated = deduplicateCrossSections(validSections)
+
+  const allCandidates: Song[] = []
+  for (const sec of validSections) {
+    if (sec.candidates?.length) allCandidates.push(...sec.candidates)
+    else if (sec.items?.length) allCandidates.push(...sec.items)
+  }
+
+  // Global cross-section deduplication across the entire Home feed with universal replenishment
+  const crossDeduplicated = deduplicateCrossSections(validSections, {
+    targetSize: 24,
+    fallbackCandidates: allCandidates,
+  })
   return crossDeduplicated.map((sec) => ({
     ...sec,
     items: deduplicateRecommendations(sec.items),
   }))
 }
 
+export async function getCuratedPlaylist(
+  id: string,
+  language = 'all'
+): Promise<UserPlaylist | null> {
+  const cleanId = id.replace(/^curated-/, '')
+  const langSuffix = language === 'all' ? '' : ` ${language}`
+
+  interface CuratedMeta {
+    title: string
+    description: string
+    queries: string[]
+  }
+
+  const curatedMap: Record<string, CuratedMeta> = {
+    trending: {
+      title: 'Trending Now',
+      description: 'The hottest trending tracks right now, curated by HeartTune.',
+      queries: [`top hits${langSuffix}`, `trending songs${langSuffix}`, `latest hits${langSuffix}`],
+    },
+    trending_songs: {
+      title: 'Trending Songs',
+      description: 'The hottest trending tracks right now, curated by HeartTune.',
+      queries: [`top hits${langSuffix}`, `trending songs${langSuffix}`, `latest hits${langSuffix}`],
+    },
+    trending_for_you: {
+      title: 'Trending For You',
+      description: 'Trending tracks tailored to your taste and selected language.',
+      queries: [`top hits${langSuffix}`, `chartbusters${langSuffix}`],
+    },
+    playlist_hits: {
+      title: 'Super Hit Playlist',
+      description: 'A curated collection of the biggest chartbusters and all-time favorites.',
+      queries: [`super hit playlist${langSuffix}`, `blockbuster songs${langSuffix}`, `chartbuster hits${langSuffix}`],
+    },
+    playlist_party: {
+      title: 'Dance Party',
+      description: 'High-energy dance anthems and club bangers to get the party started.',
+      queries: [`dance party playlist${langSuffix}`, `party mix${langSuffix}`, `club dance hits${langSuffix}`],
+    },
+    chill: {
+      title: 'Chill Vibes',
+      description: 'Soothing beats, relaxed melodies, and mellow moods for unwinding.',
+      queries: [`chill vibes${langSuffix}`, `relaxing acoustic${langSuffix}`, `lofi chill${langSuffix}`],
+    },
+    chill_mix: {
+      title: 'Chill Mix',
+      description: 'Mellow grooves and calming melodies crafted for quiet moments.',
+      queries: [`chill vibes${langSuffix}`, `acoustic calm${langSuffix}`],
+    },
+    workout: {
+      title: 'Workout Mix',
+      description: 'Heart-pumping rhythms and powerful tempos to fuel your training sessions.',
+      queries: [`workout mix${langSuffix}`, `energy gym motivation${langSuffix}`, `fast beat songs${langSuffix}`],
+    },
+    workout_mix: {
+      title: 'Workout Mix',
+      description: 'Heart-pumping rhythms and powerful tempos to fuel your training sessions.',
+      queries: [`workout mix${langSuffix}`, `gym motivation beats${langSuffix}`],
+    },
+    romantic: {
+      title: 'Romantic Hits',
+      description: 'Timeless love songs, heartfelt melodies, and soulful emotional ballads.',
+      queries: [`romantic hits${langSuffix}`, `love songs${langSuffix}`, `heart touching melody${langSuffix}`],
+    },
+    party: {
+      title: 'Party Mix',
+      description: 'Unstoppable celebration tracks and dancefloor favorites.',
+      queries: [`party mix${langSuffix}`, `celebration dance songs${langSuffix}`, `dj remix hits${langSuffix}`],
+    },
+    based_on_likes_custom: {
+      title: 'Based on Your Likes',
+      description: 'Carefully curated hits inspired by your musical taste.',
+      queries: [`top hits${langSuffix}`, `chartbuster songs${langSuffix}`],
+    },
+    discover_weekly: {
+      title: 'Discover Weekly',
+      description: 'Your weekly mixtape of fresh discoveries and personalized gems.',
+      queries: [`top new music${langSuffix}`, `best indie songs${langSuffix}`, `top hits${langSuffix}`],
+    },
+    more_anirudh: {
+      title: 'More like Anirudh',
+      description: 'Best compositions and chartbusters by Anirudh Ravichander.',
+      queries: [`Anirudh Ravichander hits`, `Anirudh Ravichander best songs`, `Anirudh movie songs`],
+    },
+    more_arr: {
+      title: 'More like A.R. Rahman',
+      description: 'Iconic masterpieces and magical compositions by the Mozart of Madras.',
+      queries: [`A.R. Rahman hits`, `A.R. Rahman best songs`, `A.R. Rahman classics`],
+    },
+    more_vivek: {
+      title: 'More like Vivek',
+      description: 'Lyrical genius and melodies by Vivek.',
+      queries: [`Vivek lyricist hits`, `Vivek songs`, `Vivek top tracks`],
+    },
+    more_sai: {
+      title: 'More like Sai Abhyankkar',
+      description: 'Viral hits, modern grooves, and indie sensations by Sai Abhyankkar.',
+      queries: [`Sai Abhyankkar hits`, `Katchi Sera`, `Aasa Kooda`, `Sai Abhyankkar songs`],
+    },
+    more_hiphop: {
+      title: 'More like Hiphop Tamizha',
+      description: 'Energetic anthems and youth chartbusters by Hiphop Tamizha.',
+      queries: [`Hiphop Tamizha hits`, `Hiphop Tamizha songs`, `Hiphop Tamizha best`],
+    },
+    more_gv: {
+      title: 'More like G.V. Prakash',
+      description: 'Soulful melodies and high-energy hits by G.V. Prakash Kumar.',
+      queries: [`G.V. Prakash Kumar hits`, `GV Prakash songs`, `GV Prakash melody hits`],
+    },
+    more_ilaiyaraaja: {
+      title: 'More like Ilaiyaraaja',
+      description: 'Legendary, soul-stirring classics by the Isaignani Ilaiyaraaja.',
+      queries: [`Ilaiyaraaja hits`, `Ilaiyaraaja classics`, `Ilaiyaraaja evergreen songs`],
+    },
+  }
+
+  const meta = curatedMap[cleanId] || {
+    title: cleanId.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    description: 'Curated by HeartTune',
+    queries: [`${cleanId.replace(/_/g, ' ')}${langSuffix}`, `top hits${langSuffix}`],
+  }
+
+  const fetchResults = await Promise.all(
+    meta.queries.map((q) =>
+      searchSongs(q, 1, 50).catch(() => ({ results: [], total: 0 }))
+    )
+  )
+
+  const songs = deduplicateRecommendations(
+    strictLanguageFilter(
+      filterFullSongs(fetchResults.flatMap((r) => r.results)),
+      language
+    )
+  )
+
+  if (!songs.length) return null
+
+  const bestImage =
+    songs[0]?.image?.find((img) => img.quality === '500x500')?.url ||
+    songs[0]?.image?.[0]?.url ||
+    ''
+
+  return {
+    id: `curated-${cleanId}`,
+    name: meta.title,
+    description: meta.description,
+    is_public: true,
+    user_id: 'system',
+    created_at: new Date().toISOString(),
+    songCount: songs.length,
+    songs,
+    cover_image: bestImage,
+  }
+}
+
 export async function getGenericSections(language: string): Promise<HomeSection[]> {
   try {
+    const langSuffix = language === 'all' ? '' : ` ${language}`
     const [trending, chill, workout, romantic, party] = await Promise.all([
-      searchSongs(`top ${language === 'all' ? 'hits' : language + ' hits'}`, 1, 40),
-      searchSongs(`chill vibes ${language === 'all' ? '' : language}`, 1, 40),
-      searchSongs(`workout mix ${language === 'all' ? '' : language}`, 1, 40),
-      searchSongs(`romantic hits ${language === 'all' ? '' : language}`, 1, 40),
-      searchSongs(`party mix ${language === 'all' ? '' : language}`, 1, 40)
+      searchSongs(`top hits${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
+      searchSongs(`chill vibes${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
+      searchSongs(`workout mix${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
+      searchSongs(`romantic hits${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
+      searchSongs(`party mix${langSuffix}`, 1, 50).catch(() => ({ results: [] }))
     ])
 
     const rawSections: HomeSection[] = [
-      { id: 'trending', title: '🔥 Trending Now', items: filterFullSongs(trending.results).slice(0, 24), candidates: filterFullSongs(trending.results), type: 'song' as const, priority: 1 },
-      { id: 'chill', title: '🌙 Chill Vibes', items: filterFullSongs(chill.results).slice(0, 24), candidates: filterFullSongs(chill.results), type: 'song' as const, priority: 2 },
-      { id: 'workout', title: '💪 Workout Mix', items: filterFullSongs(workout.results).slice(0, 24), candidates: filterFullSongs(workout.results), type: 'song' as const, priority: 3 },
-      { id: 'romantic', title: '❤️ Romantic Hits', items: filterFullSongs(romantic.results).slice(0, 24), candidates: filterFullSongs(romantic.results), type: 'song' as const, priority: 4 },
-      { id: 'party', title: '🎉 Party Mix', items: filterFullSongs(party.results).slice(0, 24), candidates: filterFullSongs(party.results), type: 'song' as const, priority: 5 }
+      { id: 'trending', title: '🔥 Trending Now', items: strictLanguageFilter(filterFullSongs(trending.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(trending.results), language), type: 'song' as const, priority: 1 },
+      { id: 'chill', title: '🌙 Chill Vibes', items: strictLanguageFilter(filterFullSongs(chill.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(chill.results), language), type: 'song' as const, priority: 2 },
+      { id: 'workout', title: '💪 Workout Mix', items: strictLanguageFilter(filterFullSongs(workout.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(workout.results), language), type: 'song' as const, priority: 3 },
+      { id: 'romantic', title: '❤️ Romantic Hits', items: strictLanguageFilter(filterFullSongs(romantic.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(romantic.results), language), type: 'song' as const, priority: 4 },
+      { id: 'party', title: '🎉 Party Mix', items: strictLanguageFilter(filterFullSongs(party.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(party.results), language), type: 'song' as const, priority: 5 }
     ].filter(section => section.items.length > 0)
 
-    const crossDeduplicated = deduplicateCrossSections(rawSections)
+    const fallbackCandidates = rawSections.flatMap(s => s.candidates || s.items)
+    const crossDeduplicated = deduplicateCrossSections(rawSections, {
+      targetSize: 24,
+      fallbackCandidates,
+    })
     return crossDeduplicated.map(sec => ({
       ...sec,
       items: deduplicateRecommendations(sec.items),

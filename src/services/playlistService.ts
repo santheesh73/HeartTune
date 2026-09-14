@@ -89,12 +89,14 @@ export async function updatePlaylist(playlistId: string, updates: PlaylistInput)
 
 export async function getPlaylistById(userId: string, playlistId: string) {
   const client = requireSupabase(supabase)
-  const { data, error } = await client
-    .from('user_playlists')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('id', playlistId)
-    .maybeSingle()
+  let query = client.from('user_playlists').select('*').eq('id', playlistId)
+  if (userId) {
+    query = query.or(`user_id.eq.${userId},is_public.eq.true`)
+  } else {
+    query = query.eq('is_public', true)
+  }
+
+  const { data, error } = await query.maybeSingle()
 
   assertNoSupabaseError(error, 'Unable to load playlist')
   if (!data) return null
@@ -105,7 +107,6 @@ export async function getPlaylistById(userId: string, playlistId: string) {
       'song_id, song_title, artist_name, album_name, image_url, audio_url, duration, position'
     )
     .eq('playlist_id', playlistId)
-    .eq('user_id', userId)
     .order('position', { ascending: true })
 
   assertNoSupabaseError(songsError, 'Unable to load playlist songs')

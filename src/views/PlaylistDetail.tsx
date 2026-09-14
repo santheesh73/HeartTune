@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { getGenericSections } from '../services/recommendationService'
+import { getCuratedPlaylist, getGenericSections } from '../services/recommendationService'
+import { getPlaylist } from '../api/saavn'
 import { useLanguage } from '../context/LanguageContext'
 import { motion } from 'framer-motion'
-import { ArrowLeft, ListMusic, Play, Trash2, Edit2, Shuffle } from 'lucide-react'
+import { ArrowLeft, ListMusic, Play, Trash2, Edit2, Shuffle, FolderPlus } from 'lucide-react'
 import SongRow from '../components/SongRow'
 import ShareButton from '../components/ShareButton'
 import { useAuth } from '../hooks/useAuth'
@@ -13,11 +14,12 @@ import type { UserPlaylist } from '../types'
 import { formatDuration } from '../utils/format'
 import PlaylistModal from '../components/PlaylistModal'
 import ConfirmationDialog from '../components/ConfirmationDialog'
+import AddToPlaylistModal from '../components/AddToPlaylistModal'
 
 export default function PlaylistDetail() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
-  const { isAuthenticated } = useAuth()
+  const { user, isAuthenticated } = useAuth()
   const { language } = useLanguage()
   const { playSong } = usePlayer()
   const { loadPlaylist, removeSongFromPlaylist, deletePlaylist } = usePlaylists()
@@ -26,44 +28,115 @@ export default function PlaylistDetail() {
   const [error, setError] = useState<string | null>(null)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
 
   useEffect(() => {
+    let active = true
+
     const load = async () => {
       setLoading(true)
-      
-      if (id.startsWith('curated-')) {
-        const sections = await getGenericSections(language)
-        const section = sections.find(s => s.id === id.replace('curated-', ''))
-        if (section) {
-          setPlaylist({
-            id: section.id,
-            name: section.title.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').trim(),
-            description: 'Curated by HeartTune',
-            is_public: true,
-            user_id: 'system',
-            created_at: new Date().toISOString(),
-            songCount: section.items.length,
-            songs: section.items,
-            cover_image: section.items[0]?.image.find((img) => img.quality === '500x500')?.url || section.items[0]?.image[0]?.url,
-          })
+      setError(null)
+
+      try {
+        // 1. Curated playlists (e.g. curated-trending, curated-playlist_hits, etc.)
+        if (id.startsWith('curated-')) {
+          const curated = await getCuratedPlaylist(id, language)
+          if (!active) return
+          if (curated && curated.songs && curated.songs.length > 0) {
+            setPlaylist(curated)
+            setError(null)
+            setLoading(false)
+            return
+          }
+
+          // Fallback to generic sections
+          const sections = await getGenericSections(language)
+          if (!active) return
+          const section = sections.find((s) => s.id === id.replace('curated-', ''))
+          if (section && section.items.length > 0) {
+            setPlaylist({
+              id: section.id,
+              name: section.title.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').trim(),
+              description: 'Curated by HeartTune',
+              is_public: true,
+              user_id: 'system',
+              created_at: new Date().toISOString(),
+              songCount: section.items.length,
+              songs: section.items,
+              cover_image:
+                section.items[0]?.image.find((img) => img.quality === '500x500')?.url ||
+                section.items[0]?.image[0]?.url,
+            })
+            setError(null)
+          } else {
+            setError('Playlist not found')
+          }
+          setLoading(false)
+          return
+        }
+
+        // 2. User playlist from Supabase / offline cache
+        const userData = await loadPlaylist(id)
+        if (!active) return
+        if (userData && userData.name) {
+          setPlaylist(userData)
+          setError(null)
+          setLoading(false)
+          return
+        }
+
+        // 3. Catalog / JioSaavn playlist (e.g. from search, recommendations, or URL)
+        try {
+          const saavnPl = await getPlaylist(id, 50)
+          if (!active) return
+          if (saavnPl && saavnPl.songs && saavnPl.songs.length > 0) {
+            const coverImg =
+              saavnPl.image?.find((img) => img.quality === '500x500')?.url ||
+              saavnPl.image?.[saavnPl.image.length - 1]?.url ||
+              saavnPl.image?.[0]?.url ||
+              ''
+
+            setPlaylist({
+              id: saavnPl.id,
+              name: saavnPl.name,
+              description: saavnPl.description || 'Curated Playlist on HeartTune',
+              is_public: true,
+              user_id: 'saavn',
+              created_at: new Date().toISOString(),
+              songCount: saavnPl.songs.length,
+              songs: saavnPl.songs,
+              cover_image: coverImg,
+            })
+            setError(null)
+            setLoading(false)
+            return
+          }
+        } catch {
+          // Fall through to curated check below
+        }
+
+        // 4. Try curated match by section ID without curated- prefix
+        const curatedDirect = await getCuratedPlaylist(id, language)
+        if (!active) return
+        if (curatedDirect && curatedDirect.songs && curatedDirect.songs.length > 0) {
+          setPlaylist(curatedDirect)
           setError(null)
         } else {
           setError('Playlist not found')
         }
-      } else {
-        const data = await loadPlaylist(id)
-        if (!data) {
-          setError('Playlist not found')
-        } else {
-          setPlaylist(data)
-          setError(null)
-        }
+      } catch (err) {
+        if (!active) return
+        setError('Unable to load playlist')
+      } finally {
+        if (active) setLoading(false)
       }
-      
-      setLoading(false)
     }
 
     void load()
+
+    return () => {
+      active = false
+    }
   }, [id, loadPlaylist, language])
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
@@ -196,12 +269,23 @@ export default function PlaylistDetail() {
             {playlist.is_public && (
               <ShareButton title={playlist.name} />
             )}
+            {playlist.user_id !== user?.id && songs.length > 0 && (
+              <motion.button
+                className="play-all-btn large flex items-center gap-2 !bg-white/10 !text-white hover:!bg-white/20"
+                onClick={() => setIsAddToPlaylistModalOpen(true)}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                title="Save Songs to My Playlists"
+              >
+                <FolderPlus size={18} /> Save to Playlist
+              </motion.button>
+            )}
           </>
         ) : null}
 
         <div className="flex-1" />
 
-        {!id.startsWith('curated-') && (
+        {playlist.user_id === user?.id && (
           <>
             <button type="button" className="icon-btn border border-white/10 hover:bg-white/10 p-2 rounded-full transition" onClick={() => setIsEditModalOpen(true)} title="Edit Playlist">
               <Edit2 size={18} />
@@ -235,34 +319,44 @@ export default function PlaylistDetail() {
               song={song}
               index={index}
               queue={songs}
-              onRemove={!id.startsWith('curated-') ? () => void handleRemoveSong(song.id) : undefined}
+              onRemove={playlist.user_id === user?.id ? () => void handleRemoveSong(song.id) : undefined}
             />
           ))}
         </div>
       )}
 
-      <PlaylistModal
-        isOpen={isEditModalOpen}
-        onClose={() => {
-          setIsEditModalOpen(false)
-          void loadPlaylist(id).then(data => {
-            if (data) setPlaylist(data)
-          })
-        }}
-        playlist={playlist}
-      />
+      {playlist.user_id === user?.id && (
+        <>
+          <PlaylistModal
+            isOpen={isEditModalOpen}
+            onClose={() => {
+              setIsEditModalOpen(false)
+              void loadPlaylist(id).then(data => {
+                if (data) setPlaylist(data)
+              })
+            }}
+            playlist={playlist}
+          />
 
-      <ConfirmationDialog
-        isOpen={isDeleteDialogOpen}
-        title="Delete Playlist"
-        message={`Are you sure you want to delete "${playlist.name}"? This action cannot be undone.`}
-        confirmText="Delete"
-        isDestructive={true}
-        onConfirm={() => {
-          void confirmDeletePlaylist()
-          setIsDeleteDialogOpen(false)
-        }}
-        onCancel={() => setIsDeleteDialogOpen(false)}
+          <ConfirmationDialog
+            isOpen={isDeleteDialogOpen}
+            title="Delete Playlist"
+            message={`Are you sure you want to delete "${playlist.name}"? This action cannot be undone.`}
+            confirmText="Delete"
+            isDestructive={true}
+            onConfirm={() => {
+              void confirmDeletePlaylist()
+              setIsDeleteDialogOpen(false)
+            }}
+            onCancel={() => setIsDeleteDialogOpen(false)}
+          />
+        </>
+      )}
+
+      <AddToPlaylistModal
+        isOpen={isAddToPlaylistModalOpen}
+        onClose={() => setIsAddToPlaylistModalOpen(false)}
+        songs={songs}
       />
     </div>
   )

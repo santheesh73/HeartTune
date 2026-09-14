@@ -419,11 +419,18 @@ export async function getAlbum(id: string) {
   return album
 }
 
-export async function getPlaylist(id: string) {
-  const data = await fetchApi<Playlist | Playlist[]>(`/playlists?id=${id}`)
+export async function getPlaylist(id: string, limit = 50) {
+  const data = await fetchApi<Playlist | Playlist[]>(
+    `/playlists?id=${encodeURIComponent(id)}&limit=${limit}`
+  )
   const pl = Array.isArray(data) ? data[0] : data
   if (pl?.songs?.length) {
-    getSongs(pl.songs.map(s => s.id).slice(0, 50)).catch(() => {})
+    for (const song of pl.songs) {
+      if (song.downloadUrl?.length) {
+        fullSongCache.set(song.id, song)
+      }
+    }
+    getSongs(pl.songs.map((s) => s.id).slice(0, 50)).catch(() => {})
   }
   return pl
 }

@@ -165,7 +165,9 @@ export default function App() {
       console.warn('Failed to hydrate query cache', err)
       try {
         localStorage.removeItem('hearttune-query-cache')
-      } catch {}
+      } catch {
+        // Silently ignore storage errors during cache reset
+      }
     }
 
     // Subscribe to query cache changes to persist small, non-heavy queries safely
@@ -193,7 +195,9 @@ export default function App() {
           // If storage quota exceeded, clear the query cache to protect critical app storage
           try {
             localStorage.removeItem('hearttune-query-cache')
-          } catch {}
+          } catch {
+            // Silently ignore storage errors during cache reset
+          }
         }
       }, 1000)
     })

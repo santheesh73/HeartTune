@@ -55,12 +55,24 @@ export function HomeDeduplicationProvider({ children }: { children: React.ReactN
     const sortedIndexes = Array.from(sectionsMap.keys()).sort((a, b) => a - b)
     const sectionsInOrder = sortedIndexes.map((idx) => sectionsMap.get(idx)!)
 
-    // Run global cross-section deduplication
-    const deduplicated = deduplicateCrossSections(sectionsInOrder)
+    // Collect all candidate pools across sections to pass as fallback pool
+    const fallbackCandidates: Song[] = []
+    for (const sec of sectionsInOrder) {
+      if (Array.isArray(sec.candidates)) fallbackCandidates.push(...sec.candidates)
+      else if (Array.isArray(sec.items)) fallbackCandidates.push(...sec.items)
+    }
+
+    // Run global cross-section deduplication with guaranteed target size and fallback pool
+    const deduplicated = deduplicateCrossSections<HomeSection>(sectionsInOrder, {
+      targetSize: 24,
+      fallbackCandidates,
+    })
 
     const resultMap = new Map<number, HomeSection>()
     sortedIndexes.forEach((idx, i) => {
-      resultMap.set(idx, deduplicated[i])
+      if (deduplicated[i]) {
+        resultMap.set(idx, deduplicated[i])
+      }
     })
 
     return resultMap
@@ -97,7 +109,7 @@ export function HomeDeduplicationProvider({ children }: { children: React.ReactN
         }
       }
 
-      const deduplicated = deduplicateCrossSections([fallback], {
+      const deduplicated = deduplicateCrossSections<HomeSection>([fallback], {
         existingUsedIds: usedIds,
         existingUsedCanonicalKeys: usedCanonicalKeys,
         fallbackCandidates,

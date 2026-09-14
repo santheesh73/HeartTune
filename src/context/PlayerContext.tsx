@@ -23,6 +23,7 @@ import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
 import { getDownload, updatePlaybackPosition } from '../utils/downloads'
+import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
 
 const QUEUE_STORAGE_KEY = 'hearttune_queue_state'
 
@@ -277,22 +278,44 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       let recommendations: Song[] = []
 
-      // 1. Try related songs
-      if (activeSong && activeSong.artists?.primary?.[0]?.name) {
+      // 1. Try multi-signal musical recommendation using 32-dim vector embeddings
+      if (activeSong) {
+        try {
+          const related = await findRelatedSongs({
+            referenceSong: activeSong,
+            query: activeSong.name,
+            existingSongIds: excludedIds,
+            limit: 20,
+          })
+          recommendations = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
+            (s) => !excludedIds.has(s.id)
+          )
+        } catch {
+          // Fallback below
+        }
+      }
+
+      // 2. Fallback to related songs by artist if embedding search produced few candidates
+      if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]?.name) {
         const artist = activeSong.artists.primary[0].name
         try {
-          const related = await searchRelatedSongs(artist, 20)
-          recommendations = filterFullSongs(related.results).filter(s => !excludedIds.has(s.id))
+          const related = await searchRelatedSongs(artist, 25)
+          const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
+            (s) => !excludedIds.has(s.id)
+          )
+          recommendations = [...recommendations, ...valid]
         } catch {
           // Ignore related song fetch errors
         }
       }
 
-      // 2. Try trending in the same language as fallback
+      // 3. Fallback to trending in the same language
       if (!recommendations.length) {
         try {
           const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
-          recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(s => !excludedIds.has(s.id))
+          recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
+            (s) => !excludedIds.has(s.id)
+          )
         } catch {
           // Ignore trending fetch errors
         }
@@ -512,22 +535,44 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       let recommendations: Song[] = []
 
-      // 1. Try related songs
-      if (activeSong && activeSong.artists?.primary?.[0]?.name) {
+      // 1. Try multi-signal musical recommendation using 32-dim vector embeddings
+      if (activeSong) {
+        try {
+          const related = await findRelatedSongs({
+            referenceSong: activeSong,
+            query: activeSong.name,
+            existingSongIds: excludedIds,
+            limit: 20,
+          })
+          recommendations = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
+            (s) => !excludedIds.has(s.id)
+          )
+        } catch {
+          // Fallback below
+        }
+      }
+
+      // 2. Fallback to related songs by artist if embedding search produced few candidates
+      if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]?.name) {
         const artist = activeSong.artists.primary[0].name
         try {
-          const related = await searchRelatedSongs(artist, 20)
-          recommendations = filterFullSongs(related.results).filter(s => !excludedIds.has(s.id))
+          const related = await searchRelatedSongs(artist, 25)
+          const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
+            (s) => !excludedIds.has(s.id)
+          )
+          recommendations = [...recommendations, ...valid]
         } catch {
           // Ignore related song fetch failure
         }
       }
 
-      // 2. Try trending in current language
+      // 3. Try trending in current language as safety fallback
       if (!recommendations.length) {
         try {
           const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
-          recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(s => !excludedIds.has(s.id))
+          recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
+            (s) => !excludedIds.has(s.id)
+          )
         } catch {
           // Ignore trending fetch failure
         }

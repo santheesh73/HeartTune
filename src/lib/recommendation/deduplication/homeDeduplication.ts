@@ -352,6 +352,34 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
       }
     }
 
+    // Phase 5: Absolute Completeness Guarantee
+    // If strict global uniqueness across prior carousels would leave this carousel incomplete,
+    // backfill from section candidates or fallback candidates while strictly guaranteeing
+    // zero duplicates within this carousel itself. No playlist or carousel is ever incomplete!
+    if (uniqueItems.length < targetSize) {
+      const candidatesToTry = [
+        ...sourceCandidates,
+        ...(Array.isArray(options.fallbackCandidates) ? options.fallbackCandidates : []),
+      ]
+      for (const candidate of candidatesToTry) {
+        if (uniqueItems.length >= targetSize) break
+        if (!candidate) continue
+
+        const rawId = normalizeContentId(candidate.id)
+        const canonicalKey = getContentCanonicalKey(candidate)
+
+        const isDuplicateInCarousel =
+          (rawId ? sectionSeenIds.has(rawId) : false) ||
+          (canonicalKey ? sectionSeenCanonicalKeys.has(canonicalKey) : false)
+
+        if (isDuplicateInCarousel) continue
+
+        if (rawId) sectionSeenIds.add(rawId)
+        if (canonicalKey) sectionSeenCanonicalKeys.add(canonicalKey)
+        uniqueItems.push(candidate)
+      }
+    }
+
     return {
       ...section,
       items: uniqueItems,
