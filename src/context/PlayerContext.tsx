@@ -11,9 +11,11 @@ import {
 import type { Song } from '../types'
 import {
   filterFullSongs,
+  getBestAudioUrl,
   getHomeQuery,
   getPlayableAudioUrl,
   getSongDuration,
+  isPreviewClip,
   preferLanguageSongs,
   searchSongs,
   searchRelatedSongs,
@@ -149,11 +151,33 @@ const PlayerProgressContext = createContext<PlayerProgressContextType | null>(nu
 
 const CACHE_EXPIRY = 60 * 60 * 1000 // 1 hour
 
+function getFastTrackUrl(
+  song: Song | null,
+  cache: Map<string, { url: string; song: Song; expiresAt: number }>
+): { url: string; resolvedSong: Song } | null {
+  if (!song) return null
+
+  // 1. Check in-memory stream cache
+  const cached = cache.get(song.id)
+  if (cached && cached.expiresAt > Date.now() && cached.url) {
+    return { url: cached.url, resolvedSong: cached.song }
+  }
+
+  // 2. Check if the song itself already has valid downloadUrl and is not a preview clip
+  if (!isPreviewClip(song) && song.downloadUrl && song.downloadUrl.length > 0) {
+    const url = getBestAudioUrl(song)
+    if (url) {
+      return { url, resolvedSong: song }
+    }
+  }
+
+  return null
+}
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const { language } = useLanguage()
   const audioRef = useRef<HTMLAudioElement | null>(null)
-  const preloadAudioRef = useRef<HTMLAudioElement | null>(null)
   
   const initialState = loadQueueState()
   const [currentSong, setCurrentSong] = useState<Song | null>(initialState?.currentSong || null)
@@ -180,16 +204,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   
   // Refs for media session callbacks and hoisted handlers
   const togglePlayRef = useRef<() => void>(() => {})
-  const playNextRef = useRef<() => void | Promise<void>>(() => {})
+  const playNextRef = useRef<(isFromEnded?: boolean) => void | Promise<void>>(() => {})
   const playPrevRef = useRef<() => void>(() => {})
   const seekRef = useRef<(t: number) => void>(() => {})
-  const preloadNextTrackRef = useRef<() => Promise<void>>(async () => {})
+  const preloadUpcomingTracksRef = useRef<() => Promise<void>>(async () => {})
   const loadAndPlayRef = useRef<(song: Song, forceResumeProgress?: boolean) => Promise<boolean>>(async () => false)
   
-  const autoRecommendationLoadingRef = useRef(false)
+  const autoplayPromiseRef = useRef<Promise<Song[]> | null>(null)
   const isAdvancingRef = useRef(false)
   const retryCountRef = useRef(0)
   const restoreProgressRef = useRef(initialState?.progress || 0)
+  const failedTrackIdsRef = useRef<Set<string>>(new Set())
+  const consecutiveFailuresRef = useRef(0)
 
   // In-memory cache for resolved stream URLs
   // Map of songId -> { url: string, song: Song, expiresAt: number }
@@ -226,13 +252,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const updateMediaSession = useCallback((song: Song | null) => {
     if ('mediaSession' in navigator && song) {
       const artistName = song.artists?.primary?.map(a => a.name).join(', ') || 'Unknown Artist'
-      const imageUrl = song.image?.find(i => i.quality === '500x500')?.url || song.image?.[0]?.url || ''
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: song.name,
-        artist: artistName,
-        album: song.album?.name || '',
-        artwork: imageUrl ? [{ src: imageUrl, sizes: '500x500', type: 'image/jpeg' }] : []
-      })
+      const artwork: MediaImage[] = []
+
+      if (song.image && song.image.length > 0) {
+        for (const img of song.image) {
+          if (img.url) {
+            artwork.push({
+              src: img.url,
+              sizes: img.quality || '500x500',
+              type: 'image/jpeg',
+            })
+          }
+        }
+      }
+      if (!artwork.length) {
+        const defaultImg = song.image?.find(i => i.quality === '500x500')?.url || song.image?.[0]?.url || ''
+        if (defaultImg) {
+          artwork.push({ src: defaultImg, sizes: '500x500', type: 'image/jpeg' })
+        }
+      }
+
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: song.name,
+          artist: artistName,
+          album: song.album?.name || '',
+          artwork,
+        })
+      } catch (e) {
+        console.warn('Unable to set mediaSession metadata:', e)
+      }
     }
   }, [])
 
@@ -241,14 +290,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const idx = queueIndexRef.current
     const sh = shuffleRef.current
     const rep = repeatRef.current
+    const failedIds = failedTrackIdsRef.current
 
     if (!q.length) return -1
 
     if (sh && q.length > 1) {
-      // Pick a random index that isn't the current one
+      // Pick a random index that isn't the current one and not failed
       const candidates = q
         .map((_, index) => index)
-        .filter((index) => index !== idx)
+        .filter((index) => index !== idx && !failedIds.has(q[index].id))
       return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : -1
     }
 
@@ -261,140 +311,173 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   // Proactively prefetch autoplay tracks before queue runs out
-  const prefetchAutoplaySongs = useCallback(async () => {
-    if (autoRecommendationLoadingRef.current) return
-    
-    // Only prefetch if we are at the end of the queue
+  const prefetchAutoplaySongs = useCallback(async (): Promise<Song[]> => {
+    if (autoplayPromiseRef.current) {
+      return autoplayPromiseRef.current
+    }
+
     const q = queueRef.current
     const idx = queueIndexRef.current
-    if (q.length > 0 && idx < q.length - 1) return
+    // Only prefetch if we are nearing the end of the queue (within 2 songs)
+    if (q.length > 0 && idx < q.length - 2) return []
 
-    autoRecommendationLoadingRef.current = true
-    try {
-      const activeSong = currentSongRef.current
-      const activeLanguage = languageRef.current
-      const excludedIds = new Set(q.map(s => s.id))
-      if (activeSong) excludedIds.add(activeSong.id)
+    const fetchPromise = (async () => {
+      try {
+        const activeSong = currentSongRef.current
+        const activeLanguage = languageRef.current
+        const excludedIds = new Set(queueRef.current.map(s => s.id))
+        if (activeSong) excludedIds.add(activeSong.id)
 
-      let recommendations: Song[] = []
+        let recommendations: Song[] = []
 
-      // 1. Try multi-signal musical recommendation using 32-dim vector embeddings
-      if (activeSong) {
-        try {
-          const related = await findRelatedSongs({
-            referenceSong: activeSong,
-            query: activeSong.name,
-            existingSongIds: excludedIds,
-            limit: 20,
+        // 1. Try multi-signal musical recommendation using 32-dim vector embeddings
+        if (activeSong) {
+          try {
+            const related = await findRelatedSongs({
+              referenceSong: activeSong,
+              query: activeSong.name,
+              existingSongIds: excludedIds,
+              limit: 20,
+            })
+            recommendations = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
+              (s) => !excludedIds.has(s.id)
+            )
+          } catch {
+            // Fallback below
+          }
+        }
+
+        // 2. Fallback to related songs by artist if embedding search produced few candidates
+        if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]?.name) {
+          const artist = activeSong.artists.primary[0].name
+          try {
+            const related = await searchRelatedSongs(artist, 25)
+            const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
+              (s) => !excludedIds.has(s.id)
+            )
+            recommendations = [...recommendations, ...valid]
+          } catch {
+            // Ignore related song fetch errors
+          }
+        }
+
+        // 3. Fallback to trending in the same language
+        if (!recommendations.length) {
+          try {
+            const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
+            recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
+              (s) => !excludedIds.has(s.id)
+            )
+          } catch {
+            // Ignore trending fetch errors
+          }
+        }
+
+        if (recommendations.length > 0) {
+          // Pre-cache URLs for the first few recommendations immediately
+          for (const rec of recommendations.slice(0, 3)) {
+            if (!isPreviewClip(rec) && rec.downloadUrl?.length) {
+              const u = getBestAudioUrl(rec)
+              if (u) {
+                streamCacheRef.current.set(rec.id, {
+                  url: u,
+                  song: rec,
+                  expiresAt: Date.now() + CACHE_EXPIRY,
+                })
+              }
+            }
+          }
+
+          setQueue(prev => {
+            const merged = [...prev]
+            const existingIds = new Set(merged.map(s => s.id))
+            const filteredRecs = recommendations.filter(s => !existingIds.has(s.id))
+            const nextQueue = [...merged, ...filteredRecs]
+            queueRef.current = nextQueue
+            return nextQueue
           })
-          recommendations = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
-            (s) => !excludedIds.has(s.id)
-          )
-        } catch {
-          // Fallback below
         }
-      }
 
-      // 2. Fallback to related songs by artist if embedding search produced few candidates
-      if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]?.name) {
-        const artist = activeSong.artists.primary[0].name
-        try {
-          const related = await searchRelatedSongs(artist, 25)
-          const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
-            (s) => !excludedIds.has(s.id)
-          )
-          recommendations = [...recommendations, ...valid]
-        } catch {
-          // Ignore related song fetch errors
-        }
+        return recommendations
+      } catch (error) {
+        console.warn('Unable to prefetch smart recommendations:', error)
+        return []
+      } finally {
+        autoplayPromiseRef.current = null
       }
+    })()
 
-      // 3. Fallback to trending in the same language
-      if (!recommendations.length) {
-        try {
-          const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
-          recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
-            (s) => !excludedIds.has(s.id)
-          )
-        } catch {
-          // Ignore trending fetch errors
-        }
-      }
-
-      if (recommendations.length > 0) {
-        setQueue(prev => {
-          const merged = [...prev]
-          const existingIds = new Set(merged.map(s => s.id))
-          const filteredRecs = recommendations.filter(s => !existingIds.has(s.id))
-          const nextQueue = [...merged, ...filteredRecs]
-          queueRef.current = nextQueue
-          
-          // Trigger preload of the first newly added song
-          setTimeout(() => {
-            void preloadNextTrackRef.current?.()
-          }, 500)
-
-          return nextQueue
-        })
-      }
-    } catch (error) {
-      console.warn('Unable to prefetch smart recommendations:', error)
-    } finally {
-      autoRecommendationLoadingRef.current = false
-    }
+    autoplayPromiseRef.current = fetchPromise
+    return fetchPromise
   }, [])
 
-  // Preloads the next track's URL and buffers it in the background
-  const preloadNextTrack = useCallback(async () => {
+  // Proactively pre-resolves upcoming tracks in the background into streamCacheRef
+  const preloadUpcomingTracks = useCallback(async () => {
     try {
-      const nextIdx = getNextSongIndex()
       const q = queueRef.current
-      
-      if (nextIdx === -1 || nextIdx >= q.length) {
-        // Near queue end, prefetch autoplay recommendations
-        void prefetchAutoplaySongs()
-        return
-      }
+      const idx = queueIndexRef.current
+      if (!q.length) return
 
-      const nextSong = q[nextIdx]
-      let src = ''
-
-      // Check if already in cache
-      const cached = streamCacheRef.current.get(nextSong.id)
-      if (cached && cached.expiresAt > Date.now()) {
-        src = cached.url
-      } else {
-        // Check if downloaded
-        const download = await getDownload(nextSong.id)
-        if (download) return // Loaded locally instantly, no network preloading needed
-        
-        const playable = await getPlayableAudioUrl(nextSong)
-        src = playable.url
-        streamCacheRef.current.set(nextSong.id, {
-          url: playable.url,
-          song: playable.song,
-          expiresAt: Date.now() + CACHE_EXPIRY
-        })
-      }
-
-      if (preloadAudioRef.current && src) {
-        if (preloadAudioRef.current.src !== src) {
-          preloadAudioRef.current.src = src
-          preloadAudioRef.current.load()
+      // Pre-resolve up to 3 upcoming songs in queue
+      const targetIndices: number[] = []
+      for (let offset = 1; offset <= 3; offset++) {
+        let targetIdx = idx + offset
+        if (targetIdx >= q.length) {
+          if (repeatRef.current === 'all') {
+            targetIdx = targetIdx % q.length
+          } else {
+            break
+          }
         }
+        if (targetIdx !== idx && !targetIndices.includes(targetIdx)) {
+          targetIndices.push(targetIdx)
+        }
+      }
+
+      for (const targetIdx of targetIndices) {
+        const targetSong = q[targetIdx]
+        if (!targetSong) continue
+
+        const cached = streamCacheRef.current.get(targetSong.id)
+        if (cached && cached.expiresAt > Date.now()) continue
+
+        // If direct downloadUrl is available, cache synchronously
+        if (!isPreviewClip(targetSong) && targetSong.downloadUrl?.length) {
+          const directUrl = getBestAudioUrl(targetSong)
+          if (directUrl) {
+            streamCacheRef.current.set(targetSong.id, {
+              url: directUrl,
+              song: targetSong,
+              expiresAt: Date.now() + CACHE_EXPIRY,
+            })
+            continue
+          }
+        }
+
+        // Otherwise resolve stream in background
+        void getPlayableAudioUrl(targetSong).then((playable) => {
+          streamCacheRef.current.set(targetSong.id, {
+            url: playable.url,
+            song: playable.song,
+            expiresAt: Date.now() + CACHE_EXPIRY,
+          })
+        }).catch(() => {})
+      }
+
+      // If near end of queue, prefetch autoplay recommendations
+      if (q.length - idx <= 2) {
+        void prefetchAutoplaySongs()
       }
     } catch {
       // Silent catch for background prefetch failure
     }
-  }, [getNextSongIndex, prefetchAutoplaySongs])
+  }, [prefetchAutoplaySongs])
 
   const loadAndPlay = useCallback(async (song: Song, forceResumeProgress = false) => {
     const audio = audioRef.current
     if (!audio) return false
 
     try {
-      // Pause current playback instantly
-      audio.pause()
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current)
         blobUrlRef.current = null
@@ -411,6 +494,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setDuration(song.duration || 0)
       updateMediaSession(song)
       setIsPlaying(true)
+      isPlayingRef.current = true
 
       let src = ''
       let resolvedSong = song
@@ -424,12 +508,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
         throw new Error('Song not downloaded and device is offline')
       } else {
-        // 2. Resolve from memory cache
+        // 2. Resolve from memory cache or direct downloadUrl
         const cached = streamCacheRef.current.get(song.id)
         if (cached && cached.expiresAt > Date.now()) {
           src = cached.url
           resolvedSong = cached.song
-        } else {
+        } else if (!isPreviewClip(song) && song.downloadUrl?.length) {
+          const directUrl = getBestAudioUrl(song)
+          if (directUrl) {
+            src = directUrl
+            resolvedSong = song
+            streamCacheRef.current.set(song.id, {
+              url: directUrl,
+              song,
+              expiresAt: Date.now() + CACHE_EXPIRY,
+            })
+          }
+        }
+
+        if (!src) {
           // 3. Fallback to JioSaavn API network lookup
           const playable = await getPlayableAudioUrl(song)
           resolvedSong = playable.song
@@ -437,7 +534,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           streamCacheRef.current.set(song.id, {
             url: playable.url,
             song: playable.song,
-            expiresAt: Date.now() + CACHE_EXPIRY
+            expiresAt: Date.now() + CACHE_EXPIRY,
           })
         }
       }
@@ -464,13 +561,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       await audio.play()
       setIsPlaying(true)
+      isPlayingRef.current = true
       updateDuration(audio, resolvedSong)
-      retryCountRef.current = 0 // Reset retries
+      retryCountRef.current = 0
+      consecutiveFailuresRef.current = 0
+      failedTrackIdsRef.current.clear()
 
-      // Trigger background preloading for the next track after playback begins
+      // Trigger background preloading for the upcoming tracks after playback begins
       setTimeout(() => {
-        void preloadNextTrackRef.current?.()
-      }, 1500)
+        void preloadUpcomingTracksRef.current?.()
+      }, 1000)
 
       const currentUser = userRef.current
       if (currentUser) {
@@ -496,118 +596,85 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!isAbort) {
         console.warn('Unable to play song:', error)
         
-        // Retry logic: up to 2 attempts for transient stream load failures
-        if (retryCountRef.current < 2) {
+        // Retry logic: 1 quick attempt for transient stream load failures
+        if (retryCountRef.current < 1) {
           retryCountRef.current += 1
           console.log(`Retrying stream load (attempt ${retryCountRef.current})...`)
-          await new Promise(resolve => setTimeout(resolve, 1000))
           return loadAndPlayRef.current(song, forceResumeProgress)
         }
       }
 
       setIsPlaying(false)
+      isPlayingRef.current = false
       retryCountRef.current = 0
 
       // Skip broken tracks automatically
       if (!isAbort) {
         console.log('Skipping broken/unavailable track...')
-        setTimeout(() => {
+        failedTrackIdsRef.current.add(song.id)
+        consecutiveFailuresRef.current += 1
+        if (consecutiveFailuresRef.current < 4) {
           void playNextRef.current?.()
-        }, 500)
+        }
       }
       return false
     }
   }, [updateDuration, updateMediaSession])
 
-  const playSmartAutoplay = useCallback(async () => {
+  const playSmartAutoplay = useCallback(async (): Promise<boolean> => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setIsPlaying(false)
+      isPlayingRef.current = false
       return false
     }
-    if (autoRecommendationLoadingRef.current) return false
-    autoRecommendationLoadingRef.current = true
 
     try {
-      const activeSong = currentSongRef.current
-      const activeLanguage = languageRef.current
-      const excludedIds = new Set(queueRef.current.map(s => s.id))
-      if (activeSong) excludedIds.add(activeSong.id)
-
+      // If a prefetch is already in flight, wait for it; otherwise initiate
       let recommendations: Song[] = []
-
-      // 1. Try multi-signal musical recommendation using 32-dim vector embeddings
-      if (activeSong) {
-        try {
-          const related = await findRelatedSongs({
-            referenceSong: activeSong,
-            query: activeSong.name,
-            existingSongIds: excludedIds,
-            limit: 20,
-          })
-          recommendations = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
-            (s) => !excludedIds.has(s.id)
-          )
-        } catch {
-          // Fallback below
-        }
+      if (autoplayPromiseRef.current) {
+        recommendations = await autoplayPromiseRef.current
+      } else {
+        recommendations = await prefetchAutoplaySongs()
       }
 
-      // 2. Fallback to related songs by artist if embedding search produced few candidates
-      if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]?.name) {
-        const artist = activeSong.artists.primary[0].name
-        try {
-          const related = await searchRelatedSongs(artist, 25)
-          const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
-            (s) => !excludedIds.has(s.id)
-          )
-          recommendations = [...recommendations, ...valid]
-        } catch {
-          // Ignore related song fetch failure
-        }
+      const q = queueRef.current
+      const idx = queueIndexRef.current
+
+      // If queue now has songs after idx, play the next one
+      if (q.length > idx + 1) {
+        const nextIdx = idx + 1
+        setQueueIndex(nextIdx)
+        queueIndexRef.current = nextIdx
+        return await loadAndPlay(q[nextIdx])
       }
 
-      // 3. Try trending in current language as safety fallback
-      if (!recommendations.length) {
-        try {
-          const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
-          recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
-            (s) => !excludedIds.has(s.id)
-          )
-        } catch {
-          // Ignore trending fetch failure
-        }
-      }
-
-      if (!recommendations.length) {
-        setIsPlaying(false)
-        return false
-      }
-
-      setQueue(recommendations)
-      queueRef.current = recommendations
-
-      for (let index = 0; index < recommendations.length; index += 1) {
-        setQueueIndex(index)
-        queueIndexRef.current = index
-        const played = await loadAndPlay(recommendations[index])
-        if (played) return true
+      // If recommendations were obtained, append and play
+      if (recommendations.length > 0) {
+        const nextQueue = [...q, ...recommendations]
+        setQueue(nextQueue)
+        queueRef.current = nextQueue
+        const nextIdx = idx + 1 < nextQueue.length ? idx + 1 : 0
+        setQueueIndex(nextIdx)
+        queueIndexRef.current = nextIdx
+        return await loadAndPlay(nextQueue[nextIdx])
       }
 
       setIsPlaying(false)
+      isPlayingRef.current = false
       return false
     } catch (error) {
       console.warn('Unable to autoplay smart recommendation:', error)
       setIsPlaying(false)
+      isPlayingRef.current = false
       return false
-    } finally {
-      autoRecommendationLoadingRef.current = false
     }
-  }, [loadAndPlay])
+  }, [loadAndPlay, prefetchAutoplaySongs])
 
-  const playNextInternal = useCallback(async () => {
+  const playNextInternal = useCallback(async (isFromEnded = false) => {
     if (isAdvancingRef.current) return
     isAdvancingRef.current = true
     
+    const audio = audioRef.current
     const q = queueRef.current
     const idx = queueIndexRef.current
     const sh = shuffleRef.current
@@ -615,7 +682,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const currentUser = userRef.current
 
     try {
-      if (currentUser?.id && currentSongRef.current && progressRef.current < (currentSongRef.current.duration || 1) * 0.8) {
+      if (!isFromEnded && currentUser?.id && currentSongRef.current && progressRef.current < (currentSongRef.current.duration || 1) * 0.8) {
         void fetch('/api/interaction', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -641,7 +708,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (sh && q.length > 1) {
           const candidates = q
             .map((_, index) => index)
-            .filter((index) => index !== idx && !attemptedIndexes.has(index))
+            .filter((index) => index !== idx && !attemptedIndexes.has(index) && !failedTrackIdsRef.current.has(q[index].id))
 
           if (!candidates.length) break
           nextIdx = candidates[Math.floor(Math.random() * candidates.length)]
@@ -654,22 +721,106 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
 
           if (attemptedIndexes.has(nextIdx)) break
+          if (failedTrackIdsRef.current.has(q[nextIdx].id)) {
+            attemptedIndexes.add(nextIdx)
+            continue
+          }
         }
 
         attemptedIndexes.add(nextIdx)
-        setQueueIndex(nextIdx)
-        queueIndexRef.current = nextIdx
+        const nextSong = q[nextIdx]
 
         // Check if offline, skip undownloaded songs
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          const downloaded = await getDownload(q[nextIdx].id)
+          const downloaded = await getDownload(nextSong.id)
           if (!downloaded) {
             continue
           }
         }
 
-        const played = await loadAndPlay(q[nextIdx])
-        if (played) return
+        // FAST-PATH: If audio source is pre-resolved in memory or downloadUrl, transition instantly without pausing!
+        const fast = getFastTrackUrl(nextSong, streamCacheRef.current)
+        if (fast && audio) {
+          try {
+            setQueueIndex(nextIdx)
+            queueIndexRef.current = nextIdx
+            setCurrentSong(fast.resolvedSong)
+            currentSongRef.current = fast.resolvedSong
+            setProgress(0)
+            progressRef.current = 0
+            setDuration(fast.resolvedSong.duration || 0)
+            setIsPlaying(true)
+            isPlayingRef.current = true
+            updateMediaSession(fast.resolvedSong)
+
+            if (audio.src !== fast.url) {
+              audio.src = fast.url
+            }
+            audio.currentTime = 0
+
+            if ('mediaSession' in navigator) {
+              navigator.mediaSession.playbackState = 'playing'
+              if (navigator.mediaSession.setPositionState && Number.isFinite(fast.resolvedSong.duration) && fast.resolvedSong.duration > 0) {
+                try {
+                  navigator.mediaSession.setPositionState({
+                    duration: fast.resolvedSong.duration,
+                    playbackRate: audio.playbackRate || 1,
+                    position: 0,
+                  })
+                } catch {}
+              }
+            }
+
+            const playPromise = audio.play()
+            if (playPromise) {
+              await playPromise
+            }
+
+            consecutiveFailuresRef.current = 0
+            failedTrackIdsRef.current.clear()
+
+            // Preload subsequent tracks in the background
+            setTimeout(() => {
+              void preloadUpcomingTracks()
+            }, 1000)
+
+            if (currentUser) {
+              void addRecentlyPlayed(currentUser.id, fast.resolvedSong).catch(() => {})
+            }
+            return
+          } catch (err: unknown) {
+            const isAbort = err instanceof Error && err.name === 'AbortError'
+            if (isAbort) return
+
+            console.warn('[Player] Fast-path playback failed, trying next candidate:', err)
+            failedTrackIdsRef.current.add(nextSong.id)
+            consecutiveFailuresRef.current += 1
+            if (consecutiveFailuresRef.current >= 4) {
+              setIsPlaying(false)
+              isPlayingRef.current = false
+              return
+            }
+            continue
+          }
+        }
+
+        // SLOW-PATH (Fallback if not yet pre-resolved)
+        setQueueIndex(nextIdx)
+        queueIndexRef.current = nextIdx
+        const played = await loadAndPlay(nextSong)
+        if (played) {
+          consecutiveFailuresRef.current = 0
+          failedTrackIdsRef.current.clear()
+          return
+        } else {
+          failedTrackIdsRef.current.add(nextSong.id)
+          consecutiveFailuresRef.current += 1
+          if (consecutiveFailuresRef.current >= 4) {
+            setIsPlaying(false)
+            isPlayingRef.current = false
+            return
+          }
+        }
       }
 
       // Queue exhausted (and autoplay recommendations not pre-fetched or failed)
@@ -677,7 +828,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } finally {
       isAdvancingRef.current = false
     }
-  }, [loadAndPlay, playSmartAutoplay])
+  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession])
 
   // Callbacks
   const togglePlay = useCallback(() => {
@@ -739,24 +890,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playPrevRef.current = playPrev
     seekRef.current = seek
     playNextRef.current = playNextInternal
-    preloadNextTrackRef.current = preloadNextTrack
+    preloadUpcomingTracksRef.current = preloadUpcomingTracks
     loadAndPlayRef.current = loadAndPlay
-  }, [togglePlay, playPrev, seek, playNextInternal, preloadNextTrack, loadAndPlay])
+  }, [togglePlay, playPrev, seek, playNextInternal, preloadUpcomingTracks, loadAndPlay])
 
   // Media Session Setup (mounted once)
   useEffect(() => {
     if ('mediaSession' in navigator) {
-      navigator.mediaSession.setActionHandler('play', () => togglePlayRef.current())
-      navigator.mediaSession.setActionHandler('pause', () => togglePlayRef.current())
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevRef.current())
-      navigator.mediaSession.setActionHandler('nexttrack', () => { playNextRef.current?.() })
-      navigator.mediaSession.setActionHandler('seekto', (details) => { if (details.seekTime !== undefined) seekRef.current(details.seekTime) })
-      navigator.mediaSession.setActionHandler('seekbackward', (details) => {
+      const setHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+        try {
+          navigator.mediaSession.setActionHandler(action, handler)
+        } catch {
+          // Action not supported in this browser
+        }
+      }
+
+      setHandler('play', () => togglePlayRef.current())
+      setHandler('pause', () => togglePlayRef.current())
+      setHandler('previoustrack', () => playPrevRef.current())
+      setHandler('nexttrack', () => { void playNextRef.current?.(false) })
+      setHandler('seekto', (details) => {
+        if (details.seekTime !== undefined) seekRef.current(details.seekTime)
+      })
+      setHandler('seekbackward', (details) => {
         const offset = details.seekOffset || 10
         const audio = audioRef.current
         if (audio) seekRef.current(Math.max(0, audio.currentTime - offset))
       })
-      navigator.mediaSession.setActionHandler('seekforward', (details) => {
+      setHandler('seekforward', (details) => {
         const offset = details.seekOffset || 10
         const audio = audioRef.current
         if (audio) seekRef.current(Math.min(audio.duration || Infinity, audio.currentTime + offset))
@@ -764,13 +925,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     return () => {
       if ('mediaSession' in navigator) {
-        navigator.mediaSession.setActionHandler('play', null)
-        navigator.mediaSession.setActionHandler('pause', null)
-        navigator.mediaSession.setActionHandler('previoustrack', null)
-        navigator.mediaSession.setActionHandler('nexttrack', null)
-        navigator.mediaSession.setActionHandler('seekto', null)
-        navigator.mediaSession.setActionHandler('seekbackward', null)
-        navigator.mediaSession.setActionHandler('seekforward', null)
+        const clearHandler = (action: MediaSessionAction) => {
+          try {
+            navigator.mediaSession.setActionHandler(action, null)
+          } catch {}
+        }
+        clearHandler('play')
+        clearHandler('pause')
+        clearHandler('previoustrack')
+        clearHandler('nexttrack')
+        clearHandler('seekto')
+        clearHandler('seekbackward')
+        clearHandler('seekforward')
       }
     }
   }, [])
@@ -779,6 +945,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
+
+    // Ensure playsinline and preload attributes are set
+    audio.preload = 'auto'
+    try {
+      // @ts-expect-error - webkit-playsinline for iOS Safari
+      audio.playsInline = true
+      audio.setAttribute?.('playsinline', 'true')
+      audio.setAttribute?.('webkit-playsinline', 'true')
+    } catch {}
 
     const onPlayEvent = () => {
       setIsPlaying(true)
@@ -826,7 +1001,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
            try {
              navigator.mediaSession.setPositionState({
                duration: audio.duration,
-               playbackRate: audio.playbackRate,
+               playbackRate: audio.playbackRate || 1,
                position: audio.currentTime
              })
            } catch {
@@ -837,7 +1012,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     
     const onEnd = () => {
-      console.log('Audio finished, moving to next track.')
+      console.log('[Player] Audio track ended, advancing to next track.')
       const currentUser = userRef.current
       if (currentUser?.id && currentSongRef.current) {
         void fetch('/api/interaction', {
@@ -855,16 +1030,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (rep === 'one' && currentSongRef.current) {
         if (audio) {
           audio.currentTime = 0
-          void audio.play().catch(() => {})
+          void audio.play().catch((err) => {
+            console.warn('[Player] Repeat one play error:', err)
+          })
         }
       } else {
-        void playNextRef.current()
+        void playNextRef.current?.(true)
       }
     }
     
     const onError = () => {
-      console.error('Audio element error encountered.')
-      void playNextRef.current()
+      console.error('[Player] Audio element error encountered.')
+      const activeSong = currentSongRef.current
+      if (activeSong) {
+        failedTrackIdsRef.current.add(activeSong.id)
+      }
+      consecutiveFailuresRef.current += 1
+      if (consecutiveFailuresRef.current < 4) {
+        void playNextRef.current?.(true)
+      } else {
+        setIsPlaying(false)
+        isPlayingRef.current = false
+      }
     }
 
     const onOffline = () => {
@@ -941,13 +1128,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setQueue(nextQueue)
     queueRef.current = nextQueue
     
-    // Proactively preload the added song if it is next
+    // Proactively preload upcoming tracks when a song is added
     setTimeout(() => {
-      void preloadNextTrack()
+      void preloadUpcomingTracksRef.current?.()
     }, 500)
 
     return true
-  }, [loadAndPlay, preloadNextTrack])
+  }, [loadAndPlay])
 
   const playQueueAt = useCallback((index: number) => {
     const activeQueue = queueRef.current
@@ -1016,12 +1203,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       
       // Proactively preload this newly scheduled track
       setTimeout(() => {
-        void preloadNextTrack()
+        void preloadUpcomingTracksRef.current?.()
       }, 500)
 
       return nextQueue
     })
-  }, [queueIndex, preloadNextTrack])
+  }, [queueIndex])
 
   const playSongLater = useCallback((song: Song) => {
     setQueue((prevQueue) => {
@@ -1067,7 +1254,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playQueueAt,
     removeFromQueue,
     togglePlay,
-    playNext: () => playNextRef.current?.(),
+    playNext: () => playNextRef.current?.(false),
     playPrev,
     seek,
     setVolume,
@@ -1094,12 +1281,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       <PlayerProgressContext.Provider value={progressValue}>
         {children}
         {/* 
-          Mount the audio element permanently in the DOM. 
-          This is absolutely critical for iOS Safari background playback and Media Session API.
+          Mount the audio element permanently in the DOM with playsInline and preload="auto".
+          This is absolutely critical for mobile lock-screen background playback and Media Session API.
         */}
-        <audio ref={audioRef} preload="auto" />
-        {/* Permanent DOM-mounted secondary preloader helper */}
-        <audio ref={preloadAudioRef} preload="auto" muted style={{ display: 'none' }} />
+        <audio ref={audioRef} preload="auto" playsInline />
       </PlayerProgressContext.Provider>
     </PlayerContext.Provider>
   )

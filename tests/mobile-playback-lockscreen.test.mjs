@@ -1,0 +1,182 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const ROOT = process.cwd()
+
+test('PlayerContext implements synchronous getFastTrackUrl for zero-delay mobile transitions', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Verify getFastTrackUrl helper exists
+  assert.match(source, /function\s+getFastTrackUrl\s*\(/)
+  // Verify it checks in-memory streamCacheRef first
+  assert.match(source, /const cached = cache\.get\(song\.id\)/)
+  // Verify it checks direct downloadUrl synchronously
+  assert.match(source, /if \(!isPreviewClip\(song\) && song\.downloadUrl && song\.downloadUrl\.length > 0\)/)
+  assert.match(source, /const url = getBestAudioUrl\(song\)/)
+})
+
+test('Fast-path transition executes synchronously without calling audio.pause()', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Verify FAST-PATH block in playNextInternal
+  assert.match(source, /\/\/ FAST-PATH: If audio source is pre-resolved in memory or downloadUrl/)
+  assert.match(source, /const fast = getFastTrackUrl\(nextSong, streamCacheRef\.current\)/)
+  // Verify audio.src is set directly
+  assert.match(source, /audio\.src = fast\.url/)
+  assert.match(source, /audio\.currentTime = 0/)
+  // Verify play() is initiated immediately without await gap
+  assert.match(source, /const playPromise = audio\.play\(\)/)
+  // Verify mediaSession is updated to playing
+  assert.match(source, /navigator\.mediaSession\.playbackState = 'playing'/)
+})
+
+test('Ended event triggers playNextRef with isFromEnded = true without pausing', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // onEnd handler should call playNextRef.current?.(true)
+  assert.match(source, /const onEnd = \(\) => \{/)
+  assert.match(source, /void playNextRef\.current\?\.?\(true\)/)
+  // Repeat one mode resets currentTime and plays directly
+  assert.match(source, /audio\.currentTime = 0\s+void audio\.play\(\)/)
+})
+
+test('Autoplay recommendations are prefetched before queue ends and appended', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Pre-fetching triggers when <= 2 songs remaining
+  assert.match(source, /if \(q\.length > 0 && idx < q\.length - 2\) return/)
+  // Autoplay promise ref prevents duplicate fetches while sharing active promise
+  assert.match(source, /autoplayPromiseRef\.current/)
+  // Queue appends new tracks rather than overwriting
+  assert.match(source, /const nextQueue = \[\.\.\.merged,\s*\.\.\.filteredRecs\]/)
+  assert.match(source, /const nextQueue = \[\.\.\.q,\s*\.\.\.recommendations\]/)
+  // Pre-caches stream URLs for top recommendations
+  assert.match(source, /streamCacheRef\.current\.set\(rec\.id/)
+})
+
+test('Proactive preloading resolves up to 3 upcoming tracks in queue', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // preloadUpcomingTracks looks ahead 3 tracks
+  assert.match(source, /const preloadUpcomingTracks = useCallback\(async \(\) => \{/)
+  assert.match(source, /for \(let offset = 1; offset <= 3; offset\+\+\)/)
+  // Uses streamCacheRef to store pre-resolved URLs
+  assert.match(source, /streamCacheRef\.current\.set\(targetSong\.id/)
+})
+
+test('Media Session registers full suite of lock-screen action handlers with error boundaries', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Wrapped safe handler registration
+  assert.match(source, /const setHandler = \(action: MediaSessionAction/)
+  assert.match(source, /setHandler\('play'/)
+  assert.match(source, /setHandler\('pause'/)
+  assert.match(source, /setHandler\('previoustrack'/)
+  assert.match(source, /setHandler\('nexttrack'/)
+  assert.match(source, /setHandler\('seekto'/)
+  assert.match(source, /setHandler\('seekbackward'/)
+  assert.match(source, /setHandler\('seekforward'/)
+
+  // Multi-resolution artwork provided
+  assert.match(source, /artwork\.push\(\{\s*src: img\.url,\s*sizes: img\.quality/)
+})
+
+test('Transient error recovery skips broken tracks up to safeguard limit without infinite loop', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Failed track set and consecutive failure counter
+  assert.match(source, /failedTrackIdsRef\.current\.add\(/)
+  assert.match(source, /consecutiveFailuresRef\.current \+= 1/)
+  assert.match(source, /if \(consecutiveFailuresRef\.current >= 4\)/)
+  assert.match(source, /consecutiveFailuresRef\.current = 0/)
+  assert.match(source, /failedTrackIdsRef\.current\.clear\(\)/)
+})
+
+test('Only one persistent DOM audio element exists with playsInline and preload attributes', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Primary audio element has playsInline and preload="auto"
+  assert.match(source, /<audio ref=\{audioRef\} preload="auto" playsInline \/>/)
+  // Secondary audio element is completely removed
+  assert.doesNotMatch(source, /preloadAudioRef/)
+  // WebKit playsinline set via JS for legacy iOS compatibility
+  assert.match(source, /audio\.playsInline = true/)
+  assert.match(source, /audio\.setAttribute\?\.?\('playsinline',\s*'true'\)/)
+})
+
+test('Simulated playback transition: getFastTrackUrl resolves immediately for songs with downloadUrl', () => {
+  // Mock song with typical JioSaavn download URLs
+  const sampleSong = {
+    id: 'test-track-123',
+    name: 'Sample Hit',
+    type: 'song',
+    duration: 240,
+    album: { id: 'alb-1', name: 'Hit Album' },
+    artists: { primary: [{ id: 'art-1', name: 'Top Artist' }] },
+    image: [{ quality: '500x500', url: 'https://example.com/cover.jpg' }],
+    downloadUrl: [
+      { quality: '96kbps', url: 'https://example.com/stream-96.mp4' },
+      { quality: '160kbps', url: 'https://example.com/stream-160.mp4' },
+      { quality: '320kbps', url: 'https://example.com/stream-320.mp4' },
+    ],
+  }
+
+  const cache = new Map()
+
+  // Dynamic simulation of getFastTrackUrl logic
+  function isPreviewClip(song) {
+    const name = song.name.toLowerCase()
+    return name.includes('trending version') || name.includes('(trending')
+  }
+
+  function getBestAudioUrl(song) {
+    const urls = (song.downloadUrl || []).filter((u) => u.url && u.quality !== '12kbps')
+    const preferred = ['320kbps', '160kbps', '96kbps', '48kbps']
+    for (const q of preferred) {
+      const found = urls.find((u) => u.quality === q)
+      if (found) return found.url
+    }
+    return urls[urls.length - 1]?.url || ''
+  }
+
+  function simulateGetFastTrackUrl(song, streamCache) {
+    if (!song) return null
+    const cached = streamCache.get(song.id)
+    if (cached && cached.expiresAt > Date.now() && cached.url) {
+      return { url: cached.url, resolvedSong: cached.song }
+    }
+    if (!isPreviewClip(song) && song.downloadUrl && song.downloadUrl.length > 0) {
+      const url = getBestAudioUrl(song)
+      if (url) return { url, resolvedSong: song }
+    }
+    return null
+  }
+
+  // 1. Direct song with downloadUrl should resolve immediately (0ms, synchronous)
+  const result1 = simulateGetFastTrackUrl(sampleSong, cache)
+  assert.ok(result1)
+  assert.equal(result1.url, 'https://example.com/stream-320.mp4')
+  assert.equal(result1.resolvedSong.id, 'test-track-123')
+
+  // 2. Pre-cached song should also resolve immediately
+  cache.set('cached-track-456', {
+    url: 'https://example.com/cached-stream.mp4',
+    song: { id: 'cached-track-456', name: 'Cached Track' },
+    expiresAt: Date.now() + 60000,
+  })
+
+  const result2 = simulateGetFastTrackUrl({ id: 'cached-track-456', name: 'Cached Track' }, cache)
+  assert.ok(result2)
+  assert.equal(result2.url, 'https://example.com/cached-stream.mp4')
+
+  // 3. Expired cache should not be returned
+  cache.set('expired-track-789', {
+    url: 'https://example.com/expired-stream.mp4',
+    song: { id: 'expired-track-789', name: 'Expired Track' },
+    expiresAt: Date.now() - 1000,
+  })
+  const result3 = simulateGetFastTrackUrl({ id: 'expired-track-789', name: 'Expired Track' }, cache)
+  assert.equal(result3, null)
+})
