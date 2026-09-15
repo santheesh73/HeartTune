@@ -9,6 +9,8 @@ export interface HomeSectionCandidate {
   id: string
   title?: string
   subtitle?: string
+  targetArtist?: string
+  artist?: string
   items: Song[]
   candidates?: Song[]
   type?: string
@@ -23,6 +25,106 @@ export interface CrossSectionDeduplicationOptions {
   maxArtistTracksPerSection?: number
   fallbackCandidates?: Song[]
   minSectionSize?: number
+}
+
+function decodeEntities(value: string): string {
+  if (!value) return ''
+  return value
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/<[^>]+>/g, ' ')
+}
+
+/**
+ * Returns artist keywords/aliases to match against song credits.
+ */
+export function getArtistKeywords(artist: string): string[] {
+  const norm = decodeEntities(artist).toLowerCase().trim()
+  const kw = new Set<string>([norm])
+
+  if (norm.includes('sai abhyankkar') || norm.includes('sai abhyankar')) {
+    kw.add('sai abhyankkar')
+    kw.add('abhyankkar')
+    kw.add('abhyankar')
+  } else if (norm.includes('anirudh')) {
+    kw.add('anirudh')
+    kw.add('ravichander')
+  } else if (norm.includes('rahman')) {
+    kw.add('rahman')
+    kw.add('ar rahman')
+    kw.add('a.r. rahman')
+    kw.add('a. r. rahman')
+  } else if (norm.includes('ilaiyaraaja') || norm.includes('ilayaraja')) {
+    kw.add('ilaiyaraaja')
+    kw.add('ilayaraja')
+    kw.add('isaignani')
+  } else if (norm.includes('gv prakash') || norm.includes('g.v. prakash') || norm.includes('prakash kumar')) {
+    kw.add('gv prakash')
+    kw.add('g.v. prakash')
+    kw.add('g. v. prakash')
+    kw.add('prakash kumar')
+  } else if (norm.includes('hiphop')) {
+    kw.add('hiphop tamizha')
+    kw.add('hip hop tamizha')
+    kw.add('hiphop')
+    kw.add('adhi')
+  } else if (norm === 'vivek') {
+    kw.add('vivek')
+    kw.add('viveka')
+    kw.add('vivek-mervin')
+    kw.add('vivek mervin')
+  } else {
+    const words = norm.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3)
+    words.forEach((w) => kw.add(w))
+  }
+
+  return Array.from(kw)
+}
+
+/**
+ * Checks if a given song is attributed to the target musician in primary artists,
+ * all artists, featured artists, singers, music director, subtitle, or song title.
+ */
+export function isSongMatchingArtist(song: Song | null | undefined, targetArtist: string): boolean {
+  if (!song || !targetArtist) return false
+  const keywords = getArtistKeywords(targetArtist)
+  if (keywords.length === 0) return false
+
+  const textParts: string[] = []
+
+  const rawSong = song as unknown as Record<string, unknown>
+  const rawArtists = (song.artists || {}) as Record<string, unknown>
+
+  if (Array.isArray(song.artists?.primary)) {
+    for (const a of song.artists.primary) {
+      if (a?.name) textParts.push(a.name)
+    }
+  }
+  if (Array.isArray(song.artists?.all)) {
+    for (const a of song.artists.all) {
+      if (a?.name) textParts.push(a.name)
+    }
+  }
+  if (Array.isArray(rawArtists.featured)) {
+    for (const a of rawArtists.featured as { name?: string }[]) {
+      if (a?.name) textParts.push(a.name)
+    }
+  }
+  if (typeof rawSong.singers === 'string') textParts.push(rawSong.singers)
+  if (typeof rawSong.music === 'string') textParts.push(rawSong.music)
+  if (typeof rawSong.subtitle === 'string') textParts.push(rawSong.subtitle)
+  if (typeof song.name === 'string') textParts.push(song.name)
+
+  const combined = decodeEntities(textParts.join(' ')).toLowerCase()
+
+  return keywords.some((k) => {
+    const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const rx = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i')
+    return rx.test(combined)
+  })
 }
 
 /**
@@ -209,7 +311,26 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
       sectionIdLower.startsWith('more_') ||
       sectionTitleLower.includes('more like') ||
       sectionTitleLower.includes('because you liked') ||
-      sectionTitleLower.includes('artist')
+      sectionTitleLower.includes('artist') ||
+      Boolean(section.targetArtist || section.artist)
+
+    let targetArtist = section.targetArtist || section.artist
+    if (!targetArtist) {
+      if (sectionIdLower === 'more_vivek') targetArtist = 'Vivek'
+      else if (sectionIdLower === 'more_sai') targetArtist = 'Sai Abhyankkar'
+      else if (sectionIdLower === 'more_anirudh') targetArtist = 'Anirudh Ravichander'
+      else if (sectionIdLower === 'more_arr') targetArtist = 'A.R. Rahman'
+      else if (sectionIdLower === 'more_hiphop') targetArtist = 'Hiphop Tamizha'
+      else if (sectionIdLower === 'more_gv') targetArtist = 'G.V. Prakash Kumar'
+      else if (sectionIdLower === 'more_ilaiyaraaja') targetArtist = 'Ilaiyaraaja'
+      else if (sectionTitleLower.includes('more like')) {
+        targetArtist = section.title?.replace(/^more like\s+/i, '').trim()
+      }
+    }
+
+    const candidatePool = (isArtistDedicated && targetArtist)
+      ? sourceCandidates.filter((item) => isSongMatchingArtist(item, targetArtist))
+      : sourceCandidates
 
     // Phase 1: Canonical clustering and original version resolution for this section's pool.
     // When multiple candidates represent the same underlying recording (e.g. remix, karaoke, or duplicate releases),
@@ -224,8 +345,8 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     const clustersByCanonicalKey = new Map<string, CanonicalCluster>()
     const nonSongCandidates: { item: Song; index: number }[] = []
 
-    for (let i = 0; i < sourceCandidates.length; i++) {
-      const item = sourceCandidates[i]
+    for (let i = 0; i < candidatePool.length; i++) {
+      const item = candidatePool[i]
       if (!item) continue
 
       const canonicalKey = getContentCanonicalKey(item)
@@ -273,6 +394,11 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     const deferredDueToArtistLimit: Song[] = []
 
     const tryAcceptTrack = (item: Song, enforceArtistLimit = true): boolean => {
+      // Artist dedication check: reject track if section is dedicated to an artist and track does not match
+      if (isArtistDedicated && targetArtist && !isSongMatchingArtist(item, targetArtist)) {
+        return false
+      }
+
       const rawId = normalizeContentId(item?.id)
       const canonicalKey = getContentCanonicalKey(item)
       const canonicalId = getCanonicalTrackId(item)
@@ -340,13 +466,15 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     // backfill with eligible unique tracks from this section's candidate pool
     // and explicit fallbackCandidates so the carousel is completely filled.
     if (uniqueItems.length < targetSize) {
-      for (const candidate of sourceCandidates) {
+      for (const candidate of candidatePool) {
         if (uniqueItems.length >= targetSize) break
+        if (isArtistDedicated && targetArtist && !isSongMatchingArtist(candidate, targetArtist)) continue
         tryAcceptTrack(candidate, false)
       }
       if (uniqueItems.length < targetSize && Array.isArray(options.fallbackCandidates)) {
         for (const candidate of options.fallbackCandidates) {
           if (uniqueItems.length >= targetSize) break
+          if (isArtistDedicated && targetArtist && !isSongMatchingArtist(candidate, targetArtist)) continue
           tryAcceptTrack(candidate, false)
         }
       }
@@ -358,12 +486,17 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     // zero duplicates within this carousel itself. No playlist or carousel is ever incomplete!
     if (uniqueItems.length < targetSize) {
       const candidatesToTry = [
-        ...sourceCandidates,
-        ...(Array.isArray(options.fallbackCandidates) ? options.fallbackCandidates : []),
+        ...candidatePool,
+        ...(Array.isArray(options.fallbackCandidates)
+          ? (isArtistDedicated && targetArtist
+              ? options.fallbackCandidates.filter((c) => isSongMatchingArtist(c, targetArtist))
+              : options.fallbackCandidates)
+          : []),
       ]
       for (const candidate of candidatesToTry) {
         if (uniqueItems.length >= targetSize) break
         if (!candidate) continue
+        if (isArtistDedicated && targetArtist && !isSongMatchingArtist(candidate, targetArtist)) continue
 
         const rawId = normalizeContentId(candidate.id)
         const canonicalKey = getContentCanonicalKey(candidate)

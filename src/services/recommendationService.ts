@@ -7,16 +7,59 @@ import { getDownloads } from './downloadService'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { getRecommendations } from '../lib/recommendation/engine'
 import { deduplicateRecommendations } from '../lib/recommendation/deduplication/duplicateFilter'
-import { deduplicateCrossSections } from '../lib/recommendation/deduplication/homeDeduplication'
+import { deduplicateCrossSections, isSongMatchingArtist } from '../lib/recommendation/deduplication/homeDeduplication'
 
 export interface HomeSection {
   id: string
   title: string
   subtitle?: string
+  targetArtist?: string
+  artist?: string
   items: Song[]
   candidates?: Song[]
   type: 'song'
   priority?: number
+}
+
+export const SPECIFIC_ARTISTS = [
+  { id: 'more_anirudh', artist: 'Anirudh Ravichander', title: 'More like Anirudh', subtitle: 'Shows top songs by Anirudh Ravichander.' },
+  { id: 'more_vivek', artist: 'Vivek', title: 'More like Vivek', subtitle: 'Shows top songs by Vivek.' },
+  { id: 'more_sai', artist: 'Sai Abhyankkar', title: 'More like Sai Abhyankkar', subtitle: 'Shows top songs by Sai Abhyankkar.' },
+  { id: 'more_hiphop', artist: 'Hiphop Tamizha', title: 'More like Hiphop Tamizha', subtitle: 'Shows top songs by Hiphop Tamizha.' },
+  { id: 'more_gv', artist: 'G.V. Prakash Kumar', title: 'More like G.V. Prakash', subtitle: 'Shows top songs by G.V. Prakash Kumar.' },
+  { id: 'more_arr', artist: 'A.R. Rahman', title: 'More like A.R. Rahman', subtitle: 'Shows top songs by A.R. Rahman.' },
+  { id: 'more_ilaiyaraaja', artist: 'Ilaiyaraaja', title: 'More like Ilaiyaraaja', subtitle: 'Shows top songs by Ilaiyaraaja.' },
+]
+
+export function getArtistSearchQueries(artistId: string, artistName: string, language: string): string[] {
+  const langSuffix = language === 'all' ? '' : ` ${language}`
+  if (artistId === 'more_sai') {
+    return [
+      `Sai Abhyankkar${langSuffix}`.trim(),
+      `Sai Abhyankkar hits`,
+      `Katchi Sera Sai Abhyankkar`,
+      `Aasa Kooda Sai Abhyankkar`,
+      `Radhimaa Sai Abhyankkar`,
+      `Pavazha Malli Sai Abhyankkar`,
+      `Sithira Puthiri Sai Abhyankkar`,
+      `Boom Boom Sai Abhyankkar`,
+    ]
+  }
+  if (artistId === 'more_vivek') {
+    return [
+      `Vivek-Mervin hits${langSuffix}`.trim(),
+      `Vivek lyricist hits${langSuffix}`.trim(),
+      `Vivek hits${langSuffix}`.trim(),
+      `Orasaadha Vivek`,
+      `Chumma Kizhi Vivek`,
+      `Singappenney Vivek`,
+    ]
+  }
+  return [
+    `${artistName}${langSuffix}`.trim(),
+    `${artistName} hits${langSuffix}`.trim(),
+    `${artistName} best songs${langSuffix}`.trim(),
+  ]
 }
 
 export interface HomeFeedConfig {
@@ -290,37 +333,32 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
       }
     })
 
-    const specificArtists = [
-      { id: 'more_anirudh', artist: 'Anirudh Ravichander', title: 'More like Anirudh', subtitle: 'Shows top songs by Anirudh Ravichander.' },
-      { id: 'more_vivek', artist: 'Vivek', title: 'More like Vivek', subtitle: 'Shows top songs by Vivek.' },
-      { id: 'more_sai', artist: 'Sai Abhyankkar', title: 'More like Sai Abhyankkar', subtitle: 'Shows top songs by Sai Abhyankkar.' },
-      { id: 'more_hiphop', artist: 'Hiphop Tamizha', title: 'More like Hiphop Tamizha', subtitle: 'Shows top songs by Hiphop Tamizha.' },
-      { id: 'more_gv', artist: 'G.V. Prakash Kumar', title: 'More like G.V. Prakash', subtitle: 'Shows top songs by G.V. Prakash Kumar.' },
-      { id: 'more_arr', artist: 'A.R. Rahman', title: 'More like A.R. Rahman', subtitle: 'Shows top songs by A.R. Rahman.' },
-      { id: 'more_ilaiyaraaja', artist: 'Ilaiyaraaja', title: 'More like Ilaiyaraaja', subtitle: 'Shows top songs by Ilaiyaraaja.' },
-    ]
-    specificArtists.forEach(sa => {
+    SPECIFIC_ARTISTS.forEach(sa => {
       configs.push({
         id: sa.id,
-        queryKey: ['home', 'specific', sa.id, language],
+        queryKey: ['home', 'specific_v4', sa.id, language],
         fetchFn: async () => {
-          const cacheKey = `custom:specific_v3:${sa.id}:${language}`
+          const cacheKey = `custom:specific_v4:${sa.id}:${language}`
           const cached = await getRedisCache<HomeSection>(cacheKey)
-          if (cached) return cached
+          if (cached && (!cached.items?.length || isSongMatchingArtist(cached.items[0], sa.artist))) {
+            return cached
+          }
           try {
-            const queryWithLang = `${sa.artist} ${language === 'all' ? '' : language}`.trim()
-            const [res1, res2, res3] = await Promise.all([
-              searchSongs(queryWithLang, 1, 50).catch(() => ({ results: [] })),
-              searchSongs(`${sa.artist} hits ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
-              searchSongs(`${sa.artist} best songs ${language === 'all' ? '' : language}`.trim(), 1, 50).catch(() => ({ results: [] })),
-            ])
-            const merged = [...(res1.results || []), ...(res2.results || []), ...(res3.results || [])]
-            const valid = strictLanguageFilter(filterFullSongs(merged), language)
+            const queries = getArtistSearchQueries(sa.id, sa.artist, language)
+            const results = await Promise.all(
+              queries.map(q => searchSongs(q, 1, 50).catch(() => ({ results: [] })))
+            )
+            const merged = results.flatMap(r => r.results || [])
+            // Strict musician attribution: only accept tracks where the musician is credited!
+            const matching = merged.filter(song => isSongMatchingArtist(song, sa.artist))
+            const valid = strictLanguageFilter(filterFullSongs(matching), language)
             if (valid.length > 0) {
               const section: HomeSection = { 
                 id: sa.id, 
                 title: sa.title, 
                 subtitle: sa.subtitle,
+                targetArtist: sa.artist,
+                artist: sa.artist,
                 items: valid.slice(0, 24),
                 candidates: valid,
                 type: 'song',
@@ -334,7 +372,9 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             // Fallback to offline cache
           }
           const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
-          if (offline) return offline
+          if (offline && (!offline.items?.length || isSongMatchingArtist(offline.items[0], sa.artist))) {
+            return offline
+          }
           return null
         }
       })
@@ -796,12 +836,12 @@ export async function getCuratedPlaylist(
     more_vivek: {
       title: 'More like Vivek',
       description: 'Lyrical genius and melodies by Vivek.',
-      queries: [`Vivek lyricist hits`, `Vivek songs`, `Vivek top tracks`],
+      queries: [`Vivek-Mervin hits`, `Vivek lyricist hits`, `Vivek songs`, `Orasaadha Vivek`, `Chumma Kizhi Vivek`],
     },
     more_sai: {
       title: 'More like Sai Abhyankkar',
       description: 'Viral hits, modern grooves, and indie sensations by Sai Abhyankkar.',
-      queries: [`Sai Abhyankkar hits`, `Katchi Sera`, `Aasa Kooda`, `Sai Abhyankkar songs`],
+      queries: [`Sai Abhyankkar hits`, `Katchi Sera Sai Abhyankkar`, `Aasa Kooda Sai Abhyankkar`, `Radhimaa Sai Abhyankkar`, `Pavazha Malli Sai Abhyankkar`, `Sithira Puthiri Sai Abhyankkar`],
     },
     more_hiphop: {
       title: 'More like Hiphop Tamizha',
@@ -832,9 +872,18 @@ export async function getCuratedPlaylist(
     )
   )
 
+  let rawSongs = fetchResults.flatMap((r) => r.results)
+
+  // Enforce strict musician attribution for artist-dedicated playlists
+  if (cleanId.startsWith('more_')) {
+    const artistMeta = SPECIFIC_ARTISTS.find((a) => a.id === cleanId)
+    const targetArtist = artistMeta?.artist || meta.title.replace(/^More like\s+/i, '').trim()
+    rawSongs = rawSongs.filter((song) => isSongMatchingArtist(song, targetArtist))
+  }
+
   const songs = deduplicateRecommendations(
     strictLanguageFilter(
-      filterFullSongs(fetchResults.flatMap((r) => r.results)),
+      filterFullSongs(rawSongs),
       language
     )
   )
