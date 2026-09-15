@@ -34,14 +34,23 @@ export async function auditLog(eventType: SecurityEventType, metadata: Record<st
     } = await supabase.auth.getSession()
     if (!session?.user) return
 
-    const { error } = await supabase.from('security_logs').insert({
+    let { error } = await supabase.from('security_logs').insert({
       user_id: session.user.id,
       event_type: eventType,
       metadata: metadata as Json,
     })
 
+    // If the schema cache does not have 'metadata' column (PGRST204), retry without it
+    if (error && (error.code === 'PGRST204' || error.message?.includes('metadata'))) {
+      const retry = await supabase.from('security_logs').insert({
+        user_id: session.user.id,
+        event_type: eventType,
+      })
+      error = retry.error
+    }
+
     if (error) {
-      if (error.code !== 'PGRST204') {
+      if (error.code !== 'PGRST204' && !error.message?.includes('schema cache')) {
         console.warn('Supabase Error (auditLog)', {
           code: error.code,
           message: error.message,
@@ -51,16 +60,8 @@ export async function auditLog(eventType: SecurityEventType, metadata: Record<st
         await captureAppError(error, { eventType, metadata })
       }
     }
-  } catch (err: unknown) {
-    const errorObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null
-    console.warn('Supabase Error (auditLog catch)', {
-      code: errorObj?.code,
-      message: errorObj?.message,
-      details: errorObj?.details,
-      hint: errorObj?.hint,
-    })
-    // Monitoring must never affect the user-facing request or flood the Next.js
-    // development error overlay when the logging backend is unavailable.
+  } catch {
+    // Monitoring is best-effort and must never throw or flood the console
   }
 }
 import type { Json } from '../types/database'

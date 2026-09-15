@@ -7,7 +7,7 @@ import { getDownloads } from './downloadService'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { getRecommendations } from '../lib/recommendation/engine'
 import { deduplicateRecommendations } from '../lib/recommendation/deduplication/duplicateFilter'
-import { deduplicateCrossSections, isSongMatchingArtist } from '../lib/recommendation/deduplication/homeDeduplication'
+import { deduplicateCrossSections, isSongMatchingArtist, deduplicateItems } from '../lib/recommendation/deduplication/homeDeduplication'
 
 export interface HomeSection {
   id: string
@@ -275,7 +275,10 @@ export async function getTrendingSongs(language: string): Promise<HomeSection | 
     // Fallback to offline cache
   }
   
-  const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
+  const offline =
+    readOfflineCache<HomeSection | null>(cacheKey, null) ||
+    readOfflineCache<HomeSection | null>(cacheKey.replace('_v3', '_v2'), null) ||
+    readOfflineCache<HomeSection | null>(cacheKey.replace('_v3', ''), null)
   if (offline) return offline
   return null
 }
@@ -327,7 +330,10 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         } catch {
           // Fallback to offline cache
         }
-        const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
+        const offline =
+          readOfflineCache<HomeSection | null>(cacheKey, null) ||
+          readOfflineCache<HomeSection | null>(cacheKey.replace('_v3', '_v2'), null) ||
+          readOfflineCache<HomeSection | null>(cacheKey.replace('_v3', ''), null)
         if (offline) return offline
         return null
       }
@@ -371,7 +377,10 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           } catch {
             // Fallback to offline cache
           }
-          const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
+          const offline =
+            readOfflineCache<HomeSection | null>(cacheKey, null) ||
+            readOfflineCache<HomeSection | null>(cacheKey.replace('_v4', '_v3'), null) ||
+            readOfflineCache<HomeSection | null>(cacheKey.replace('_v4', ''), null)
           if (offline && (!offline.items?.length || isSongMatchingArtist(offline.items[0], sa.artist))) {
             return offline
           }
@@ -420,7 +429,10 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           } catch {
             // Fallback to offline cache
           }
-          const offline = readOfflineCache<HomeSection | null>(cacheKey, null)
+          const offline =
+            readOfflineCache<HomeSection | null>(cacheKey, null) ||
+            readOfflineCache<HomeSection | null>(cacheKey.replace('_v3', '_v2'), null) ||
+            readOfflineCache<HomeSection | null>(cacheKey.replace('_v3', ''), null)
           if (offline) return offline
           return null
         }
@@ -704,12 +716,13 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
         const query = `${topSearch} hits ${language === 'all' ? '' : language}`.trim()
         const searchMix = await searchSongs(query, 1, 50)
         const validSearch = strictLanguageFilter(filterFullSongs(searchMix.results), language)
-        if (validSearch.length > 0) {
+        const dedupedSearch = deduplicateItems(validSearch)
+        if (dedupedSearch.length > 0) {
           return {
             id: 'search_based',
             title: `Because you searched for "${topSearch}"`,
-            items: validSearch.slice(0, 24),
-            candidates: validSearch,
+            items: dedupedSearch.slice(0, 24),
+            candidates: dedupedSearch,
             type: 'song',
             priority: 40
           }

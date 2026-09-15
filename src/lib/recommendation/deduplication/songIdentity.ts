@@ -116,6 +116,35 @@ export function getCanonicalSongKey(track: Song): string {
 }
 
 /**
+ * Returns the primary lead artist identifier for a track.
+ */
+export function getLeadArtistAnchor(track: Song): string {
+  if (!track) return 'unknown'
+  const primary = track.artists?.primary?.[0]?.name
+  if (primary) return normalizeArtistName(primary)
+  const all = track.artists?.all?.[0]?.name
+  if (all) return normalizeArtistName(all)
+  const rawSong = track as unknown as Record<string, unknown>
+  if (typeof rawSong.singers === 'string' && rawSong.singers.trim()) {
+    const firstSinger = rawSong.singers.split(',')[0]?.trim()
+    if (firstSinger) return normalizeArtistName(firstSinger)
+  }
+  return 'unknown'
+}
+
+/**
+ * Returns a lead-artist canonical key: normalized title + lead artist.
+ * Ensures duplicate releases of the exact same song with different compilation or
+ * secondary artist tags (e.g. Diwali Party vs movie album) collapse cleanly to one track.
+ */
+export function getLeadSongKey(track: Song): string {
+  if (!track || !track.name) return ''
+  const normTitle = normalizeSongTitle(track.name)
+  const lead = getLeadArtistAnchor(track)
+  return `${normTitle}::${lead}`
+}
+
+/**
  * Conservatively analyzes a track's metadata to determine if it represents
  * an alternate version (Remix, Live, Acoustic, Cover, Slowed, etc.) versus
  * an official original studio release.

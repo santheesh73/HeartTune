@@ -1,6 +1,7 @@
 import type { Song } from '../../../types'
 import {
   getCanonicalSongKey,
+  getLeadSongKey,
   analyzeTrackVersion,
   normalizeSongTitle,
 } from './songIdentity'
@@ -155,6 +156,23 @@ export function getContentCanonicalKey(item: unknown): string | null {
 }
 
 /**
+ * Derives a lead-artist canonical key for a content item if it is a Song.
+ */
+export function getContentLeadKey(item: unknown): string | null {
+  if (!item || typeof item !== 'object') return null
+  const candidate = item as Partial<Song>
+  if (candidate.name) {
+    try {
+      const key = getLeadSongKey(candidate as Song)
+      return key || null
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/**
  * Resolves a content item or Song to its canonical track identity.
  * Combines normalized core title and primary artist so that duplicate
  * releases merge while different songs with identical titles by different
@@ -231,18 +249,22 @@ export function deduplicateItems<T extends { id?: unknown }>(items: T[]): T[] {
 
   const seenIds = new Set<string>()
   const seenCanonicalKeys = new Set<string>()
+  const seenLeadKeys = new Set<string>()
   const uniqueItems: T[] = []
 
   for (const item of items) {
     if (!item) continue
     const rawId = normalizeContentId(item?.id)
     const canonicalKey = getContentCanonicalKey(item)
+    const leadKey = getContentLeadKey(item)
 
     if (rawId && seenIds.has(rawId)) continue
     if (canonicalKey && seenCanonicalKeys.has(canonicalKey)) continue
+    if (leadKey && seenLeadKeys.has(leadKey)) continue
 
     if (rawId) seenIds.add(rawId)
     if (canonicalKey) seenCanonicalKeys.add(canonicalKey)
+    if (leadKey) seenLeadKeys.add(leadKey)
     uniqueItems.push(item)
   }
 
@@ -350,17 +372,20 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
       if (!item) continue
 
       const canonicalKey = getContentCanonicalKey(item)
-      if (!canonicalKey) {
+      const leadKey = getContentLeadKey(item)
+      const clusterKey = canonicalKey || leadKey
+
+      if (!clusterKey) {
         nonSongCandidates.push({ item, index: i })
         continue
       }
 
       const score = getTrackOriginalityScore(item)
-      const existing = clustersByCanonicalKey.get(canonicalKey)
+      const existing = clustersByCanonicalKey.get(clusterKey)
 
       if (!existing) {
-        clustersByCanonicalKey.set(canonicalKey, {
-          canonicalKey,
+        clustersByCanonicalKey.set(clusterKey, {
+          canonicalKey: clusterKey,
           bestCandidate: item,
           bestScore: score,
           firstIndex: i,
@@ -389,6 +414,7 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     // Phase 2: Candidate selection with cross-section deduplication and artist diversity
     const sectionSeenIds = new Set<string>()
     const sectionSeenCanonicalKeys = new Set<string>()
+    const sectionSeenLeadKeys = new Set<string>()
     const artistCounts = new Map<string, number>()
     const uniqueItems: Song[] = []
     const deferredDueToArtistLimit: Song[] = []
@@ -401,16 +427,19 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
 
       const rawId = normalizeContentId(item?.id)
       const canonicalKey = getContentCanonicalKey(item)
+      const leadKey = getContentLeadKey(item)
       const canonicalId = getCanonicalTrackId(item)
 
       // Duplicate check against current carousel and globally used items
       const isDuplicateInCarousel =
         (rawId ? sectionSeenIds.has(rawId) : false) ||
-        (canonicalKey ? sectionSeenCanonicalKeys.has(canonicalKey) : false)
+        (canonicalKey ? sectionSeenCanonicalKeys.has(canonicalKey) : false) ||
+        (leadKey ? sectionSeenLeadKeys.has(leadKey) : false)
 
       const isGloballyUsed =
         (rawId ? (usedTrackIds.has(rawId) || usedTrackIds.has(`id::${rawId}`)) : false) ||
         (canonicalKey ? (usedTrackIds.has(canonicalKey) || usedTrackIds.has(`canonical::${canonicalKey}`)) : false) ||
+        (leadKey ? usedTrackIds.has(`lead::${leadKey}`) : false) ||
         (canonicalId ? usedTrackIds.has(canonicalId) : false)
 
       if (isDuplicateInCarousel || isGloballyUsed) {
@@ -438,6 +467,10 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
         sectionSeenCanonicalKeys.add(canonicalKey)
         usedTrackIds.add(canonicalKey)
         usedTrackIds.add(`canonical::${canonicalKey}`)
+      }
+      if (leadKey) {
+        sectionSeenLeadKeys.add(leadKey)
+        usedTrackIds.add(`lead::${leadKey}`)
       }
       if (canonicalId) {
         usedTrackIds.add(canonicalId)
