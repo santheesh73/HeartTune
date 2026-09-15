@@ -447,12 +447,23 @@ export async function getSongs(ids: string[]) {
   const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)))
   if (!uniqueIds.length) return []
 
-  const data = await fetchApi<Song[]>(`/songs?ids=${uniqueIds.map(encodeURIComponent).join(',')}`)
-  const songs = data || []
-  for (const s of songs) {
-    if (s.downloadUrl?.length) fullSongCache.set(s.id, s)
+  const missingIds = uniqueIds.filter((id) => !fullSongCache.has(id))
+  if (missingIds.length === 0) {
+    return uniqueIds.map((id) => fullSongCache.get(id)!).filter(Boolean)
   }
-  return songs
+
+  try {
+    const data = await fetchApi<Song[]>(`/songs?ids=${missingIds.map(encodeURIComponent).join(',')}`)
+    const songs = Array.isArray(data) ? data : []
+    for (const s of songs) {
+      if (s?.downloadUrl?.length) fullSongCache.set(s.id, s)
+    }
+    return uniqueIds.map((id) => fullSongCache.get(id)).filter(Boolean) as Song[]
+  } catch (err) {
+    const cached = uniqueIds.map((id) => fullSongCache.get(id)).filter(Boolean) as Song[]
+    if (cached.length > 0) return cached
+    throw err
+  }
 }
 
 export async function resolvePlayableSong(song: Song): Promise<Song> {

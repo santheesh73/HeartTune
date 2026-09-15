@@ -41,13 +41,15 @@ export async function auditLog(eventType: SecurityEventType, metadata: Record<st
     })
 
     if (error) {
-      console.warn('Supabase Error (auditLog)', {
-        code: error.code,
-        message: error.message,
-        details: error.details,
-        hint: error.hint
-      })
-      await captureAppError(error, { eventType, metadata })
+      if (error.code !== 'PGRST204') {
+        console.warn('Supabase Error (auditLog)', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+          hint: error.hint
+        })
+        await captureAppError(error, { eventType, metadata })
+      }
     }
   } catch (err: unknown) {
     const errorObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null

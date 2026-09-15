@@ -60,15 +60,38 @@ export default function Downloads() {
         try {
           const metadata = await getDownloads(user.id)
           const missingRecords = metadata.filter((record) => !seenIds.has(record.song_id))
-          const fullSongs = await getSongs(missingRecords.map((record) => record.song_id))
-          const fullSongsById = new Map(fullSongs.map((song) => [song.id, song]))
-          const trackedEntries = missingRecords.map((record) => ({
-            id: record.song_id,
-            song: mergeTrackedSong(record, fullSongsById.get(record.song_id)),
-          }))
 
-          nextEntries.push(...trackedEntries)
-          setEntries([...nextEntries])
+          if (missingRecords.length > 0) {
+            // Reconstruct songs immediately from stored metadata so offline/library downloads
+            // are never blocked or lost if the remote catalog API is rate-limited or offline.
+            const initialTrackedEntries: DownloadListEntry[] = missingRecords.map((record) => ({
+              id: record.song_id,
+              song: mapRecordToSong(record),
+            }))
+
+            nextEntries.push(...initialTrackedEntries)
+            setEntries([...nextEntries])
+
+            // Best-effort enrichment: try to fetch full catalog song objects to enrich images/details,
+            // but NEVER let catalog API errors (e.g. 429 rate limit or offline) fail the view or hide downloads.
+            try {
+              const fullSongs = await getSongs(missingRecords.map((record) => record.song_id))
+              if (fullSongs && fullSongs.length > 0) {
+                const fullSongsById = new Map(fullSongs.map((song) => [song.id, song]))
+                const enriched = nextEntries.map((entry) => {
+                  const record = missingRecords.find((r) => r.song_id === entry.id)
+                  if (!record) return entry
+                  return {
+                    id: entry.id,
+                    song: mergeTrackedSong(record, fullSongsById.get(entry.id)),
+                  }
+                })
+                setEntries(enriched)
+              }
+            } catch {
+              // Silently ignore catalog enrichment failure: saved metadata is already fully playable
+            }
+          }
         } catch (error) {
           setCloudError(getErrorMessage(error, 'Unable to load downloads from your account'))
         }
