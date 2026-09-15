@@ -390,9 +390,68 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
     })
 
     const playlists = [
-      { id: 'playlist_hits', query: `super hit playlist ${language === 'all' ? '' : language}`, title: '🎵 Super Hit Playlist', subtitle: 'A collection of the biggest hits.' },
-      { id: 'playlist_party', query: `dance party playlist ${language === 'all' ? '' : language}`, title: '🕺 Dance Party', subtitle: 'Get ready to hit the dance floor.' }
+      {
+        id: 'playlist_hits',
+        title: '🎵 Super Hit Playlist',
+        subtitle: 'A curated collection of the biggest chartbusters and all-time favorites.',
+        queries: (lang: string) => [
+          `super hit playlist ${lang}`.trim(),
+          `chartbuster hits ${lang}`.trim(),
+          `blockbuster songs ${lang}`.trim(),
+        ],
+      },
+      {
+        id: 'playlist_party',
+        title: '🕺 Dance Party',
+        subtitle: 'High-energy dance anthems and club bangers to get the party started.',
+        queries: (lang: string) => [
+          `dance party playlist ${lang}`.trim(),
+          `party mix hits ${lang}`.trim(),
+          `club dance songs ${lang}`.trim(),
+        ],
+      },
+      {
+        id: 'romantic',
+        title: '❤️ Romantic Hits',
+        subtitle: 'Timeless love songs, heartfelt melodies, and soulful emotional ballads.',
+        queries: (lang: string) => [
+          `romantic hits ${lang}`.trim(),
+          `love songs ${lang}`.trim(),
+          `heart touching melody ${lang}`.trim(),
+        ],
+      },
+      {
+        id: 'party',
+        title: '🎉 Party Mix',
+        subtitle: 'Unstoppable celebration tracks and dancefloor favorites.',
+        queries: (lang: string) => [
+          `party mix ${lang}`.trim(),
+          `celebration dance songs ${lang}`.trim(),
+          `dj remix hits ${lang}`.trim(),
+        ],
+      },
+      {
+        id: 'chill',
+        title: '🌙 Chill Vibes',
+        subtitle: 'Soothing beats, relaxed melodies, and mellow moods for unwinding.',
+        queries: (lang: string) => [
+          `chill vibes ${lang}`.trim(),
+          `relaxing acoustic ${lang}`.trim(),
+          `lofi chill ${lang}`.trim(),
+        ],
+      },
+      {
+        id: 'workout',
+        title: '💪 Workout Mix',
+        subtitle: 'Heart-pumping rhythms and powerful tempos to fuel your training sessions.',
+        queries: (lang: string) => [
+          `workout mix ${lang}`.trim(),
+          `energy gym motivation ${lang}`.trim(),
+          `fast beat songs ${lang}`.trim(),
+        ],
+      },
     ]
+
     playlists.forEach(pl => {
       configs.push({
         id: pl.id,
@@ -403,22 +462,21 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           if (cached) return cached
           try {
             const langParam = language === 'all' ? '' : language
-            const altQueries = pl.id === 'playlist_hits'
-              ? [`super hit playlist ${langParam}`.trim(), `chartbuster hits ${langParam}`.trim(), `blockbuster songs ${langParam}`.trim()]
-              : [`dance party playlist ${langParam}`.trim(), `party mix hits ${langParam}`.trim(), `club dance songs ${langParam}`.trim()]
+            const altQueries = pl.queries(langParam)
 
-            const [res1, res2, res3] = await Promise.all(
+            const results = await Promise.all(
               altQueries.map(q => searchSongs(q, 1, 50).catch(() => ({ results: [] })))
             )
-            const merged = [...(res1.results || []), ...(res2.results || []), ...(res3.results || [])]
+            const merged = results.flatMap(r => r.results || [])
             const valid = strictLanguageFilter(filterFullSongs(merged), language)
-            if (valid.length > 0) {
+            const deduped = deduplicateItems(valid)
+            if (deduped.length > 0) {
               const section: HomeSection = { 
                 id: pl.id, 
                 title: pl.title, 
                 subtitle: pl.subtitle, 
-                items: valid.slice(0, 24),
-                candidates: valid,
+                items: deduped.slice(0, 24),
+                candidates: deduped,
                 type: 'song',
                 priority: 20
               }
@@ -447,45 +505,6 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
       fetchFn: () => getTrendingSongs(language)
     })
     addRequestedSections()
-    const genres = [
-      { id: 'chill', q: `chill vibes ${language === 'all' ? '' : language}`, title: '🌙 Chill Vibes' },
-      { id: 'workout', q: `workout mix ${language === 'all' ? '' : language}`, title: '💪 Workout Mix' },
-      { id: 'romantic', q: `romantic hits ${language === 'all' ? '' : language}`, title: '❤️ Romantic Hits' },
-      { id: 'party', q: `party mix ${language === 'all' ? '' : language}`, title: '🎉 Party Mix' },
-    ]
-    for (const g of genres) {
-      configs.push({
-        id: g.id,
-        queryKey: ['home', 'generic', g.id, language],
-        fetchFn: async () => {
-          const cacheKey = `home:generic_v2:${g.id}:${language}`
-          const cached = await getRedisCache<HomeSection>(cacheKey)
-          if (cached) return cached
-          try {
-            const langSuffix = language === 'all' ? '' : ` ${language}`
-            const [res1, res2] = await Promise.all([
-              searchSongs(g.q, 1, 50).catch(() => ({ results: [] })),
-              searchSongs(`${g.id} songs${langSuffix}`.trim(), 1, 50).catch(() => ({ results: [] })),
-            ])
-            const merged = [...(res1.results || []), ...(res2.results || [])]
-            const valid = strictLanguageFilter(filterFullSongs(merged), language)
-            if (valid.length === 0) return null
-            const section: HomeSection = {
-              id: g.id,
-              title: g.title,
-              items: valid.slice(0, 24),
-              candidates: valid,
-              type: 'song',
-              priority: 30
-            }
-            await setRedisCache(cacheKey, section, 3600 * 2)
-            return section
-          } catch {
-            return null
-          }
-        }
-      })
-    }
     return configs
   }
 
@@ -524,9 +543,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
     id: 'discover_weekly',
     queryKey: ['home', 'discover_weekly', userId],
     fetchFn: async () => {
-      const profile = await profilePromise
-      if (!profile.topArtists.length) return null
-      const cacheKey = `discover_weekly:${userId}:${language}`
+      const cacheKey = `discover_weekly:${userId || 'guest'}:${language}`
       const cached = await getRedisCache<HomeSection>(cacheKey)
       if (cached) return cached
 
@@ -548,31 +565,33 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
           return section
         }
       } catch {
-        // Fallback to related artist search
+        // Fallback below
       }
 
       try {
-        const relatedPromises = profile.topArtists.slice(0, 2).map(artist => {
-          const query = `${artist} ${language === 'all' ? '' : language}`.trim()
-          return searchRelatedSongs(query, 20)
-        })
-        const results = await Promise.all(relatedPromises)
-        
-        const mixed = shuffle(results.flatMap(r => strictLanguageFilter(filterFullSongs(r.results), language)))
-        if (mixed.length > 0) {
-          const section: HomeSection = {
-            id: 'discover_weekly',
-            title: '🎶 Discover Weekly',
-            items: mixed.slice(0, 24),
-            candidates: mixed,
-            type: 'song',
-            priority: 25
+        const profile = await profilePromise
+        if (profile.topArtists.length > 0) {
+          const relatedPromises = profile.topArtists.slice(0, 2).map(artist => {
+            const query = `${artist} ${language === 'all' ? '' : language}`.trim()
+            return searchRelatedSongs(query, 20)
+          })
+          const results = await Promise.all(relatedPromises)
+          const mixed = shuffle(results.flatMap(r => strictLanguageFilter(filterFullSongs(r.results), language)))
+          if (mixed.length > 0) {
+            const section: HomeSection = {
+              id: 'discover_weekly',
+              title: '🎶 Discover Weekly',
+              items: mixed.slice(0, 24),
+              candidates: mixed,
+              type: 'song',
+              priority: 25
+            }
+            await setRedisCache(cacheKey, section, 43200)
+            return section
           }
-          await setRedisCache(cacheKey, section, 43200) // 12 hours
-          return section
         }
       } catch {
-        // Silent catch on empty discover weekly
+        // Silent catch
       }
       return null
     }
@@ -675,23 +694,27 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
       queryKey: ['home', 'mix', userId, mix.id],
       fetchFn: async () => {
         const profile = await profilePromise
-        const artist = profile.topArtists[i % profile.topArtists.length]
-        if (!artist) return null
+        const artist = profile.topArtists.length > 0
+          ? profile.topArtists[i % profile.topArtists.length]
+          : null
 
-        const cacheKey = `mix:${userId}:${mix.id}:${artist}:${language}`
+        const cacheKey = `mix:${userId}:${mix.id}:${artist || 'default'}:${language}`
         const cached = await getRedisCache<HomeSection>(cacheKey)
         if (cached) return cached
 
         try {
-          const query = `${artist} ${mix.suffix} ${language === 'all' ? '' : language}`.trim()
+          const query = artist
+            ? `${artist} ${mix.suffix} ${language === 'all' ? '' : language}`.trim()
+            : `${mix.prefix} ${language === 'all' ? 'hits' : language + ' hits'}`.trim()
           const res = await searchSongs(query, 1, 50)
           const valid = strictLanguageFilter(filterFullSongs(res.results), language)
-          if (valid.length > 0) {
+          const deduped = deduplicateItems(valid)
+          if (deduped.length > 0) {
             const section: HomeSection = {
               id: mix.id,
               title: `${mix.icon} ${mix.prefix}`,
-              items: valid.slice(0, 24),
-              candidates: valid,
+              items: deduped.slice(0, 24),
+              candidates: deduped,
               type: 'song',
               priority: 30
             }
