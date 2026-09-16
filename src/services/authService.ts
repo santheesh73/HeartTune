@@ -17,7 +17,7 @@ export async function signUpUser(email: string, password: string, fullName: stri
   })
 
   assertNoSupabaseError(error, 'Unable to create account')
-  await auditLog('signup', { email })
+  await auditLog('signup', { action: 'signup', email })
   return data
 }
 
@@ -29,17 +29,17 @@ export async function loginUser(email: string, password: string) {
   })
 
   if (error) {
-    await auditLog('login_failure', { email, reason: error.message })
+    await auditLog('login_failure', { action: 'login_failure', email, reason: error.message })
     assertNoSupabaseError(error, 'Unable to sign in')
   }
 
   if (data.user && !data.user.email_confirmed_at) {
     await client.auth.signOut()
-    await auditLog('login_failure', { email, reason: 'email_not_verified' })
+    await auditLog('login_failure', { action: 'login_failure', email, reason: 'email_not_verified' })
     throw new Error('Please verify your email before signing in.')
   }
 
-  await auditLog('login_success', { email })
+  await auditLog('login_success', { action: 'login_success', email })
   return data
 }
 
@@ -80,7 +80,7 @@ export async function sendPasswordResetEmail(email: string) {
       redirectTo: `${window.location.origin}/reset-password`,
     })
     assertNoSupabaseError(error, message)
-    await auditLog('password_reset', { email, fallback: 'supabase_client' })
+    await auditLog('password_reset', { action: 'request_reset', email, fallback: 'supabase_client' })
     return
   }
 
@@ -89,7 +89,7 @@ export async function sendPasswordResetEmail(email: string) {
     throw new Error(body?.error || 'Unable to send password reset link')
   }
 
-  await auditLog('password_reset', { email })
+  await auditLog('password_reset', { action: 'request_reset', email })
 }
 
 export const sendPasswordResetCode = sendPasswordResetEmail

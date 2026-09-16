@@ -1,6 +1,31 @@
 const DEFAULT_TIMEOUT_MS = 10_000
-const CIRCUIT_FAILURE_THRESHOLD = 5
-const CIRCUIT_COOLDOWN_MS = 30_000
+const CIRCUIT_FAILURE_THRESHOLD = 20
+const CIRCUIT_COOLDOWN_MS = 15_000
+const MAX_CONCURRENT_REQUESTS = 6
+
+let activeRequests = 0
+const requestQueue: (() => void)[] = []
+
+function acquireSlot(): Promise<void> {
+  if (activeRequests < MAX_CONCURRENT_REQUESTS) {
+    activeRequests += 1
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    requestQueue.push(() => {
+      activeRequests += 1
+      resolve()
+    })
+  })
+}
+
+function releaseSlot() {
+  activeRequests = Math.max(0, activeRequests - 1)
+  const next = requestQueue.shift()
+  if (next) {
+    next()
+  }
+}
 
 interface CircuitState {
   failures: number
@@ -15,7 +40,7 @@ interface SecureFetchOptions<T> extends RequestInit {
 
 const circuits = new Map<string, CircuitState>()
 
-function getOriginBase(): string {
+export function getOriginBase(): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return window.location.origin
   }
@@ -53,9 +78,12 @@ function isCircuitOpen(key: string) {
 
 function recordFailure(key: string) {
   const current = circuits.get(key) || { failures: 0, openedAt: 0 }
+  const nextFailures = current.failures + 1
   circuits.set(key, {
-    failures: current.failures + 1,
-    openedAt: current.failures + 1 >= CIRCUIT_FAILURE_THRESHOLD ? Date.now() : current.openedAt,
+    failures: nextFailures,
+    openedAt: nextFailures >= CIRCUIT_FAILURE_THRESHOLD && !current.openedAt
+      ? Date.now()
+      : current.openedAt,
   })
 }
 
@@ -75,41 +103,52 @@ export async function secureJsonFetch<T>(url: string, options: SecureFetchOption
     throw new Error('External API is temporarily unavailable.')
   }
 
-  const { timeoutMs = DEFAULT_TIMEOUT_MS, retries = 1, validate, ...fetchOptions } = options
+  await acquireSlot()
+  try {
+    const { timeoutMs = DEFAULT_TIMEOUT_MS, retries = 1, validate, ...fetchOptions } = options
 
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), timeoutMs)
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
-    try {
-      const response = await fetch(url, {
-        ...fetchOptions,
-        signal: controller.signal,
-        headers: {
-          Accept: 'application/json',
-          ...fetchOptions.headers,
-        },
-      })
+      try {
+        const response = await fetch(url, {
+          ...fetchOptions,
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            ...fetchOptions.headers,
+          },
+        })
 
-      if (!response.ok) {
-        throw new Error(`API error: ${response.status}`)
+        if (!response.ok) {
+          if (response.status === 429 && attempt < retries) {
+            await delay(600 * (attempt + 1) + Math.random() * 300)
+            continue
+          }
+          throw new Error(`API error: ${response.status}`)
+        }
+
+        const json = (await response.json()) as unknown
+        if (validate && !validate(json)) {
+          throw new Error('API response validation failed.')
+        }
+
+        recordSuccess(key)
+        return json as T
+      } catch (error) {
+        if (attempt >= retries) {
+          recordFailure(key)
+          throw error
+        }
+        await delay(250 * (attempt + 1))
+      } finally {
+        clearTimeout(timeout)
       }
-
-      const json = (await response.json()) as unknown
-      if (validate && !validate(json)) {
-        throw new Error('API response validation failed.')
-      }
-
-      recordSuccess(key)
-      return json as T
-    } catch (error) {
-      recordFailure(key)
-      if (attempt >= retries) throw error
-      await delay(250 * (attempt + 1))
-    } finally {
-      clearTimeout(timeout)
     }
-  }
 
-  throw new Error('API request failed.')
+    throw new Error('API request failed.')
+  } finally {
+    releaseSlot()
+  }
 }

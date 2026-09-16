@@ -290,7 +290,8 @@ export interface Database {
           id: string
           user_id: string | null
           event_type: string
-          metadata: Json
+          action: string
+          metadata?: Json
           ip_address: string | null
           user_agent: string | null
           created_at: string
@@ -299,6 +300,7 @@ export interface Database {
           id?: string
           user_id?: string | null
           event_type: string
+          action: string
           metadata?: Json
           ip_address?: string | null
           user_agent?: string | null
@@ -308,6 +310,7 @@ export interface Database {
           id?: string
           user_id?: string | null
           event_type?: string
+          action?: string
           metadata?: Json
           ip_address?: string | null
           user_agent?: string | null

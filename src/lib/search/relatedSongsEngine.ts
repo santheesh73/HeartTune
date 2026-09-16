@@ -43,9 +43,14 @@ export async function findRelatedSongs(options: RelatedSongsOptions): Promise<So
 
   // 1. Gather candidate related songs
   const searchQuery = referenceSong ? `${referenceSong.name} ${refArtist}`.trim() : trimmed
-  const fetchedRelated = await searchRelatedSongs(searchQuery, 24)
-    .then((res) => filterFullSongs(res.results || []))
-    .catch(() => [] as Song[])
+  const availableCandidates = candidatePool.filter(
+    (s) => s?.id && !existingSongIds.has(s.id) && (!referenceSong || s.id !== referenceSong.id)
+  )
+  const fetchedRelated = availableCandidates.length >= limit
+    ? []
+    : await searchRelatedSongs(searchQuery, 24)
+        .then((res) => filterFullSongs(res.results || []))
+        .catch(() => [] as Song[])
 
   // 2. Pool and deduplicate candidate tracks
   const candidateMap = new Map<string, Song>()

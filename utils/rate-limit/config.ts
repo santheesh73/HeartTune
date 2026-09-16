@@ -68,11 +68,25 @@ function numberParam(value: string | null) {
 }
 
 export function classifyRateLimitRoute(pathname: string, searchParams: URLSearchParams): RoutePolicy | null {
-  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  let normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  let params = searchParams
+
+  if (normalizedPath === '/api/saavn-fallback') {
+    const innerPath = searchParams.get('path') || ''
+    if (innerPath) {
+      try {
+        const dummyUrl = new URL(`https://dummy${innerPath}`)
+        normalizedPath = `/api${dummyUrl.pathname}`.replace(/\/+$/, '')
+        params = dummyUrl.searchParams
+      } catch {
+        // Ignore malformed inner path
+      }
+    }
+  }
 
   if (normalizedPath === '/api/search/songs') {
-    const limit = numberParam(searchParams.get('limit'))
-    const query = searchParams.get('query') || ''
+    const limit = numberParam(params.get('limit'))
+    const query = params.get('query') || ''
     const isAutocomplete = limit !== null && limit <= 8
     const isSuggestion = query.length > 0 && query.length < 3
 

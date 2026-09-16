@@ -159,14 +159,14 @@ function getFastTrackUrl(
 
   // 1. Check in-memory stream cache
   const cached = cache.get(song.id)
-  if (cached && cached.expiresAt > Date.now() && cached.url) {
+  if (cached && cached.expiresAt > Date.now() && cached.url && !cached.url.includes('preview.saavncdn.com')) {
     return { url: cached.url, resolvedSong: cached.song }
   }
 
   // 2. Check if the song itself already has valid downloadUrl and is not a preview clip
   if (!isPreviewClip(song) && song.downloadUrl && song.downloadUrl.length > 0) {
     const url = getBestAudioUrl(song)
-    if (url) {
+    if (url && !url.includes('preview.saavncdn.com')) {
       return { url, resolvedSong: song }
     }
   }
@@ -510,12 +510,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       } else {
         // 2. Resolve from memory cache or direct downloadUrl
         const cached = streamCacheRef.current.get(song.id)
-        if (cached && cached.expiresAt > Date.now()) {
+        if (cached && cached.expiresAt > Date.now() && !cached.url.includes('preview.saavncdn.com')) {
           src = cached.url
           resolvedSong = cached.song
         } else if (!isPreviewClip(song) && song.downloadUrl?.length) {
           const directUrl = getBestAudioUrl(song)
-          if (directUrl) {
+          if (directUrl && !directUrl.includes('preview.saavncdn.com')) {
             src = directUrl
             resolvedSong = song
             streamCacheRef.current.set(song.id, {

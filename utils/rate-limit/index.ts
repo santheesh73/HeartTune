@@ -28,6 +28,10 @@ function logSecurityEvent(type: string, details: Record<string, unknown>) {
 }
 
 export async function enforceRateLimit(request: NextRequest): Promise<NextResponse | null> {
+  if (process.env.NODE_ENV !== 'production' && process.env.ENABLE_RATE_LIMIT_IN_DEV !== 'true') {
+    return null
+  }
+
   const { pathname, searchParams } = request.nextUrl
 
   if (!shouldRateLimit(pathname)) return null

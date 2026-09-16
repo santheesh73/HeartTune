@@ -1,5 +1,5 @@
 import type { Album, Playlist, Song, ArtistDetail, Artist } from '../types'
-import { secureJsonFetch } from '../lib/apiClient'
+import { secureJsonFetch, getOriginBase } from '../lib/apiClient'
 import { auditLog, captureAppError } from '../lib/monitoring'
 
 function trimTrailingSlash(value: string) {
@@ -62,6 +62,10 @@ function sanitizeApiValue<T>(value: T): T {
   return value
 }
 
+let lastErrorAuditLog = 0
+let primaryDownUntil = 0
+let primaryFailureCount = 0
+
 async function fetchApi<T>(path: string): Promise<T> {
   const cached = apiResponseCache.get(path)
   if (cached && cached.expiresAt > Date.now()) {
@@ -74,30 +78,78 @@ async function fetchApi<T>(path: string): Promise<T> {
   }
 
   const request = (async () => {
-  try {
-    const json = await secureJsonFetch<{ success?: boolean; data?: unknown }>(`${BASE}${path}`, {
-      retries: 2,
-      validate: (value): value is { success?: boolean; data?: unknown } =>
-        Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
-    })
-    if (!json.success) throw new Error('API request failed')
-    const data = sanitizeApiValue(json.data) as T
-    apiResponseCache.set(path, {
-      data,
-      expiresAt: Date.now() + API_CACHE_TTL_MS,
-    })
-    return data
-  } catch (error) {
+    const isPrimaryHealthy = Date.now() > primaryDownUntil
+
+    // 1. Primary API: attempt primary source if healthy
+    if (isPrimaryHealthy) {
+      try {
+        const json = await secureJsonFetch<{ success?: boolean; data?: unknown }>(`${BASE}${path}`, {
+          retries: 0,
+          timeoutMs: 3000,
+          validate: (value): value is { success?: boolean; data?: unknown } =>
+            Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
+        })
+        if (json.success && json.data) {
+          primaryFailureCount = 0
+          const data = sanitizeApiValue(json.data) as T
+          apiResponseCache.set(path, {
+            data,
+            expiresAt: Date.now() + API_CACHE_TTL_MS,
+          })
+          return data
+        }
+      } catch {
+        primaryFailureCount += 1
+        if (primaryFailureCount >= 2) {
+          primaryDownUntil = Date.now() + 60_000
+        }
+      }
+    }
+
+    try {
+      if (typeof window === 'undefined') {
+        const { executeSaavnFallback } = await import('../lib/saavnFallback')
+        const fallbackRes = await executeSaavnFallback(path)
+        if (fallbackRes.success && fallbackRes.data) {
+          const data = sanitizeApiValue(fallbackRes.data) as T
+          apiResponseCache.set(path, {
+            data,
+            expiresAt: Date.now() + API_CACHE_TTL_MS,
+          })
+          return data
+        }
+      } else {
+        const fallbackUrl = `${getOriginBase()}/api/saavn-fallback?path=${encodeURIComponent(path)}`
+        const fallbackJson = await secureJsonFetch<{ success?: boolean; data?: unknown }>(fallbackUrl, {
+          retries: 0,
+          validate: (value): value is { success?: boolean; data?: unknown } =>
+            Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
+        })
+        if (fallbackJson.success && fallbackJson.data) {
+          const data = sanitizeApiValue(fallbackJson.data) as T
+          apiResponseCache.set(path, {
+            data,
+            expiresAt: Date.now() + API_CACHE_TTL_MS,
+          })
+          return data
+        }
+      }
+    } catch {
+      // Fallback failed
+    }
+
     const eventType = path.startsWith('/search') ? 'search_failure' : path.startsWith('/songs') ? 'playback_failure' : 'api_failure'
-    await auditLog(eventType, { path })
-    await captureAppError(error, { path, eventType })
+    if (Date.now() - lastErrorAuditLog > 15_000) {
+      lastErrorAuditLog = Date.now()
+      await auditLog(eventType, { action: eventType, path }).catch(() => {})
+    }
+    await captureAppError(new Error(`API failed for ${path}`), { path, eventType })
     
     // Throw the error so callers can trigger their offline fallbacks.
-    throw error
-  } finally {
+    throw new Error(`API request failed for: ${path}`)
+  })().finally(() => {
     apiInFlight.delete(path)
-  }
-  })()
+  })
 
   apiInFlight.set(path, request)
   return request
@@ -149,14 +201,14 @@ function mergeUniqueSongs(songs: Song[]) {
 }
 
 export async function searchSongs(query: string, page = 1, limit = 20) {
-  const queries = buildSongSearchQueries(query)
+  const queries = buildSongSearchQueries(query).slice(0, 2)
   const results: Song[] = []
   let total = 0
 
   for (const term of queries) {
     const data = await fetchApi<{ results: Song[]; total: number }>(
       `/search/songs?query=${encodeURIComponent(term)}&page=${page}&limit=${limit}`
-    )
+    ).catch(() => ({ results: [] as Song[], total: 0 }))
     total = Math.max(total, data.total)
     results.push(...data.results)
 
@@ -168,28 +220,31 @@ export async function searchSongs(query: string, page = 1, limit = 20) {
 }
 
 export async function searchRelatedSongs(query: string, minimum = 20) {
-  const queries = buildRelatedSongQueries(query)
+  const queries = buildRelatedSongQueries(query).slice(0, 2)
   const pageSize = Math.max(minimum, 20)
-  const maxPagesPerQuery = 3
   const results: Song[] = []
   let total = 0
 
   for (const term of queries) {
-    for (let page = 1; page <= maxPagesPerQuery; page += 1) {
-      const data = await fetchApi<{ results: Song[]; total: number }>(
-        `/search/songs?query=${encodeURIComponent(term)}&page=${page}&limit=${pageSize}`
-      )
+    const data = await fetchApi<{ results: Song[]; total: number }>(
+      `/search/songs?query=${encodeURIComponent(term)}&page=1&limit=${pageSize}`
+    ).catch(() => ({ results: [], total: 0 }))
 
-      total = Math.max(total, data.total)
-      results.push(...data.results)
+    total = Math.max(total, data.total)
+    results.push(...data.results)
 
-      const merged = mergeUniqueSongs(results)
-      if (merged.length >= minimum) {
-        return { results: merged, total: Math.max(total, merged.length) }
-      }
-
-      if (data.results.length < pageSize) break
+    const merged = mergeUniqueSongs(results)
+    if (merged.length >= minimum) {
+      return { results: merged, total: Math.max(total, merged.length) }
     }
+  }
+
+  if (queries[0]) {
+    const data = await fetchApi<{ results: Song[]; total: number }>(
+      `/search/songs?query=${encodeURIComponent(queries[0])}&page=2&limit=${pageSize}`
+    ).catch(() => ({ results: [], total: 0 }))
+    total = Math.max(total, data.total)
+    results.push(...data.results)
   }
 
   const merged = mergeUniqueSongs(results)
@@ -198,11 +253,9 @@ export async function searchRelatedSongs(query: string, minimum = 20) {
 
 export async function getSongSuggestions(query: string, limit = 8, language = 'all') {
   if (!query.trim()) return []
-  const [songs, albumSongs] = await Promise.all([
-    searchSongs(query.trim(), 1, limit),
-    searchAlbumSongs(query.trim(), language, limit).catch(() => []),
-  ])
-  return filterFullSongs(mergeUniqueSongs([...albumSongs, ...songs.results])).slice(0, limit)
+  const songs = await searchSongs(query.trim(), 1, limit).catch(() => ({ results: [], total: 0 }))
+  const filtered = filterFullSongs(songs.results)
+  return preferLanguageSongs(filtered, language).slice(0, limit)
 }
 
 export function isPreviewClip(song: Song) {
@@ -215,10 +268,15 @@ export function filterFullSongs(songs: Song[]) {
 }
 
 export function preferLanguageSongs(songs: Song[], language: string) {
-  if (language === 'all') return songs
+  if (!language || language === 'all' || !songs.length) return songs
 
-  const matches = songs.filter((song) => normalizeSongLanguage(song.language) === language)
-  return matches.length ? matches : songs
+  const targetLang = normalizeSongLanguage(language)
+  const matches = songs.filter((song) => normalizeSongLanguage(song.language) === targetLang)
+  const nonMatches = songs.filter((song) => normalizeSongLanguage(song.language) !== targetLang)
+
+  if (matches.length >= 12) return matches
+  if (matches.length > 0) return [...matches, ...nonMatches]
+  return songs
 }
 
 export function ensureMinimumSongs(songs: Song[], fallbackSongs: Song[], minimum = 20) {
@@ -277,7 +335,7 @@ export function getLyricistsForLanguage(language: string) {
 
 
 export async function getArtist(id: string) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
     try {
       const { getAllDownloads } = await import('../utils/downloads')
       const downloads = await getAllDownloads()
@@ -386,7 +444,7 @@ export async function searchArtists(query: string, page = 1, limit = 12) {
 }
 
 export async function getAlbum(id: string) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
     try {
       const { getAllDownloads } = await import('../utils/downloads')
       const downloads = await getAllDownloads()
@@ -467,16 +525,20 @@ export async function getSongs(ids: string[]) {
 }
 
 export async function resolvePlayableSong(song: Song): Promise<Song> {
-  if (song.downloadUrl && song.downloadUrl.length > 0 && getBestAudioUrl(song)) {
+  const currentBest = getBestAudioUrl(song)
+  if (currentBest && !currentBest.includes('preview.saavncdn.com')) {
     return song
   }
   if (fullSongCache.has(song.id)) {
     const cached = fullSongCache.get(song.id)!
-    return {
-      ...song,
-      ...cached,
-      downloadUrl: cached.downloadUrl?.length ? cached.downloadUrl : song.downloadUrl,
-      duration: cached.duration || song.duration,
+    const cachedBest = getBestAudioUrl(cached)
+    if (cachedBest && !cachedBest.includes('preview.saavncdn.com')) {
+      return {
+        ...song,
+        ...cached,
+        downloadUrl: cached.downloadUrl?.length ? cached.downloadUrl : song.downloadUrl,
+        duration: cached.duration || song.duration,
+      }
     }
   }
 
@@ -529,8 +591,13 @@ export function getBestImage(images: { quality: string; url: string }[], size = 
 }
 
 export function getBestAudioUrl(song: Song) {
-  const urls = (song.downloadUrl || []).filter((u) => u.url && u.quality !== '12kbps')
-  const preferred = ['320kbps', '160kbps', '96kbps', '48kbps']
+  const urls = (song.downloadUrl || []).filter(
+    (u) =>
+      u.url &&
+      u.quality !== '12kbps' &&
+      !(u.url.includes('preview.saavncdn.com') && (u.url.includes('_320') || u.url.includes('_160')))
+  )
+  const preferred = ['320kbps', '160kbps', '96kbps', '128kbps', '48kbps']
   for (const q of preferred) {
     const found = urls.find((u) => u.quality === q)
     if (found) return found.url

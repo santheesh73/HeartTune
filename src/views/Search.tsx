@@ -171,7 +171,7 @@ export default function Search() {
     })
   }, [])
 
-  const doSearch = useCallback(async (q: string) => {
+  const doSearch = useCallback(async (q: string, hideSuggestions = true, updateUrl = false) => {
     const trimmed = decodeHtmlEntities(q).trim()
     if (!trimmed) return
 
@@ -185,8 +185,12 @@ export default function Search() {
     lastSearchLanguageRef.current = language
     setLoading(true)
     setSearched(true)
-    setShowSuggestions(false)
-    setParams({ q: trimmed })
+    if (hideSuggestions) {
+      setShowSuggestions(false)
+    }
+    if (updateUrl) {
+      setParams({ q: trimmed }, { replace: true })
+    }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
@@ -224,7 +228,6 @@ export default function Search() {
         } else {
           setTopResult(null)
         }
-        setQuery(trimmed)
       } catch (err) {
         console.warn('Failed local offline search:', err)
         if (requestId !== searchRequestRef.current) return
@@ -243,12 +246,30 @@ export default function Search() {
     }
 
     try {
-      const searchRes = await executeHybridSearch({
-        query: trimmed,
-        userId: user?.id,
-        language,
-        limit: 24,
-      })
+      // 1. Try unified server-side hybrid search endpoint first for speed & efficiency
+      let searchRes: any = null
+      try {
+        const apiUrl = `/api/search?q=${encodeURIComponent(trimmed)}&language=${encodeURIComponent(language)}${user?.id ? `&user_id=${encodeURIComponent(user.id)}` : ''}&limit=24`
+        const apiResponse = await fetch(apiUrl)
+        if (apiResponse.ok) {
+          const apiJson = await apiResponse.json()
+          if (apiJson.success) {
+            searchRes = apiJson
+          }
+        }
+      } catch {
+        // Fall back to client-side engine if server route failed
+      }
+
+      // 2. Direct client-side hybrid search engine fallback
+      if (!searchRes) {
+        searchRes = await executeHybridSearch({
+          query: trimmed,
+          userId: user?.id,
+          language,
+          limit: 24,
+        })
+      }
 
       if (requestId !== searchRequestRef.current) return
       setTopResult(searchRes.top_result || null)
@@ -257,7 +278,6 @@ export default function Search() {
       setAlbums(searchRes.albums || [])
       setPlaylists(searchRes.playlists || [])
       setRelatedSongs(searchRes.related_songs || [])
-      setQuery(trimmed)
 
       if (searchRes.top_result) {
         if (searchRes.top_result.type === 'song' && searchRes.top_result.song) {
@@ -273,10 +293,10 @@ export default function Search() {
     } catch {
       try {
         const [s, related, a, albumSongs, art] = await Promise.all([
-          searchSongs(trimmed, 1, 24),
-          searchRelatedSongs(trimmed, 16),
-          searchAlbums(trimmed, 1, 12),
-          searchAlbumSongs(trimmed, language, 24),
+          searchSongs(trimmed, 1, 24).catch(() => ({ results: [], total: 0 })),
+          searchRelatedSongs(trimmed, 16).catch(() => ({ results: [], total: 0 })),
+          searchAlbums(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
+          searchAlbumSongs(trimmed, language, 24).catch(() => []),
           searchArtists(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
         ])
         const primarySongs = filterFullSongs(s.results)
@@ -336,7 +356,6 @@ export default function Search() {
         } else {
           setTopResult(null)
         }
-        setQuery(trimmed)
       } catch {
         if (requestId !== searchRequestRef.current) return
         setSongs([])
@@ -355,7 +374,8 @@ export default function Search() {
 
   useEffect(() => {
     if (initialQ && (initialQ !== lastSearchQueryRef.current || language !== lastSearchLanguageRef.current)) {
-      void doSearch(initialQ)
+      setQuery(initialQ)
+      void doSearch(initialQ, true, false)
     }
   }, [doSearch, initialQ, language])
 
@@ -378,12 +398,19 @@ export default function Search() {
     if (!trimmed) {
       setSuggestions([])
       setSuggestLoading(false)
+      setSearched(false)
+      setSongs([])
+      setArtists([])
+      setAlbums([])
+      setPlaylists([])
+      setRelatedSongs([])
+      setTopResult(null)
       return
     }
 
     setSuggestLoading(true)
     debounceRef.current = setTimeout(async () => {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
         try {
           const { searchDownloadedContent } = await import('../utils/downloads')
           const offlineResults = await searchDownloadedContent(trimmed)
@@ -414,12 +441,17 @@ export default function Search() {
           setSuggestLoading(false)
         }
       }
+
+      // Live search as user types: automatically update main page results without clobbering input or query params
+      if (trimmed.length >= 2) {
+        void doSearch(trimmed, false, false)
+      }
     }, 400)
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [query, language])
+  }, [query, language, doSearch])
 
   const selectSuggestion = (song: Song) => {
     const decodedName = decodeHtmlEntities(song.name)
@@ -439,7 +471,7 @@ export default function Search() {
         }),
       }).catch(() => {})
     }
-    void doSearch(decodedName)
+    void doSearch(decodedName, true, true)
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -448,7 +480,7 @@ export default function Search() {
       selectSuggestion(suggestions[activeSuggestion])
       return
     }
-    void doSearch(query)
+    void doSearch(query, true, true)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -475,7 +507,8 @@ export default function Search() {
       return
     }
 
-    void doSearch(item.query)
+    setQuery(item.query)
+    void doSearch(item.query, true, true)
   }
 
   const allCount = songs.length + artists.length + albums.length + playlists.length

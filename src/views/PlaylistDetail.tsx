@@ -124,7 +124,7 @@ export default function PlaylistDetail() {
         } else {
           setError('Playlist not found')
         }
-      } catch (err) {
+      } catch {
         if (!active) return
         setError('Unable to load playlist')
       } finally {

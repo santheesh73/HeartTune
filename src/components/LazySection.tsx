@@ -24,8 +24,10 @@ export default function LazySection({ config, index = 0, eager = false }: LazySe
   const section = useDeduplicatedSection(index, rawSection ?? null)
 
   // Only show skeleton if we have NO data AND it's still loading the initial fetch.
-  // If we have stale data, it renders immediately (SWR).
-  if (isLoading && !section) {
+  // Avoid showing intrusive collapsing skeletons for optional contextual sections (like continue_listening or search_based)
+  // that do not have initial/cached data for new users.
+  const isContextualSection = config.id === 'continue_listening' || config.id === 'search_based'
+  if (isLoading && !section && !isContextualSection) {
     return (
       <div ref={ref} className="space-y-4 px-4 sm:px-6 mt-8 mb-4">
         <div className="h-8 w-48 bg-white/10 rounded animate-pulse mb-2"></div>

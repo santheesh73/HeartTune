@@ -11,6 +11,11 @@ export type SecurityEventType =
   | 'playback_failure'
   | 'search_failure'
 
+export interface AuditLogInput {
+  action: string
+  [key: string]: unknown
+}
+
 import * as Sentry from '@sentry/nextjs'
 
 export async function captureAppError(error: unknown, context: Record<string, unknown> = {}) {
@@ -21,7 +26,7 @@ export async function captureAppError(error: unknown, context: Record<string, un
   }
 }
 
-export async function auditLog(eventType: SecurityEventType, metadata: Record<string, unknown> = {}) {
+export async function auditLog(eventType: SecurityEventType, input: AuditLogInput) {
   try {
     const { supabase } = await import('./supabase')
     if (!supabase) return
@@ -34,20 +39,19 @@ export async function auditLog(eventType: SecurityEventType, metadata: Record<st
     } = await supabase.auth.getSession()
     if (!session?.user) return
 
-    let { error } = await supabase.from('security_logs').insert({
+    if (!input || typeof input.action !== 'string' || !input.action.trim()) {
+      return
+    }
+
+    const action = input.action.trim()
+
+    const logEntry = {
       user_id: session.user.id,
       event_type: eventType,
-      metadata: metadata as Json,
-    })
-
-    // If the schema cache does not have 'metadata' column (PGRST204), retry without it
-    if (error && (error.code === 'PGRST204' || error.message?.includes('metadata'))) {
-      const retry = await supabase.from('security_logs').insert({
-        user_id: session.user.id,
-        event_type: eventType,
-      })
-      error = retry.error
+      action,
     }
+
+    const { error } = await supabase.from('security_logs').insert(logEntry)
 
     if (error) {
       if (error.code !== 'PGRST204' && !error.message?.includes('schema cache')) {
@@ -55,13 +59,12 @@ export async function auditLog(eventType: SecurityEventType, metadata: Record<st
           code: error.code,
           message: error.message,
           details: error.details,
-          hint: error.hint
+          hint: error.hint,
         })
-        await captureAppError(error, { eventType, metadata })
+        await captureAppError(error, { eventType, action, metadata: input })
       }
     }
   } catch {
     // Monitoring is best-effort and must never throw or flood the console
   }
 }
-import type { Json } from '../types/database'
