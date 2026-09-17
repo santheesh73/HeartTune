@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Play, Pause } from 'lucide-react'
 import type { TopResult } from '../lib/search/types'
 import { usePlayer } from '../context/PlayerContext'
+import { getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from './ArtworkImage'
 
 interface TopResultCardProps {
@@ -16,6 +17,15 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
   const isSong = topResult.type === 'song' && Boolean(topResult.song)
   const isCurrentSong = isSong && currentSong?.id === topResult.song?.id
   const isArtist = topResult.type === 'artist'
+
+  const fallbackCandidates =
+    topResult.song?.image
+      ? getArtworkCandidates(topResult.song.image, '500x500').slice(1)
+      : topResult.album?.image
+      ? getArtworkCandidates(topResult.album.image, '500x500').slice(1)
+      : topResult.artist?.image
+      ? getArtworkCandidates(topResult.artist.image, '500x500').slice(1)
+      : []
 
   const handleCardClick = () => {
     if (isSong && topResult.song) {
@@ -86,6 +96,7 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
         {topResult.imageUrl ? (
           <ArtworkImage
             src={topResult.imageUrl}
+            fallbackSrcs={fallbackCandidates}
             alt={topResult.title}
             className={`top-result-image ${isArtist ? 'rounded-full' : 'rounded-lg'}`}
             sizes="128px"

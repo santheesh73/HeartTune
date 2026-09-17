@@ -9,6 +9,7 @@ import { usePlayer } from '../context/PlayerContext'
 import type { UserPlaylist } from '../types'
 import SongRow from '../components/SongRow'
 import PlaylistModal from '../components/PlaylistModal'
+import ArtworkImage from '../components/ArtworkImage'
 
 export default function PlaylistPage() {
   const { id } = useParams<{ id: string }>()
@@ -93,10 +94,11 @@ export default function PlaylistPage() {
         animate={{ opacity: 1, y: 0 }}
       >
         {playlist.cover_image ? (
-          <img
+          <ArtworkImage
             src={playlist.cover_image}
             alt={playlist.name}
             className="album-hero-image"
+            priority
           />
         ) : (
           <div className="album-hero-image bg-white/5 flex items-center justify-center border border-white/10 rounded-lg">

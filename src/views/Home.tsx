@@ -8,6 +8,7 @@ import TamilArtistAlbums from '../components/TamilArtistAlbums'
 import LazySection from '../components/LazySection'
 import LanguageChanger from '../components/LanguageChanger'
 import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
+import YourPlaylistsSection from '../components/YourPlaylistsSection'
 
 export default function Home() {
   const { user } = useAuth()
@@ -68,21 +69,23 @@ export default function Home() {
         </div>
       </motion.header>
 
-
-
-
-
       <HomeDeduplicationProvider>
         <div className="flex flex-col gap-2">
           {configs.map((config, i) => (
-            <motion.div 
-              key={config.id || `section-${i}`}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-            >
-              <LazySection config={config} index={i} eager={i < 4} />
-            </motion.div>
+            <div key={config.id || `section-${i}`}>
+              <motion.div 
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.05 }}
+              >
+                <LazySection config={config} index={i} eager={i < 4} />
+              </motion.div>
+
+              {/* 'Your Playlists' placed right after the Trending Songs playlist */}
+              {(config.id === 'trending' || config.id === 'trending_songs') && (
+                <YourPlaylistsSection />
+              )}
+            </div>
           ))}
 
           {/* Preserve original language-specific album blocks */}

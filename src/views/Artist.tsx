@@ -7,6 +7,7 @@ import type { ArtistDetail, Song, Album } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import AlbumCard from '../components/AlbumCard'
+import ArtworkImage from '../components/ArtworkImage'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 
 export default function ArtistPage() {
@@ -307,20 +308,23 @@ export default function ArtistPage() {
             <section style={{ marginBottom: '40px' }}>
               <h2 className="section-title">Similar Artists</h2>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginTop: '16px' }}>
-                {artist.similarArtists.map((similar, i) => (
-                  <div key={similar.id || i} className="similar-artist-card" style={{ cursor: 'pointer' }}>
-                    <div className="similar-artist-img-wrapper" style={{ overflow: 'hidden', borderRadius: '50%', marginBottom: '12px', aspectRatio: '1/1' }}>
-                      <img 
-                        src={getArtworkCandidates(similar.image, '150x150')[0] || ''} 
-                        alt={similar.name}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.5s' }}
-                        onMouseOver={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
-                        onMouseOut={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-                      />
+                {artist.similarArtists.map((similar, i) => {
+                  const similarCandidates = getArtworkCandidates(similar.image, '150x150')
+                  return (
+                    <div key={similar.id || i} className="similar-artist-card" style={{ cursor: 'pointer' }}>
+                      <div className="similar-artist-img-wrapper" style={{ overflow: 'hidden', borderRadius: '50%', marginBottom: '12px', aspectRatio: '1/1' }}>
+                        <ArtworkImage 
+                          src={similarCandidates[0] || ''}
+                          fallbackSrcs={similarCandidates.slice(1)}
+                          alt={similar.name}
+                          className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                          sizes="150px"
+                        />
+                      </div>
+                      <p className="similar-artist-name" style={{ textAlign: 'center', fontSize: '0.875rem', fontWeight: 500 }}>{similar.name}</p>
                     </div>
-                    <p className="similar-artist-name" style={{ textAlign: 'center', fontSize: '0.875rem', fontWeight: 500 }}>{similar.name}</p>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </section>
           ) : (

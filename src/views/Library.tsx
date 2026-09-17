@@ -19,9 +19,37 @@ export default function Library() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [genericSections, setGenericSections] = useState<HomeSection[]>([])
   
+  const [activeFilter, setActiveFilter] = useState<'all' | 'artists' | 'genres' | 'user'>('all')
+  const [genericSectionsLoading, setGenericSectionsLoading] = useState(true)
+
   useEffect(() => {
-    void getGenericSections(language).then(setGenericSections)
+    setGenericSectionsLoading(true)
+    void getGenericSections(language)
+      .then((sections) => {
+        setGenericSections(sections)
+      })
+      .finally(() => {
+        setGenericSectionsLoading(false)
+      })
   }, [language])
+
+  const ARTIST_SECTION_IDS = new Set(['anirudh', 'arr', 'sai', 'hiphop', 'gv_prakash', 'ilaiyaraaja'])
+  const GENRE_SECTION_IDS = new Set(['trending', 'mass_kuthu', 'melody', 'love', 'chill', 'workout', 'party'])
+
+  const filteredGenericSections = genericSections.filter((section) => {
+    if (activeFilter === 'artists') return ARTIST_SECTION_IDS.has(section.id)
+    if (activeFilter === 'genres') return GENRE_SECTION_IDS.has(section.id)
+    if (activeFilter === 'user') return false
+    return true
+  })
+
+  const shouldShowUserPlaylists = activeFilter === 'all' || activeFilter === 'user'
+
+  const cleanPlaylistTitle = (title: string) => {
+    return title
+      .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '')
+      .trim()
+  }
 
   const items = [
     {
@@ -74,29 +102,64 @@ export default function Library() {
       </div>
 
       <section className="section mt-8">
-        <div className="section-header">
+        <div className="section-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
           <h2><ListMusic size={22} /> Your Playlists</h2>
+          
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'artists', label: 'Artists' },
+              { id: 'genres', label: 'Genres & Moods' },
+              { id: 'user', label: 'Created by You' },
+            ].map((tab) => {
+              const isActive = activeFilter === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveFilter(tab.id as any)}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '20px',
+                    fontSize: '13px',
+                    fontWeight: 500,
+                    border: isActive ? '1px solid var(--primary, #3b82f6)' : '1px solid var(--border)',
+                    background: isActive ? 'var(--primary, #3b82f6)' : 'rgba(255, 255, 255, 0.05)',
+                    color: isActive ? '#fff' : 'var(--text-secondary, rgba(255,255,255,0.7))',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
-        {playlistsLoading ? (
-          <div className="loading-list">
-            {Array.from({ length: 2 }).map((_, index) => (
-              <div key={index} className="skeleton-row" />
+        {playlistsLoading || (genericSectionsLoading && genericSections.length === 0) ? (
+          <div className="album-grid" style={{ marginTop: '16px' }}>
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="album-card skeleton-row" style={{ height: '220px', borderRadius: 'var(--radius-lg)' }} />
             ))}
           </div>
         ) : (
           <div className="album-grid" style={{ marginTop: '16px' }}>
-            {playlists.map((playlist, index) => (
+            {shouldShowUserPlaylists && playlists.map((playlist, index) => (
               <motion.div
                 key={playlist.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
+                transition={{ delay: index * 0.03 }}
               >
                 <Link to={`/playlist/${playlist.id}`} className="album-card">
                   <div className="album-card-image-wrap" style={{ border: '1px solid var(--border)' }}>
                     {playlist.cover_image ? (
-                      <img src={playlist.cover_image} alt={playlist.name} className="album-card-image" />
+                      <ArtworkImage
+                        src={playlist.cover_image}
+                        alt={playlist.name}
+                        className="album-card-image"
+                        sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+                      />
                     ) : (
                       <div className="album-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-elevated)' }}>
                         <ListMusic size={48} style={{ color: 'var(--text-muted)' }} />
@@ -117,51 +180,67 @@ export default function Library() {
               </motion.div>
             ))}
 
-            {genericSections.map((section, index) => (
+            {filteredGenericSections.map((section, index) => {
+              const coverCandidates = [
+                ...(section.items[0]?.image ? getArtworkCandidates(section.items[0].image, '500x500') : []),
+                ...section.items.slice(1, 6).flatMap((s) => (s.image ? getArtworkCandidates(s.image, '500x500') : [])),
+              ]
+              const coverUrl = coverCandidates[0] || ''
+
+              return (
+                <motion.div
+                  key={section.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: ((shouldShowUserPlaylists ? playlists.length : 0) + index) * 0.03 }}
+                >
+                  <Link to={`/playlist/curated-${section.id}`} className="album-card">
+                    <div className="album-card-image-wrap" style={{ border: '1px solid var(--border)' }}>
+                      {coverUrl ? (
+                        <ArtworkImage
+                          src={coverUrl}
+                          fallbackSrcs={coverCandidates.slice(1)}
+                          alt={section.title}
+                          className="album-card-image"
+                          sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+                        />
+                      ) : (
+                        <div className="album-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-elevated)' }}>
+                          <ListMusic size={48} style={{ color: 'var(--text-muted)' }} />
+                        </div>
+                      )}
+                    </div>
+                    
+                    <h3 className="album-card-title">{cleanPlaylistTitle(section.title)}</h3>
+                    <p className="album-card-artist" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                      <span>{section.items.length || 0} songs</span>
+                      <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                        Curated
+                      </span>
+                    </p>
+                  </Link>
+                </motion.div>
+              )
+            })}
+
+            {shouldShowUserPlaylists && (
               <motion.div
-                key={section.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: (playlists.length + index) * 0.05 }}
+                transition={{ delay: (playlists.length + filteredGenericSections.length) * 0.03 }}
               >
-                <Link to={`/playlist/curated-${section.id}`} className="album-card">
-                  <div className="album-card-image-wrap" style={{ border: '1px solid var(--border)' }}>
-                    {section.items[0]?.image ? (
-                      <img src={section.items[0].image.find(img => img.quality === '500x500')?.url || section.items[0].image[0]?.url} alt={section.title} className="album-card-image" />
-                    ) : (
-                      <div className="album-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-elevated)' }}>
-                        <ListMusic size={48} style={{ color: 'var(--text-muted)' }} />
-                      </div>
-                    )}
+                <button 
+                  onClick={() => setIsModalOpen(true)}
+                  className="album-card w-full h-full text-left"
+                  style={{ background: 'transparent', padding: 0 }}
+                >
+                  <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
+                    <Plus size={48} className="text-white/40" />
                   </div>
-                  
-                  <h3 className="album-card-title">{section.title.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').trim()}</h3>
-                  <p className="album-card-artist" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                    <span>{section.items.length || 0} songs</span>
-                    <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                      Curated
-                    </span>
-                  </p>
-                </Link>
+                  <h3 className="album-card-title mt-3">Create Playlist</h3>
+                </button>
               </motion.div>
-            ))}
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: (playlists.length + genericSections.length) * 0.05 }}
-            >
-              <button 
-                onClick={() => setIsModalOpen(true)}
-                className="album-card w-full h-full text-left"
-                style={{ background: 'transparent', padding: 0 }}
-              >
-                <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
-                  <Plus size={48} className="text-white/40" />
-                </div>
-                <h3 className="album-card-title mt-3">Create Playlist</h3>
-              </button>
-            </motion.div>
+            )}
           </div>
         )}
       </section>

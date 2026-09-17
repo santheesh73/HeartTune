@@ -15,6 +15,8 @@ import { formatDuration } from '../utils/format'
 import PlaylistModal from '../components/PlaylistModal'
 import ConfirmationDialog from '../components/ConfirmationDialog'
 import AddToPlaylistModal from '../components/AddToPlaylistModal'
+import ArtworkImage from '../components/ArtworkImage'
+import { getArtworkCandidates } from '../lib/utils/artwork'
 
 export default function PlaylistDetail() {
   const { id = '' } = useParams()
@@ -220,9 +222,19 @@ export default function PlaylistDetail() {
         <div className="premium-hero-overlay" />
         
         <div className="premium-hero-content">
-          <div className="premium-hero-image-wrapper flex-shrink-0 bg-white/5 border border-white/10" style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }}>
+          <div className="premium-hero-image-wrapper flex-shrink-0 bg-white/5 border border-white/10 overflow-hidden" style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }}>
             {playlist.cover_image ? (
-              <img src={playlist.cover_image} alt={playlist.name} className="w-full h-full object-cover" />
+              <ArtworkImage
+                src={playlist.cover_image}
+                fallbackSrcs={
+                  playlist.songs?.length
+                    ? playlist.songs.slice(0, 4).flatMap((s) => (s.image ? getArtworkCandidates(s.image, '500x500') : []))
+                    : []
+                }
+                alt={playlist.name}
+                className="w-full h-full object-cover"
+                priority
+              />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-white/10 to-transparent">
                 <ListMusic size={64} className="text-white/20 drop-shadow-md" />

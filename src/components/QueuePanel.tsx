@@ -1,6 +1,7 @@
 import { motion, Reorder, AnimatePresence } from 'framer-motion'
 import { X, Trash2, GripVertical, ListMusic, ChevronUp, ChevronDown } from 'lucide-react'
 import { usePlayer } from '../context/PlayerContext'
+import SongArtwork from './SongArtwork'
 
 interface QueuePanelProps {
   isOpen: boolean
@@ -71,9 +72,7 @@ export default function QueuePanel({ isOpen, onClose }: QueuePanelProps) {
                           <GripVertical size={16} />
                         </div>
                         <div className="relative w-10 h-10 flex-shrink-0 bg-white/5 rounded overflow-hidden">
-                          {song.image && song.image.length > 0 && (
-                            <img src={song.image[song.image.length - 1].url} alt="" className="w-full h-full object-cover" />
-                          )}
+                          <SongArtwork images={song.image} alt={song.name} className="w-full h-full object-cover" size="50x50" />
                           {isActive && (
                             <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                               <div className="w-4 h-4 flex items-end justify-center gap-[2px]">

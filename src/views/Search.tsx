@@ -24,7 +24,7 @@ import type { TopResult } from '../lib/search/types'
 import { useLanguage, type AppLanguage } from '../context/LanguageContext'
 import { usePlayer } from '../context/PlayerContext'
 import SongArtwork from '../components/SongArtwork'
-import { getArtworkUrl } from '../lib/utils/artwork'
+import { getArtworkUrl, getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from '../components/ArtworkImage'
 import { useAuth } from '../hooks/useAuth'
 import { addSearchHistory } from '../services/searchHistoryService'
@@ -648,6 +648,7 @@ export default function Search() {
                 {item.imageUrl ? (
                   <ArtworkImage
                     src={item.imageUrl}
+                    fallbackSrcs={item.song?.image ? getArtworkCandidates(item.song.image, '150x150').slice(1) : []}
                     alt={`${item.title} artwork`}
                     className="recent-search-thumb"
                     sizes="56px"

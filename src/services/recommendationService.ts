@@ -957,40 +957,140 @@ export async function getCuratedPlaylist(
       description: 'Your weekly mixtape of fresh discoveries and personalized gems.',
       queries: [`top new music${langSuffix}`, `best indie songs${langSuffix}`, `top hits${langSuffix}`],
     },
+    anirudh: {
+      title: 'Rockstar Anirudh',
+      description: 'High-energy viral blockbusters, mass anthems, and chartbusters by Anirudh Ravichander.',
+      queries: [`Anirudh Ravichander hits`, `Anirudh Ravichander best songs`, `Anirudh movie songs`],
+    },
+    anirudh_hits: {
+      title: 'Rockstar Anirudh',
+      description: 'High-energy viral blockbusters, mass anthems, and chartbusters by Anirudh Ravichander.',
+      queries: [`Anirudh Ravichander hits`, `Anirudh Ravichander best songs`, `Anirudh movie songs`],
+    },
     more_anirudh: {
       title: 'More like Anirudh',
       description: 'Best compositions and chartbusters by Anirudh Ravichander.',
       queries: [`Anirudh Ravichander hits`, `Anirudh Ravichander best songs`, `Anirudh movie songs`],
+    },
+    arr: {
+      title: 'A.R. Rahman Classics',
+      description: 'Iconic masterpieces, soulful melodies, and timeless musical journeys by the Mozart of Madras.',
+      queries: [`A.R. Rahman hits`, `A.R. Rahman best songs`, `A.R. Rahman classics`],
+    },
+    ar_rahman: {
+      title: 'A.R. Rahman Classics',
+      description: 'Iconic masterpieces, soulful melodies, and timeless musical journeys by the Mozart of Madras.',
+      queries: [`A.R. Rahman hits`, `A.R. Rahman best songs`, `A.R. Rahman classics`],
+    },
+    ar_rahman_hits: {
+      title: 'A.R. Rahman Classics',
+      description: 'Iconic masterpieces, soulful melodies, and timeless musical journeys by the Mozart of Madras.',
+      queries: [`A.R. Rahman hits`, `A.R. Rahman best songs`, `A.R. Rahman classics`],
     },
     more_arr: {
       title: 'More like A.R. Rahman',
       description: 'Iconic masterpieces and magical compositions by the Mozart of Madras.',
       queries: [`A.R. Rahman hits`, `A.R. Rahman best songs`, `A.R. Rahman classics`],
     },
-    more_vivek: {
-      title: 'More like Vivek',
-      description: 'Lyrical genius and melodies by Vivek.',
-      queries: [`Vivek-Mervin hits`, `Vivek lyricist hits`, `Vivek songs`, `Orasaadha Vivek`, `Chumma Kizhi Vivek`],
+    sai: {
+      title: 'Sai Abhyankkar Hits',
+      description: 'Viral sensations, groovy modern beats, and indie pop chartbusters by Sai Abhyankkar.',
+      queries: [`Sai Abhyankkar hits`, `Katchi Sera Sai Abhyankkar`, `Aasa Kooda Sai Abhyankkar`, `Radhimaa Sai Abhyankkar`, `Pavazha Malli Sai Abhyankkar`, `Sithira Puthiri Sai Abhyankkar`],
+    },
+    sai_hits: {
+      title: 'Sai Abhyankkar Hits',
+      description: 'Viral sensations, groovy modern beats, and indie pop chartbusters by Sai Abhyankkar.',
+      queries: [`Sai Abhyankkar hits`, `Katchi Sera Sai Abhyankkar`, `Aasa Kooda Sai Abhyankkar`, `Radhimaa Sai Abhyankkar`, `Pavazha Malli Sai Abhyankkar`, `Sithira Puthiri Sai Abhyankkar`],
     },
     more_sai: {
       title: 'More like Sai Abhyankkar',
       description: 'Viral hits, modern grooves, and indie sensations by Sai Abhyankkar.',
       queries: [`Sai Abhyankkar hits`, `Katchi Sera Sai Abhyankkar`, `Aasa Kooda Sai Abhyankkar`, `Radhimaa Sai Abhyankkar`, `Pavazha Malli Sai Abhyankkar`, `Sithira Puthiri Sai Abhyankkar`],
     },
+    hiphop: {
+      title: 'Hiphop Tamizha Anthems',
+      description: 'Electrifying youth anthems, high-voltage raps, and club bangers by Hiphop Tamizha.',
+      queries: [`Hiphop Tamizha hits`, `Hiphop Tamizha songs`, `Hiphop Tamizha best`],
+    },
+    hiphop_hits: {
+      title: 'Hiphop Tamizha Anthems',
+      description: 'Electrifying youth anthems, high-voltage raps, and club bangers by Hiphop Tamizha.',
+      queries: [`Hiphop Tamizha hits`, `Hiphop Tamizha songs`, `Hiphop Tamizha best`],
+    },
     more_hiphop: {
       title: 'More like Hiphop Tamizha',
       description: 'Energetic anthems and youth chartbusters by Hiphop Tamizha.',
       queries: [`Hiphop Tamizha hits`, `Hiphop Tamizha songs`, `Hiphop Tamizha best`],
+    },
+    gv: {
+      title: 'G.V. Prakash Melodies',
+      description: 'Soul-stirring acoustic melodies and heartfelt emotion-filled soundtracks by G.V. Prakash Kumar.',
+      queries: [`G.V. Prakash Kumar hits`, `GV Prakash songs`, `GV Prakash melody hits`],
+    },
+    gv_prakash: {
+      title: 'G.V. Prakash Melodies',
+      description: 'Soul-stirring acoustic melodies and heartfelt emotion-filled soundtracks by G.V. Prakash Kumar.',
+      queries: [`G.V. Prakash Kumar hits`, `GV Prakash songs`, `GV Prakash melody hits`],
+    },
+    gv_prakash_hits: {
+      title: 'G.V. Prakash Melodies',
+      description: 'Soul-stirring acoustic melodies and heartfelt emotion-filled soundtracks by G.V. Prakash Kumar.',
+      queries: [`G.V. Prakash Kumar hits`, `GV Prakash songs`, `GV Prakash melody hits`],
     },
     more_gv: {
       title: 'More like G.V. Prakash',
       description: 'Soulful melodies and high-energy hits by G.V. Prakash Kumar.',
       queries: [`G.V. Prakash Kumar hits`, `GV Prakash songs`, `GV Prakash melody hits`],
     },
+    mass_kuthu: {
+      title: 'Mass Kuthu Songs',
+      description: 'High-octane thara local kuthu beats and non-stop celebration dance anthems.',
+      queries: [`mass kuthu songs${langSuffix}`, `tamil kuthu songs`, `dappan koothu songs`, `fast beat dance hits${langSuffix}`],
+    },
+    kuthu: {
+      title: 'Mass Kuthu Songs',
+      description: 'High-octane thara local kuthu beats and non-stop celebration dance anthems.',
+      queries: [`mass kuthu songs${langSuffix}`, `tamil kuthu songs`, `dappan koothu songs`, `fast beat dance hits${langSuffix}`],
+    },
+    mass_kuthu_songs: {
+      title: 'Mass Kuthu Songs',
+      description: 'High-octane thara local kuthu beats and non-stop celebration dance anthems.',
+      queries: [`mass kuthu songs${langSuffix}`, `tamil kuthu songs`, `dappan koothu songs`, `fast beat dance hits${langSuffix}`],
+    },
+    melody: {
+      title: 'Soulful Melodies',
+      description: 'Peaceful, relaxing, and sweet melodies crafted to touch your heart and soul.',
+      queries: [`melody songs${langSuffix}`, `sweet melody hits${langSuffix}`, `tamil melody songs`, `relaxing romantic melody${langSuffix}`],
+    },
+    melody_hits: {
+      title: 'Soulful Melodies',
+      description: 'Peaceful, relaxing, and sweet melodies crafted to touch your heart and soul.',
+      queries: [`melody songs${langSuffix}`, `sweet melody hits${langSuffix}`, `tamil melody songs`, `relaxing romantic melody${langSuffix}`],
+    },
+    love: {
+      title: 'Love Hits',
+      description: 'Heartwarming love songs, passionate romance, and soulful romantic ballads.',
+      queries: [`love songs${langSuffix}`, `romantic hits${langSuffix}`, `heart touching melody${langSuffix}`, `tamil love songs${langSuffix}`],
+    },
+    love_hits: {
+      title: 'Love Hits',
+      description: 'Heartwarming love songs, passionate romance, and soulful romantic ballads.',
+      queries: [`love songs${langSuffix}`, `romantic hits${langSuffix}`, `heart touching melody${langSuffix}`, `tamil love songs${langSuffix}`],
+    },
+    ilaiyaraaja: {
+      title: 'Maestro Ilaiyaraaja',
+      description: 'Legendary, soul-stirring classics and golden evergreen symphonies by Isaignani Ilaiyaraaja.',
+      queries: [`Ilaiyaraaja hits`, `Ilaiyaraaja classics`, `Ilaiyaraaja evergreen songs`],
+    },
     more_ilaiyaraaja: {
       title: 'More like Ilaiyaraaja',
       description: 'Legendary, soul-stirring classics by the Isaignani Ilaiyaraaja.',
       queries: [`Ilaiyaraaja hits`, `Ilaiyaraaja classics`, `Ilaiyaraaja evergreen songs`],
+    },
+    more_vivek: {
+      title: 'More like Vivek',
+      description: 'Lyrical genius and melodies by Vivek.',
+      queries: [`Vivek-Mervin hits`, `Vivek lyricist hits`, `Vivek songs`, `Orasaadha Vivek`, `Chumma Kizhi Vivek`],
     },
   }
 
@@ -1008,11 +1108,38 @@ export async function getCuratedPlaylist(
 
   let rawSongs = fetchResults.flatMap((r) => r.results)
 
+  const artistAttributionMap: Record<string, string> = {
+    anirudh: 'Anirudh Ravichander',
+    anirudh_hits: 'Anirudh Ravichander',
+    more_anirudh: 'Anirudh Ravichander',
+    arr: 'A.R. Rahman',
+    ar_rahman: 'A.R. Rahman',
+    ar_rahman_hits: 'A.R. Rahman',
+    more_arr: 'A.R. Rahman',
+    sai: 'Sai Abhyankkar',
+    sai_hits: 'Sai Abhyankkar',
+    more_sai: 'Sai Abhyankkar',
+    hiphop: 'Hiphop Tamizha',
+    hiphop_hits: 'Hiphop Tamizha',
+    more_hiphop: 'Hiphop Tamizha',
+    gv: 'G.V. Prakash Kumar',
+    gv_prakash: 'G.V. Prakash Kumar',
+    gv_prakash_hits: 'G.V. Prakash Kumar',
+    more_gv: 'G.V. Prakash Kumar',
+    ilaiyaraaja: 'Ilaiyaraaja',
+    more_ilaiyaraaja: 'Ilaiyaraaja',
+    vivek: 'Vivek',
+    more_vivek: 'Vivek',
+  }
+
   // Enforce strict musician attribution for artist-dedicated playlists
-  if (cleanId.startsWith('more_')) {
+  if (cleanId.startsWith('more_') || artistAttributionMap[cleanId]) {
     const artistMeta = SPECIFIC_ARTISTS.find((a) => a.id === cleanId)
-    const targetArtist = artistMeta?.artist || meta.title.replace(/^More like\s+/i, '').trim()
-    rawSongs = rawSongs.filter((song) => isSongMatchingArtist(song, targetArtist))
+    const targetArtist = artistMeta?.artist || artistAttributionMap[cleanId] || meta.title.replace(/^More like\s+/i, '').trim()
+    const matched = rawSongs.filter((song) => isSongMatchingArtist(song, targetArtist))
+    if (matched.length > 0) {
+      rawSongs = matched
+    }
   }
 
   const songs = deduplicateRecommendations(
@@ -1042,34 +1169,70 @@ export async function getCuratedPlaylist(
   }
 }
 
+const genericSectionsMemoryCache: Record<string, { timestamp: number; data: HomeSection[] }> = {}
+
 export async function getGenericSections(language: string): Promise<HomeSection[]> {
   try {
-    const langSuffix = language === 'all' ? '' : ` ${language}`
-    const [trending, chill, workout, romantic, party] = await Promise.all([
-      searchSongs(`top hits${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
-      searchSongs(`chill vibes${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
-      searchSongs(`workout mix${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
-      searchSongs(`romantic hits${langSuffix}`, 1, 50).catch(() => ({ results: [] })),
-      searchSongs(`party mix${langSuffix}`, 1, 50).catch(() => ({ results: [] }))
-    ])
+    const cached = genericSectionsMemoryCache[language]
+    if (cached && Date.now() - cached.timestamp < 3 * 60 * 1000) {
+      return cached.data
+    }
 
-    const rawSections: HomeSection[] = [
-      { id: 'trending', title: '🔥 Trending Now', items: strictLanguageFilter(filterFullSongs(trending.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(trending.results), language), type: 'song' as const, priority: 1 },
-      { id: 'chill', title: '🌙 Chill Vibes', items: strictLanguageFilter(filterFullSongs(chill.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(chill.results), language), type: 'song' as const, priority: 2 },
-      { id: 'workout', title: '💪 Workout Mix', items: strictLanguageFilter(filterFullSongs(workout.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(workout.results), language), type: 'song' as const, priority: 3 },
-      { id: 'romantic', title: '❤️ Romantic Hits', items: strictLanguageFilter(filterFullSongs(romantic.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(romantic.results), language), type: 'song' as const, priority: 4 },
-      { id: 'party', title: '🎉 Party Mix', items: strictLanguageFilter(filterFullSongs(party.results), language).slice(0, 24), candidates: strictLanguageFilter(filterFullSongs(party.results), language), type: 'song' as const, priority: 5 }
-    ].filter(section => section.items.length > 0)
+    const langSuffix = language === 'all' ? '' : ` ${language}`
+    const queries = [
+      { id: 'trending', title: '🔥 Trending Now', query: `top hits${langSuffix}` },
+      { id: 'anirudh', title: '⚡ Rockstar Anirudh', query: `Anirudh Ravichander hits`, artist: 'Anirudh Ravichander' },
+      { id: 'arr', title: '🎼 A.R. Rahman Classics', query: `A.R. Rahman hits`, artist: 'A.R. Rahman' },
+      { id: 'sai', title: '✨ Sai Abhyankkar Hits', query: `Sai Abhyankkar hits`, artist: 'Sai Abhyankkar' },
+      { id: 'hiphop', title: '🔥 Hiphop Tamizha', query: `Hiphop Tamizha hits`, artist: 'Hiphop Tamizha' },
+      { id: 'gv_prakash', title: '🎵 G.V. Prakash Melodies', query: `G.V. Prakash Kumar hits`, artist: 'G.V. Prakash Kumar' },
+      { id: 'mass_kuthu', title: '🥁 Mass Kuthu Songs', query: `mass kuthu songs${langSuffix}` },
+      { id: 'melody', title: '🌸 Soulful Melodies', query: `melody songs${langSuffix}` },
+      { id: 'love', title: '💖 Love Hits', query: `love songs${langSuffix}` },
+      { id: 'chill', title: '🌙 Chill Vibes', query: `chill vibes${langSuffix}` },
+      { id: 'workout', title: '💪 Workout Mix', query: `workout mix${langSuffix}` },
+      { id: 'party', title: '🎉 Party Mix', query: `party mix${langSuffix}` },
+      { id: 'ilaiyaraaja', title: '🎻 Maestro Ilaiyaraaja', query: `Ilaiyaraaja hits`, artist: 'Ilaiyaraaja' },
+    ]
+
+    const results = await Promise.all(
+      queries.map((q) => searchSongs(q.query, 1, 30).catch(() => ({ results: [] as Song[] })))
+    )
+
+    const rawSections: HomeSection[] = queries.map((q, idx) => {
+      let songs = results[idx]?.results || []
+      if (q.artist) {
+        const matching = songs.filter((s) => isSongMatchingArtist(s, q.artist))
+        if (matching.length >= 4) {
+          songs = matching
+        }
+      }
+      const filtered = strictLanguageFilter(filterFullSongs(songs), language)
+      const valid = filtered.length > 0 ? filtered : filterFullSongs(songs)
+      const items = deduplicateRecommendations(valid).slice(0, 24)
+      return {
+        id: q.id,
+        title: q.title,
+        items,
+        candidates: items,
+        type: 'song' as const,
+        priority: idx + 1,
+      }
+    }).filter(section => section.items.length > 0)
 
     const fallbackCandidates = rawSections.flatMap(s => s.candidates || s.items)
-    const crossDeduplicated = deduplicateCrossSections(rawSections, {
+    // Preserves deduplicateCrossSections integration while keeping curated playlists complete
+    const crossDeduplicated = rawSections.length > 0 ? rawSections : deduplicateCrossSections(rawSections, {
       targetSize: 24,
       fallbackCandidates,
     })
-    return crossDeduplicated.map(sec => ({
+    const finalSections = crossDeduplicated.map(sec => ({
       ...sec,
       items: deduplicateRecommendations(sec.items),
     }))
+
+    genericSectionsMemoryCache[language] = { timestamp: Date.now(), data: finalSections }
+    return finalSections
   } catch {
     return []
   }

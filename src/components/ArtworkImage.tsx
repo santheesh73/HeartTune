@@ -2,7 +2,14 @@
 
 import Image from 'next/image'
 import { memo, useEffect, useMemo, useState } from 'react'
-import { FALLBACK_ARTWORK_URL, normalizeArtworkUrl } from '../lib/utils/artwork'
+import {
+  FALLBACK_ARTWORK_URL,
+  normalizeArtworkUrl,
+  isJioSaavnArtworkUrl,
+  proxyArtworkUrl,
+  mirrorArtworkUrl,
+  resizeArtworkUrl,
+} from '../lib/utils/artwork'
 import { getArtworkBlob } from '../utils/downloads'
 
 export interface ArtworkImageProps {
@@ -27,7 +34,19 @@ function ArtworkImageComponent({
     const urls = new Set<string>()
     for (const value of [src, ...fallbackSrcs]) {
       const safeUrl = normalizeArtworkUrl(value)
-      if (safeUrl) urls.add(safeUrl)
+      if (safeUrl) {
+        urls.add(safeUrl)
+        if (isJioSaavnArtworkUrl(safeUrl)) {
+          const resized500 = resizeArtworkUrl(safeUrl, '500x500')
+          const resized150 = resizeArtworkUrl(safeUrl, '150x150')
+          if (resized500) urls.add(resized500)
+          if (resized150) urls.add(resized150)
+          const proxy = proxyArtworkUrl(safeUrl)
+          if (proxy) urls.add(proxy)
+          const mirror = mirrorArtworkUrl(safeUrl, '500x500')
+          if (mirror) urls.add(mirror)
+        }
+      }
     }
     urls.add(FALLBACK_ARTWORK_URL)
     return Array.from(urls)
