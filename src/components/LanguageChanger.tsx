@@ -93,7 +93,7 @@ export default function LanguageChanger({ className = '' }: { className?: string
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             role="listbox"
             aria-label="Language options"
-            className="absolute right-0 mt-2.5 w-60 sm:w-64 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#121215]/95 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(225,29,72,0.15)] p-2 z-50 origin-top-right focus:outline-none"
+            className="absolute right-0 top-full mt-2 w-60 sm:w-64 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#121215]/95 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(225,29,72,0.15)] p-2 z-50 origin-top-right focus:outline-none"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-3 py-2 mb-1.5 border-b border-white/[0.06]">

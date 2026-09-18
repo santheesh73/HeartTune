@@ -1395,7 +1395,7 @@ input {
   vertical-align: middle;
 }
 
-.mobile-topbar-language button {
+.mobile-topbar-language > button {
   height: 32px;
   max-height: 32px;
   padding: 0 11px;
@@ -1416,22 +1416,29 @@ input {
   transition: all 0.2s ease;
 }
 
-.mobile-topbar-language button:hover {
+.mobile-topbar-language > button:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(225, 29, 72, 0.4);
   color: #ffffff;
 }
 
-.mobile-topbar-language button:focus,
-.mobile-topbar-language button:focus-visible {
+.mobile-topbar-language > button:focus,
+.mobile-topbar-language > button:focus-visible {
   outline: none !important;
   border-color: rgba(225, 29, 72, 0.6);
   box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.25);
 }
 
-.mobile-topbar-language button > div,
-.mobile-topbar-language button > span,
-.mobile-topbar-language button > svg {
+.mobile-topbar-language > button[aria-expanded="true"] {
+  background: rgba(225, 29, 72, 0.15) !important;
+  border-color: rgba(225, 29, 72, 0.6) !important;
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.3) !important;
+  color: #ffffff !important;
+}
+
+.mobile-topbar-language > button > div,
+.mobile-topbar-language > button > span,
+.mobile-topbar-language > button > svg {
   display: inline-flex;
   align-items: center;
   line-height: 1;
