@@ -61,20 +61,20 @@ export default function LanguageChanger({ className = '' }: { className?: string
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label="Select language"
-        className={`group flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer backdrop-blur-xl select-none border ${
+        className={`group flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer backdrop-blur-xl select-none border focus:outline-none focus-visible:outline-none ${
           isOpen
             ? 'bg-rose-500/15 border-rose-500/60 text-white shadow-[0_0_20px_rgba(225,29,72,0.3)] ring-2 ring-rose-500/30'
             : 'bg-white/[0.06] hover:bg-white/[0.1] active:bg-white/[0.14] border-white/10 hover:border-rose-500/40 text-white/90 hover:text-white shadow-sm'
         }`}
       >
         <div
-          className={`transition-transform duration-300 ${
+          className={`transition-transform duration-300 flex items-center justify-center ${
             isOpen ? 'scale-110 text-rose-400' : 'text-rose-400 group-hover:scale-110 group-hover:text-rose-300'
           }`}
         >
           <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </div>
-        <span className="truncate max-w-[100px] sm:max-w-[120px] font-semibold tracking-wide">
+        <span className="truncate max-w-[100px] sm:max-w-[120px] font-semibold tracking-wide leading-none">
           {currentOption.label}
         </span>
         <ChevronDown

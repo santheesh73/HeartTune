@@ -7,6 +7,7 @@ import MobileBottomNav from './MobileBottomNav'
 import { useAuth } from '../hooks/useAuth'
 import { usePlayer } from '../context/PlayerContext'
 import { useIsMobile } from '../hooks/useIsMobile'
+import LanguageChanger from './LanguageChanger'
 
 export default function Layout() {
   const isMobile = useIsMobile()
@@ -51,13 +52,16 @@ export default function Layout() {
         </Link>
         <div className="mobile-topbar-actions">
           {isMobile ? (
-            <Link to="/profile" className="mobile-profile-link" aria-label="Open profile">
-              <img
-                src={user?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'HeartTune'}`}
-                alt={user?.name || 'Profile'}
-                className="mobile-profile-avatar"
-              />
-            </Link>
+            <div className="mobile-topbar-user-actions">
+              <LanguageChanger className="mobile-topbar-language" />
+              <Link to="/profile" className="mobile-profile-link" aria-label="Open profile">
+                <img
+                  src={user?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'HeartTune'}`}
+                  alt={user?.name || 'Profile'}
+                  className="mobile-profile-avatar"
+                />
+              </Link>
+            </div>
           ) : (
             <InstallButton className="mobile-install-btn" compact />
           )}

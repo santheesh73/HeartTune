@@ -1378,6 +1378,75 @@ input {
   object-fit: cover;
 }
 
+.mobile-topbar-user-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+}
+
+.mobile-topbar-language {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center;
+  height: 32px;
+  line-height: 1;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.mobile-topbar-language button {
+  height: 32px;
+  max-height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0 !important;
+  outline: none !important;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  color: rgba(255, 255, 255, 0.9);
+  transition: all 0.2s ease;
+}
+
+.mobile-topbar-language button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(225, 29, 72, 0.4);
+  color: #ffffff;
+}
+
+.mobile-topbar-language button:focus,
+.mobile-topbar-language button:focus-visible {
+  outline: none !important;
+  border-color: rgba(225, 29, 72, 0.6);
+  box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.25);
+}
+
+.mobile-topbar-language button > div,
+.mobile-topbar-language button > span,
+.mobile-topbar-language button > svg {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.hero-desktop-language-selector {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .hero-desktop-language-selector {
+    display: none !important;
+  }
+}
+
 .mobile-language-header {
   margin-bottom: 22px;
 }
@@ -3536,6 +3605,15 @@ input {
     margin-left: 0;
     flex-shrink: 0;
     justify-self: end;
+    display: flex;
+    align-items: center;
+    height: 32px;
+  }
+
+  .mobile-profile-link {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
   }
 
   .mobile-topbar-kicker {

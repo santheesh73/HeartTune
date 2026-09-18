@@ -11,6 +11,15 @@ import PlaylistModal from '../components/PlaylistModal'
 import { getGenericSections, type HomeSection } from '../services/recommendationService'
 import { useLanguage } from '../context/LanguageContext'
 
+const FILTER_TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'artists', label: 'Artists' },
+  { id: 'genres', label: 'Genres & Moods' },
+  { id: 'user', label: 'Created by You' },
+] as const
+
+type FilterType = (typeof FILTER_TABS)[number]['id']
+
 export default function Library() {
   const { likedSongs, downloadCount } = useLibrary()
   const { playlists, loading: playlistsLoading } = usePlaylists()
@@ -19,7 +28,7 @@ export default function Library() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [genericSections, setGenericSections] = useState<HomeSection[]>([])
   
-  const [activeFilter, setActiveFilter] = useState<'all' | 'artists' | 'genres' | 'user'>('all')
+  const [activeFilter, setActiveFilter] = useState<FilterType>('all')
   const [genericSectionsLoading, setGenericSectionsLoading] = useState(true)
 
   useEffect(() => {
@@ -106,17 +115,12 @@ export default function Library() {
           <h2><ListMusic size={22} /> Your Playlists</h2>
           
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {[
-              { id: 'all', label: 'All' },
-              { id: 'artists', label: 'Artists' },
-              { id: 'genres', label: 'Genres & Moods' },
-              { id: 'user', label: 'Created by You' },
-            ].map((tab) => {
+            {FILTER_TABS.map((tab) => {
               const isActive = activeFilter === tab.id
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveFilter(tab.id as any)}
+                  onClick={() => setActiveFilter(tab.id)}
                   style={{
                     padding: '6px 14px',
                     borderRadius: '20px',

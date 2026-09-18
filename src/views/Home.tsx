@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from '../context/LanguageContext'
+import { useIsMobile } from '../hooks/useIsMobile'
 
 import { generateHomeFeedConfigs, clearRecommendationsCache, type HomeFeedConfig } from '../services/recommendationService'
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
@@ -13,6 +14,7 @@ import YourPlaylistsSection from '../components/YourPlaylistsSection'
 export default function Home() {
   const { user } = useAuth()
   const { language } = useLanguage()
+  const isMobile = useIsMobile()
   
   const [configs, setConfigs] = useState<HomeFeedConfig[]>([])
 
@@ -64,9 +66,11 @@ export default function Home() {
           </h1>
           <p>Discover music that moves your heart</p>
         </div>
-        <div className="shrink-0">
-          <LanguageChanger />
-        </div>
+        {!isMobile && (
+          <div className="shrink-0 hero-desktop-language-selector">
+            <LanguageChanger />
+          </div>
+        )}
       </motion.header>
 
       <HomeDeduplicationProvider>
