@@ -17,6 +17,7 @@
 ## ✨ Key Features
 
 ### 🎧 Seamless Playback Engine
+
 - **Synchronous Fast-Path Transition**: Zero-delay song transitions with pre-resolved audio streams (`getFastTrackUrl`) and seamless autoplay without audio-context dropouts.
 - **Proactive Next-Track Preloading**: Resolves stream URLs for up to 3 upcoming tracks in the queue ahead of time.
 - **Lock-Screen & MediaSession Integration**: Full lock-screen artwork, scrubbing, track skip, and persistent system notification controls.
@@ -24,6 +25,7 @@
 - **Interactive Lyrics Panel**: Synchronized lyrics view with responsive expand-to-fullscreen presentation.
 
 ### 🌐 Adaptive Multi-Language Experience
+
 - **Dynamic Language Switcher**: Switch on-the-fly between **All Languages**, **Tamil (தமிழ்)**, **Hindi (हिंदी)**, **Telugu (తెలుగు)**, **Malayalam (മലയാളം)**, **Kannada (ಕನ್ನಡ)**, **Punjabi (ਪੰਜਾਬੀ)**, and **English**.
 - **Responsive Dual-Mode Layout**:
   - **Desktop Screen**: Locked hero header with seamless greeting (`Good morning / afternoon / evening`) and inline language selector.
@@ -31,6 +33,7 @@
 - **Instant Feed Invalidation**: Switching languages automatically refreshes recommendations, genre feeds, and artist albums with Redis cache invalidation.
 
 ### 🎼 Curated & Personalized Playlists
+
 - **Artist Essentials**: Dedicated curated collections for **Rockstar Anirudh**, **A.R. Rahman Classics**, **Sai Abhyankkar Hits**, **Hiphop Tamizha**, **G.V. Prakash Melodies**, and **Maestro Ilaiyaraaja**.
 - **Genre & Mood Mixes**: Handcrafted playlists for **Mass Kuthu Songs**, **Soulful Melodies**, **Love Hits**, **Trending Now**, **Chill Vibes**, **Workout Mix**, and **Party Mix**.
 - **Home "Your Playlists" Carousel**: Interactive horizontal slider positioned right after Trending Songs for quick access.
@@ -38,12 +41,14 @@
 - **User Playlists**: Create, customize, edit, and organize personal public and private playlists with Supabase PostgreSQL.
 
 ### 🔍 Advanced Search Experience
+
 - **Spotify-Style Entity Tabs**: Filter search results seamlessly across *All*, *Songs*, *Artists*, *Albums*, and *Playlists*.
 - **Multi-Field Lexical & Fuzzy Search**: BM25 relevance scoring and Damerau-Levenshtein typo tolerance for misspelled artist names and titles.
 - **Confidence-Scored Top Result Hero**: Instant high-relevance card for exact artist, album, or song matches.
 - **Recent Search History**: Fast-access cached recent search queries with direct play support.
 
 ### 🧠 Two-Stage Recommendation Engine & Deduplication
+
 - **Multi-Source Candidate Generation**: Concurrently queries 5 specialized sources:
   1. *Collaborative Filtering* (vector dot product matching)
   2. *Content Similarity* (recent track taste profile)
@@ -54,10 +59,12 @@
 - **Studio Version Preference**: Prioritizes original studio tracks over remixes, karaoke, and live bootlegs.
 
 ### 🖼️ Resilient Artwork Pipeline
+
 - **Multi-Tiered Fallback Resolution**: High-definition catalog images (`500x500`) automatically fall back to local Next.js server proxy (`/api/artwork`), global CDN mirror (`wsrv.nl`), and themed SVG vector fallbacks.
 - **Zero Broken Placeholders**: Prevents broken native browser image icons or premature placeholder drops.
 
 ### 📱 Progressive Web App (PWA) & Offline Readiness
+
 - **Installable Experience**: Installable as a native-feeling app on iOS, Android, macOS, and Windows.
 - **Offline Storage**: Preserves song metadata, album covers, and user playlists via IndexedDB (`hearttune-downloads`) and CacheStorage (`hearttune-images-v3`).
 
@@ -116,28 +123,35 @@ HeartWave/
 ## ⚙️ Getting Started
 
 ### Prerequisites
+
 - **Node.js**: `18.18+` or `20+`
 - **Package Manager**: `npm`, `pnpm`, or `yarn`
 
 ### Installation
 
 1. **Clone the repository**
+
    ```bash
    git clone https://github.com/santheesh73/HeartTune.git
    cd HeartTune
    ```
 
 2. **Install dependencies**
+
    ```bash
    npm install
    ```
 
 3. **Configure environment variables**
+
    Copy the example environment file:
+
    ```bash
    cp .env.example .env.local
    ```
+
    Update `.env.local` with your configuration:
+
    ```env
    # Supabase Configuration
    NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
@@ -161,9 +175,11 @@ HeartWave/
    ```
 
 4. **Start the local development server**
+
    ```bash
    npm run dev
    ```
+
    Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
@@ -197,7 +213,8 @@ npm run typecheck
 npm run lint
 ```
 
-### Verified Test Areas:
+### Verified Test Areas
+
 - ✅ **Playback & Fast-Path Transitions**: Audio element reuse, synchronous playback URL resolution, MediaSession lock-screen actions.
 - ✅ **Home Feed & Deduplication**: Canonical song grouping, cross-section deduplication, full section target-size backfill guarantee.
 - ✅ **Two-Stage Recommendation Engine**: 5 concurrent candidate generation streams, ranking weights, diversity penalty, cold-start adaptation.
