@@ -19,7 +19,7 @@
 ### 🎧 Seamless Playback Engine
 
 - **Synchronous Fast-Path Transition**: Zero-delay song transitions with pre-resolved audio streams (`getFastTrackUrl`) and seamless autoplay without audio-context dropouts.
-- **Proactive Next-Track Preloading**: Resolves stream URLs for up to 3 upcoming tracks in the queue ahead of time.
+- **Proactive Next-Track Preloading**: Resolves the stream URLs for up to 3 upcoming tracks in the queue ahead of time.
 - **Lock-Screen & MediaSession Integration**: Full lock-screen artwork, scrubbing, track skip, and persistent system notification controls.
 - **Smart Queue Management**: Intuitive queue panel with drag, reorder, auto-next, shuffle, and repeat modes.
 - **Interactive Lyrics Panel**: Synchronized lyrics view with responsive expand-to-fullscreen presentation.
