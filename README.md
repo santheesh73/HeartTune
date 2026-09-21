@@ -248,7 +248,7 @@ HeartTune is optimized for zero-config deployment on [Vercel](https://vercel.com
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project licensed under the [MIT License](LICENSE).
 
 ---
 
