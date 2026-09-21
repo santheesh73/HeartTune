@@ -629,7 +629,7 @@ export function getArtistNames(song?: Song | null): string {
       .join(', ')
     if (names) return names
   }
-  const anySong = song as Record<string, unknown>
+  const anySong = song as unknown as Record<string, unknown>
   if (typeof anySong.artists === 'string' && anySong.artists.trim()) {
     return anySong.artists.trim()
   }
