@@ -96,23 +96,30 @@ function identifyTopResult(
     return {
       type: 'artist',
       id: topArtist.id,
-      title: topArtist.name,
+      title: topArtist.name || '',
       subtitle: 'Artist',
       imageUrl: getArtworkUrl(topArtist.image, '500x500'),
       artist: topArtist,
+      item: topArtist,
       relevanceScore: artistScore,
     }
   }
 
   if (topAlbum && albumScore > songScore && albumScore >= artistScore && albumScore >= playlistScore) {
-    const artistSubtitle = topAlbum.artists?.primary?.map((a) => a.name).join(', ')
+    const rawAlbum = topAlbum as unknown as Record<string, unknown>
+    const artistSubtitle = Array.isArray(topAlbum.artists?.primary)
+      ? topAlbum.artists.primary.map((a) => (typeof a === 'string' ? a : a?.name || '')).filter(Boolean).join(', ')
+      : typeof rawAlbum.artists === 'string'
+      ? rawAlbum.artists
+      : ''
     return {
       type: 'album',
       id: topAlbum.id,
-      title: topAlbum.name,
+      title: topAlbum.name || '',
       subtitle: artistSubtitle ? `Album • ${artistSubtitle}` : 'Album',
       imageUrl: getArtworkUrl(topAlbum.image, '500x500'),
       album: topAlbum,
+      item: topAlbum,
       relevanceScore: albumScore,
     }
   }
@@ -126,10 +133,11 @@ function identifyTopResult(
     return {
       type: 'playlist',
       id: topPlaylist.id,
-      title: topPlaylist.name,
+      title: topPlaylist.name || '',
       subtitle: `Playlist • ${trackCount}`,
       imageUrl: plImage,
       playlist: topPlaylist,
+      item: topPlaylist,
       relevanceScore: playlistScore,
     }
   }
@@ -138,10 +146,11 @@ function identifyTopResult(
     return {
       type: 'song',
       id: topSong.id,
-      title: topSong.name,
+      title: topSong.name || '',
       subtitle: `Song • ${getArtistNames(topSong)}`,
       imageUrl: getArtworkUrl(topSong.image, '500x500'),
       song: topSong,
+      item: topSong,
       relevanceScore: songScore,
     }
   }
@@ -150,10 +159,11 @@ function identifyTopResult(
     return {
       type: 'artist',
       id: topArtist.id,
-      title: topArtist.name,
+      title: topArtist.name || '',
       subtitle: 'Artist',
       imageUrl: getArtworkUrl(topArtist.image, '500x500'),
       artist: topArtist,
+      item: topArtist,
       relevanceScore: artistScore,
     }
   }

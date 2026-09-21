@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Play, Pause } from 'lucide-react'
 import type { TopResult } from '../lib/search/types'
+import type { Song, Album, Artist } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from './ArtworkImage'
@@ -12,27 +13,36 @@ interface TopResultCardProps {
 
 export default function TopResultCard({ topResult }: TopResultCardProps) {
   const navigate = useNavigate()
-  const { currentSong, isPlaying, playSong, togglePlay } = usePlayer()
+  const { currentSong, isPlaying, playSong, playSongFromSearch, togglePlay } = usePlayer()
 
-  const isSong = topResult.type === 'song' && Boolean(topResult.song)
-  const isCurrentSong = isSong && currentSong?.id === topResult.song?.id
   const isArtist = topResult.type === 'artist'
+  const resolvedSong = (topResult.song || (topResult.type === 'song' ? (topResult.item as Song) : null)) || null
+  const isSong = topResult.type === 'song' && Boolean(resolvedSong)
+  const isCurrentSong = isSong && currentSong?.id === resolvedSong?.id
+
+  const songImage = resolvedSong?.image
+  const albumImage = topResult.album?.image || (topResult.type === 'album' ? (topResult.item as Album)?.image : undefined)
+  const artistImage = topResult.artist?.image || (topResult.type === 'artist' ? (topResult.item as Artist)?.image : undefined)
 
   const fallbackCandidates =
-    topResult.song?.image
-      ? getArtworkCandidates(topResult.song.image, '500x500').slice(1)
-      : topResult.album?.image
-      ? getArtworkCandidates(topResult.album.image, '500x500').slice(1)
-      : topResult.artist?.image
-      ? getArtworkCandidates(topResult.artist.image, '500x500').slice(1)
+    songImage
+      ? getArtworkCandidates(songImage, '500x500').slice(1)
+      : albumImage
+      ? getArtworkCandidates(albumImage, '500x500').slice(1)
+      : artistImage
+      ? getArtworkCandidates(artistImage, '500x500').slice(1)
       : []
 
   const handleCardClick = () => {
-    if (isSong && topResult.song) {
+    if (isSong && resolvedSong) {
       if (isCurrentSong) {
         togglePlay()
       } else {
-        playSong(topResult.song, [topResult.song])
+        if (playSongFromSearch) {
+          playSongFromSearch(resolvedSong)
+        } else {
+          playSong(resolvedSong, [resolvedSong])
+        }
       }
       return
     }
@@ -55,11 +65,15 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (isSong && topResult.song) {
+    if (isSong && resolvedSong) {
       if (isCurrentSong) {
         togglePlay()
       } else {
-        playSong(topResult.song, [topResult.song])
+        if (playSongFromSearch) {
+          playSongFromSearch(resolvedSong)
+        } else {
+          playSong(resolvedSong, [resolvedSong])
+        }
       }
     } else {
       handleCardClick()
@@ -97,29 +111,29 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
           <ArtworkImage
             src={topResult.imageUrl}
             fallbackSrcs={fallbackCandidates}
-            alt={topResult.title}
+            alt={topResult.title || ''}
             className={`top-result-image ${isArtist ? 'rounded-full' : 'rounded-lg'}`}
             sizes="128px"
             priority
           />
         ) : (
           <div className={`top-result-image-fallback ${isArtist ? 'rounded-full' : 'rounded-lg'}`}>
-            <span>{topResult.title.slice(0, 1).toUpperCase()}</span>
+            <span>{((topResult.title || 'M').slice(0, 1) || 'M').toUpperCase()}</span>
           </div>
         )}
       </div>
 
       <div className="top-result-meta">
-        <h2 className="top-result-title">{topResult.title}</h2>
+        <h2 className="top-result-title">{topResult.title || ''}</h2>
         <p className="top-result-subtitle">
-          <span className={`top-result-badge ${badgeColorClass}`}>{topResult.subtitle}</span>
+          <span className={`top-result-badge ${badgeColorClass}`}>{topResult.subtitle || ''}</span>
         </p>
       </div>
 
       <motion.button
         type="button"
         className="top-result-play-btn"
-        aria-label={`Play ${topResult.title}`}
+        aria-label={`Play ${topResult.title || 'music'}`}
         onClick={handlePlayClick}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.94 }}

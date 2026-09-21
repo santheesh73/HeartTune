@@ -160,11 +160,16 @@ export function scoreTrackLexical(
     }
   }
 
-  const titleTokens = tokenize(song.name)
-  const artistTokens = tokenize(
-    (song.artists?.primary || []).map((a) => a.name).join(' ')
-  )
-  const albumTokens = tokenize(song.album?.name || '')
+  const titleTokens = tokenize(song.name || '')
+  const rawSong = song as unknown as Record<string, unknown>
+  const artistNames = Array.isArray(song.artists?.primary)
+    ? song.artists.primary.map((a) => (typeof a === 'string' ? a : a?.name || '')).filter(Boolean).join(' ')
+    : typeof rawSong.artists === 'string'
+    ? rawSong.artists
+    : ''
+  const artistTokens = tokenize(artistNames)
+  const albumName = typeof song.album === 'string' ? song.album : song.album?.name || ''
+  const albumTokens = tokenize(albumName)
   const genreTokens = tokenize(`${song.language || ''} ${song.type || ''}`)
   const lyricsSnippet = (song as Song & { lyrics_snippet?: string }).lyrics_snippet || ''
   const lyricsTokens = tokenize(lyricsSnippet)

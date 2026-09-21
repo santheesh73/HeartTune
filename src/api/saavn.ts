@@ -209,10 +209,12 @@ export async function searchSongs(query: string, page = 1, limit = 20) {
     const data = await fetchApi<{ results: Song[]; total: number }>(
       `/search/songs?query=${encodeURIComponent(term)}&page=${page}&limit=${limit}`
     ).catch(() => ({ results: [] as Song[], total: 0 }))
-    total = Math.max(total, data.total)
-    results.push(...data.results)
+    total = Math.max(total, data?.total || 0)
+    if (Array.isArray(data?.results)) {
+      results.push(...data.results)
+    }
 
-    if (data.results.length >= limit) break
+    if (results.length >= limit) break
   }
 
   const merged = mergeUniqueSongs(results)
@@ -230,8 +232,10 @@ export async function searchRelatedSongs(query: string, minimum = 20) {
       `/search/songs?query=${encodeURIComponent(term)}&page=1&limit=${pageSize}`
     ).catch(() => ({ results: [], total: 0 }))
 
-    total = Math.max(total, data.total)
-    results.push(...data.results)
+    total = Math.max(total, data?.total || 0)
+    if (Array.isArray(data?.results)) {
+      results.push(...data.results)
+    }
 
     const merged = mergeUniqueSongs(results)
     if (merged.length >= minimum) {
@@ -243,8 +247,10 @@ export async function searchRelatedSongs(query: string, minimum = 20) {
     const data = await fetchApi<{ results: Song[]; total: number }>(
       `/search/songs?query=${encodeURIComponent(queries[0])}&page=2&limit=${pageSize}`
     ).catch(() => ({ results: [], total: 0 }))
-    total = Math.max(total, data.total)
-    results.push(...data.results)
+    total = Math.max(total, data?.total || 0)
+    if (Array.isArray(data?.results)) {
+      results.push(...data.results)
+    }
   }
 
   const merged = mergeUniqueSongs(results)
@@ -258,13 +264,14 @@ export async function getSongSuggestions(query: string, limit = 8, language = 'a
   return preferLanguageSongs(filtered, language).slice(0, limit)
 }
 
-export function isPreviewClip(song: Song) {
-  const name = song.name.toLowerCase()
+export function isPreviewClip(song?: Song | null) {
+  if (!song) return false
+  const name = (song.name || '').toLowerCase()
   return name.includes('trending version') || name.includes('(trending')
 }
 
 export function filterFullSongs(songs: Song[]) {
-  return songs.filter((song) => !isPreviewClip(song))
+  return (Array.isArray(songs) ? songs : []).filter((song) => Boolean(song) && !isPreviewClip(song))
 }
 
 export function preferLanguageSongs(songs: Song[], language: string) {
@@ -393,7 +400,6 @@ function comparableTitle(value: string) {
     .trim()
 }
 
-/** Find soundtrack albums matching a query and return their tracks. */
 export async function searchAlbumSongs(query: string, language = 'all', limit = 24) {
   const normalized = normalizeSearchQuery(query)
   if (!normalized) return []
@@ -402,15 +408,17 @@ export async function searchAlbumSongs(query: string, language = 'all', limit = 
   if (!title) return []
   const albumQuery = language === 'all' ? normalized : `${normalized} ${language}`
   const searches = await Promise.all([
-    searchAlbums(normalized, 1, 12),
-    ...(albumQuery === normalized ? [] : [searchAlbums(albumQuery, 1, 12)]),
+    searchAlbums(normalized, 1, 12).catch(() => ({ results: [] as Album[], total: 0 })),
+    ...(albumQuery === normalized ? [] : [searchAlbums(albumQuery, 1, 12).catch(() => ({ results: [] as Album[], total: 0 }))]),
   ])
 
-  const albums = searches.flatMap((result) => result.results)
-  const uniqueAlbums = Array.from(new Map(albums.map((album) => [album.id, album])).values())
+  const albums = searches.flatMap((result) => (Array.isArray(result?.results) ? result.results : []))
+  const uniqueAlbums = Array.from(
+    new Map(albums.filter((album) => Boolean(album && album.id)).map((album) => [album.id, album])).values()
+  )
   const ranked = uniqueAlbums
     .map((album) => {
-      const albumTitle = comparableTitle(album.name)
+      const albumTitle = comparableTitle(album.name || '')
       const exactTitle = albumTitle === title
       const titleMatch = exactTitle || albumTitle.includes(title) || title.includes(albumTitle)
       const languageMatch = language === 'all' || normalizeSongLanguage(album.language) === language
@@ -612,8 +620,26 @@ export async function getPlayableAudioUrl(song: Song) {
   return { url, song: resolved }
 }
 
-export function getArtistNames(song: Song) {
-  return song.artists?.primary?.map((a) => a.name).join(', ') || 'Unknown Artist'
+export function getArtistNames(song?: Song | null): string {
+  if (!song) return 'Unknown Artist'
+  if (Array.isArray(song.artists?.primary) && song.artists.primary.length > 0) {
+    const names = song.artists.primary
+      .map((a) => (typeof a === 'string' ? a : a?.name || ''))
+      .filter(Boolean)
+      .join(', ')
+    if (names) return names
+  }
+  const anySong = song as Record<string, unknown>
+  if (typeof anySong.artists === 'string' && anySong.artists.trim()) {
+    return anySong.artists.trim()
+  }
+  if (typeof anySong.artist === 'string' && anySong.artist.trim()) {
+    return anySong.artist.trim()
+  }
+  if (typeof anySong.subtitle === 'string' && anySong.subtitle.trim()) {
+    return anySong.subtitle.trim()
+  }
+  return 'Unknown Artist'
 }
 
 export function getSongDuration(song: Song | null, audioDuration = 0) {

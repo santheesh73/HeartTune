@@ -23,6 +23,7 @@ interface SongRowProps {
   removeTitle?: string
   onRemove?: () => void
   onDownloadComplete?: () => void
+  onPlay?: (song: Song) => void
 }
 
 export default function SongRow({
@@ -39,6 +40,7 @@ export default function SongRow({
   removeTitle = 'Remove from playlist',
   onRemove,
   onDownloadComplete,
+  onPlay,
 }: SongRowProps) {
   const { playSong, addToQueue, playSongNext, playSongLater, currentSong, isPlaying, togglePlay } = usePlayer()
   const { isLiked, toggleLike, isDownloaded, downloadSong, downloadingIds, removeDownloaded } =
@@ -54,8 +56,13 @@ export default function SongRow({
   const downloading = downloadingIds.has(song.id)
 
   const handlePlay = () => {
-    if (isCurrent) togglePlay()
-    else playSong(song, queue)
+    if (isCurrent) {
+      togglePlay()
+    } else if (onPlay) {
+      onPlay(song)
+    } else {
+      playSong(song, queue)
+    }
   }
 
   useEffect(() => {
@@ -121,7 +128,7 @@ export default function SongRow({
       initial={{ opacity: 0, x: -10 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: index * 0.03 }}
-      onClick={() => playSong(song, queue)}
+      onClick={handlePlay}
       drag={swipeEnabled ? 'x' : false}
       dragConstraints={{ left: 0, right: 120 }}
       dragElastic={0.08}
@@ -160,14 +167,14 @@ export default function SongRow({
       </span>
 
       <div className="song-row-info" onClick={handlePlay}>
-        <SongArtwork images={song.image} alt={`${song.name} album artwork`} className="song-row-thumb" size="150x150" />
+        <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" />
         <div>
-          <p className={`song-row-title ${isCurrent ? 'playing' : ''}`}>{song.name}</p>
+          <p className={`song-row-title ${isCurrent ? 'playing' : ''}`}>{song.name || ''}</p>
           <p className="song-row-artist">{getArtistNames(song)}</p>
         </div>
       </div>
 
-      <span className="song-row-album">{song.album?.name}</span>
+      <span className="song-row-album">{typeof song.album === 'string' ? song.album : song.album?.name || ''}</span>
       <span className="song-row-duration">{formatDuration(song.duration)}</span>
 
       {showMobileDownload ? (

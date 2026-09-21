@@ -11,6 +11,7 @@ import {
 import type { Song } from '../types'
 import {
   filterFullSongs,
+  getAlbum,
   getBestAudioUrl,
   getHomeQuery,
   getPlayableAudioUrl,
@@ -20,6 +21,7 @@ import {
   searchSongs,
   searchRelatedSongs,
 } from '../api/saavn'
+import { isSameSongOrKeyword, buildContextualQueueForSearchSong } from '../lib/utils/searchQueue'
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
@@ -124,6 +126,7 @@ interface PlayerContextType {
   shuffle: boolean
   repeat: 'off' | 'all' | 'one'
   playSong: (song: Song, queue?: Song[]) => void
+  playSongFromSearch: (song: Song, searchCandidates?: Song[]) => void
   addToQueue: (song: Song) => boolean
   playQueueAt: (index: number) => void
   removeFromQueue: (index: number) => void
@@ -330,8 +333,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         let recommendations: Song[] = []
 
-        // 1. Try multi-signal musical recommendation using 32-dim vector embeddings
-        if (activeSong) {
+        // 1. Try other songs from the SAME MOVIE / ALBUM first!
+        if (activeSong?.album?.id) {
+          try {
+            const albumData = await getAlbum(activeSong.album.id)
+            if (albumData?.songs && Array.isArray(albumData.songs)) {
+              const albumSongs = filterFullSongs(albumData.songs).filter(
+                (s) => s && !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
+              )
+              recommendations.push(...albumSongs)
+            }
+          } catch {
+            // Ignore album fetch error
+          }
+        }
+
+        // 2. Try multi-signal musical recommendation using 32-dim vector embeddings
+        if (activeSong && recommendations.length < 8) {
           try {
             const related = await findRelatedSongs({
               referenceSong: activeSong,
@@ -339,34 +357,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               existingSongIds: excludedIds,
               limit: 20,
             })
-            recommendations = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
-              (s) => !excludedIds.has(s.id)
+            const valid = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
+              (s) => !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
             )
+            recommendations = [...recommendations, ...valid]
           } catch {
             // Fallback below
           }
         }
 
-        // 2. Fallback to related songs by artist if embedding search produced few candidates
-        if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]?.name) {
-          const artist = activeSong.artists.primary[0].name
-          try {
-            const related = await searchRelatedSongs(artist, 25)
-            const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
-              (s) => !excludedIds.has(s.id)
-            )
-            recommendations = [...recommendations, ...valid]
-          } catch {
-            // Ignore related song fetch errors
+        // 3. Fallback to related songs by artist if few candidates
+        if (recommendations.length < 5 && activeSong?.artists?.primary?.[0]) {
+          const primaryArtist = activeSong.artists.primary[0]
+          const artist = typeof primaryArtist === 'string' ? primaryArtist : primaryArtist.name
+          if (artist) {
+            try {
+              const related = await searchRelatedSongs(artist, 25)
+              const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
+                (s) => !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
+              )
+              recommendations = [...recommendations, ...valid]
+            } catch {
+              // Ignore related song fetch errors
+            }
           }
         }
 
-        // 3. Fallback to trending in the same language
+        // 4. Fallback to trending in the same language
         if (!recommendations.length) {
           try {
             const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
             recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
-              (s) => !excludedIds.has(s.id)
+              (s) => !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
             )
           } catch {
             // Ignore trending fetch errors
@@ -1106,6 +1128,65 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     void loadAndPlay(song)
   }, [loadAndPlay])
 
+  const playSongFromSearch = useCallback(
+    (song: Song, searchCandidates?: Song[]) => {
+      // 1. Instantly build a safe initial queue excluding same-title/remix/keyword tracks
+      const safeCandidates = (searchCandidates || []).filter(
+        (c) => c && c.id !== song.id && !isSameSongOrKeyword(song, c)
+      )
+
+      // Prioritize same movie/album first, then same artist in the immediate queue
+      const targetAlbum = song.album?.name?.toLowerCase()
+      const primaryArtist = song.artists?.primary?.[0]
+      const targetArtist = (
+        typeof primaryArtist === 'string' ? primaryArtist : primaryArtist?.name || ''
+      ).toLowerCase()
+
+      safeCandidates.sort((a, b) => {
+        const aAlbum = targetAlbum && a.album?.name?.toLowerCase() === targetAlbum ? 1 : 0
+        const bAlbum = targetAlbum && b.album?.name?.toLowerCase() === targetAlbum ? 1 : 0
+        if (aAlbum !== bAlbum) return bAlbum - aAlbum
+
+        const aArtist =
+          targetArtist &&
+          a.artists?.primary?.some(
+            (art) => (typeof art === 'string' ? art : art?.name || '').toLowerCase() === targetArtist
+          )
+            ? 1
+            : 0
+        const bArtist =
+          targetArtist &&
+          b.artists?.primary?.some(
+            (art) => (typeof art === 'string' ? art : art?.name || '').toLowerCase() === targetArtist
+          )
+            ? 1
+            : 0
+        return bArtist - aArtist
+      })
+
+      // Start playing selected song immediately with zero latency
+      const initialQueue = [song, ...safeCandidates]
+      playSong(song, initialQueue)
+
+      // 2. Concurrently fetch full movie album and primary artist songs in the background
+      void (async () => {
+        try {
+          const richQueue = await buildContextualQueueForSearchSong(song, searchCandidates)
+          if (richQueue.length > 1 && currentSongRef.current?.id === song.id) {
+            setQueue(richQueue)
+            queueRef.current = richQueue
+            setQueueIndex(0)
+            queueIndexRef.current = 0
+            void preloadUpcomingTracksRef.current?.()
+          }
+        } catch (err) {
+          console.warn('Unable to build contextual search queue:', err)
+        }
+      })()
+    },
+    [playSong]
+  )
+
   const addToQueue = useCallback((song: Song) => {
     const activeSong = currentSongRef.current
     const activeQueue = queueRef.current
@@ -1250,6 +1331,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     shuffle,
     repeat,
     playSong,
+    playSongFromSearch,
     addToQueue,
     playQueueAt,
     removeFromQueue,
@@ -1267,7 +1349,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     reorderQueue,
   }), [
     currentSong, queue, queueIndex, isPlaying, volume, shuffle, repeat,
-    playSong, addToQueue, playQueueAt, removeFromQueue, togglePlay, playPrev, seek, setVolume,
+    playSong, playSongFromSearch, addToQueue, playQueueAt, removeFromQueue, togglePlay, playPrev, seek, setVolume,
     toggleShuffle, toggleRepeat, moveInQueue, playSongNext, playSongLater, clearQueue, reorderQueue
   ])
 

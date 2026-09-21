@@ -1,6 +1,7 @@
 import type { Song } from '../../types'
 import { generateTrackEmbedding, cosineSimilarity } from '../recommendation/embeddings'
 import { searchRelatedSongs, filterFullSongs } from '../../api/saavn'
+import { isSameSongOrKeyword } from '../utils/searchQueue'
 
 export interface RelatedSongsOptions {
   referenceSong?: Song | null
@@ -56,9 +57,10 @@ export async function findRelatedSongs(options: RelatedSongsOptions): Promise<So
   const candidateMap = new Map<string, Song>()
   for (const s of [...candidatePool, ...fetchedRelated]) {
     if (!s?.id) continue
-    // Strictly exclude songs already shown in the main results or the reference track
+    // Strictly exclude songs already shown in the main results, the reference track, or same title/keyword
     if (existingSongIds.has(s.id)) continue
     if (referenceSong && s.id === referenceSong.id) continue
+    if (referenceSong && isSameSongOrKeyword(referenceSong, s)) continue
     if (!candidateMap.has(s.id)) {
       candidateMap.set(s.id, s)
     }
@@ -79,7 +81,9 @@ export async function findRelatedSongs(options: RelatedSongsOptions): Promise<So
     }
 
     // Signal B: Artist similarity / collaborator overlap (weight: 0.25)
-    const candidateArtists = (candidate.artists?.primary || []).map((a) => a.name.toLowerCase())
+    const candidateArtists = (Array.isArray(candidate.artists?.primary) ? candidate.artists.primary : [])
+      .map((a) => (typeof a === 'string' ? a : a?.name || '').toLowerCase())
+      .filter(Boolean)
     if (refArtist && candidateArtists.includes(refArtist)) {
       score += 0.25
     } else if (

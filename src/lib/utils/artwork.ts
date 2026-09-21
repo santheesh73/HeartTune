@@ -97,36 +97,44 @@ function addRecoveryCandidates(urls: Set<string>, value: string, size: string) {
   urls.add(mirrorArtworkUrl(original, size))
 }
 
-export function getArtworkCandidates(images: ImageQuality[] = [], preferredSize = '500x500') {
+export function getArtworkCandidates(images?: ImageQuality[] | string | null, preferredSize = '500x500') {
   const size = normalizeArtworkSize(preferredSize)
   const urls = new Set<string>()
-  const safeImages = Array.isArray(images)
-    ? images.filter((image) => image && typeof image.url === 'string')
-    : []
 
-  const preferred = safeImages.find((image) => image.quality === size)
-  const orderedImages = preferred
-    ? [preferred, ...safeImages.filter((image) => image !== preferred)]
-    : safeImages
+  if (typeof images === 'string' && images) {
+    addOriginalCandidate(urls, images)
+    addRecoveryCandidates(urls, images, size)
+  } else if (Array.isArray(images)) {
+    const safeImages = images.filter((image) => image && typeof image.url === 'string')
+    const preferred = safeImages.find((image) => image.quality === size)
+    const orderedImages = preferred
+      ? [preferred, ...safeImages.filter((image) => image !== preferred)]
+      : safeImages
 
-  // Attempt the exact catalog URLs before any proxy, mirror, or fallback.
-  for (const image of orderedImages) addOriginalCandidate(urls, image.url)
-  for (const image of orderedImages) addRecoveryCandidates(urls, image.url, size)
+    // Attempt the exact catalog URLs before any proxy, mirror, or fallback.
+    for (const image of orderedImages) addOriginalCandidate(urls, image.url)
+    for (const image of orderedImages) addRecoveryCandidates(urls, image.url, size)
+  }
 
   urls.delete('')
   urls.add(FALLBACK_ARTWORK_URL)
   return Array.from(urls)
 }
 
-export function getArtworkUrl(images: ImageQuality[] = [], preferredSize = '500x500') {
+export function getArtworkUrl(images?: ImageQuality[] | string | null, preferredSize = '500x500') {
   return getArtworkCandidates(images, preferredSize)[0] || FALLBACK_ARTWORK_URL
 }
 
 /** Use this when artwork must be persisted; proxy URLs are intentionally excluded. */
-export function getSourceArtworkUrl(images: ImageQuality[] = [], preferredSize = '500x500') {
+export function getSourceArtworkUrl(images?: ImageQuality[] | string | null, preferredSize = '500x500') {
+  if (typeof images === 'string' && images) {
+    const url = resizeArtworkUrl(images, preferredSize)
+    if (url && url !== FALLBACK_ARTWORK_URL) return url
+  }
   const size = normalizeArtworkSize(preferredSize)
-  const preferred = images.find((image) => image?.quality === size)
-  const orderedImages = preferred ? [preferred, ...images.filter((image) => image !== preferred)] : images
+  const safeList = Array.isArray(images) ? images : []
+  const preferred = safeList.find((image) => image?.quality === size)
+  const orderedImages = preferred ? [preferred, ...safeList.filter((image) => image !== preferred)] : safeList
   for (const image of orderedImages || []) {
     const url = resizeArtworkUrl(image?.url || '', size)
     if (url && url !== FALLBACK_ARTWORK_URL) return url

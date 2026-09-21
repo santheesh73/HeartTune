@@ -64,15 +64,18 @@ export function generateTrackEmbedding(song: Song): number[] {
   vec[langHash % 4] += 1.5
 
   // 2. Primary Artist features (dimensions 4-11)
-  const primaryArtists = song.artists?.primary || []
+  const primaryArtists = Array.isArray(song.artists?.primary) ? song.artists.primary : []
   primaryArtists.forEach((artist, idx) => {
-    const artistHash = fnv1a(artist.name.toLowerCase())
+    const artistName = typeof artist === 'string' ? artist : artist?.name || ''
+    if (!artistName) return
+    const artistHash = fnv1a(artistName.toLowerCase())
     const weight = 2.0 / (idx + 1)
     vec[4 + (artistHash % 8)] += weight
   })
 
   // 3. Album & Title semantic tokens (dimensions 12-23)
-  const textTokens = `${song.name} ${song.album?.name || ''}`.toLowerCase().split(/\s+/)
+  const albumName = typeof song.album === 'string' ? song.album : song.album?.name || ''
+  const textTokens = `${song.name || ''} ${albumName}`.toLowerCase().split(/\s+/)
   textTokens.forEach((token) => {
     if (!token) return
     const tokenHash = fnv1a(token)
@@ -82,7 +85,7 @@ export function generateTrackEmbedding(song: Song): number[] {
   // 4. Acoustic/energy heuristics based on duration, title keywords, and release year (dimensions 24-31)
   // High energy cues: dance, party, mix, beat, remix, mashup, dj, rap
   // Low energy / acoustic cues: unplugged, acoustic, lofi, chill, slow, sad, instrumental, flute
-  const lowerName = song.name.toLowerCase()
+  const lowerName = (song.name || '').toLowerCase()
   const isHighEnergy = /dance|party|mix|beat|remix|mashup|dj|rap|fast|groove|club/i.test(lowerName)
   const isAcoustic = /unplugged|acoustic|lofi|chill|slow|sad|instrumental|flute|piano|lullaby/i.test(lowerName)
   const isRomantic = /love|romantic|pyaar|dil|ishq|mohabbat|kaadhal/i.test(lowerName)

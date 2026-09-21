@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth'
 import { usePlayer } from '../context/PlayerContext'
 import { useIsMobile } from '../hooks/useIsMobile'
 import LanguageChanger from './LanguageChanger'
+import ErrorBoundary from './ErrorBoundary'
 
 export default function Layout() {
   const isMobile = useIsMobile()
@@ -72,7 +73,9 @@ export default function Layout() {
       {!isMobile && navOpen ? <button className="sidebar-backdrop" onClick={() => setNavOpen(false)} /> : null}
 
       <main className="main-content">
-        <Outlet />
+        <ErrorBoundary name="MainContent">
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <PlayerBar />
       {isMobile ? <MobileBottomNav /> : null}

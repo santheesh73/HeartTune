@@ -20,7 +20,8 @@ import AlbumCard from '../components/AlbumCard'
 import ArtistCard from '../components/ArtistCard'
 import PlaylistCard from '../components/PlaylistCard'
 import TopResultCard from '../components/TopResultCard'
-import type { TopResult } from '../lib/search/types'
+import ErrorBoundary from '../components/ErrorBoundary'
+import type { TopResult, HybridSearchResponse } from '../lib/search/types'
 import { useLanguage, type AppLanguage } from '../context/LanguageContext'
 import { usePlayer } from '../context/PlayerContext'
 import SongArtwork from '../components/SongArtwork'
@@ -33,6 +34,11 @@ import { executeHybridSearch } from '../lib/search/hybridSearchEngine'
 type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
 const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
 
+interface SearchResultPayload extends Partial<HybridSearchResponse> {
+  success?: boolean
+  results?: Song[]
+}
+
 interface RecentSearchItem {
   id: string
   kind: 'song' | 'album' | 'query'
@@ -43,7 +49,8 @@ interface RecentSearchItem {
   song?: Song
 }
 
-function decodeHtmlEntities(value: string) {
+function decodeHtmlEntities(value?: string | null): string {
+  if (!value) return ''
   if (typeof window === 'undefined') return value
 
   const textarea = document.createElement('textarea')
@@ -52,26 +59,43 @@ function decodeHtmlEntities(value: string) {
 }
 
 function buildSongRecentItem(song: Song, query?: string): RecentSearchItem {
+  const songName = song?.name || ''
   return {
-    id: `song-${song.id}`,
+    id: `song-${song?.id || 'unknown'}`,
     kind: 'song',
-    title: decodeHtmlEntities(song.name),
+    title: decodeHtmlEntities(songName),
     subtitle: `Song • ${getArtistNames(song)}`,
-    imageUrl: getArtworkUrl(song.image, '150x150'),
-    query: decodeHtmlEntities(query || song.name),
+    imageUrl: getArtworkUrl(song?.image, '150x150'),
+    query: decodeHtmlEntities(query || songName),
     song,
   }
 }
 
-function buildAlbumRecentItem(album: Album, query?: string): RecentSearchItem {
-  const artists = album.artists?.primary?.map((artist) => artist.name).join(', ')
+function buildAlbumRecentItem(album?: Album | null, query?: string): RecentSearchItem {
+  if (!album) {
+    return {
+      id: `query-${query || 'search'}`,
+      kind: 'query',
+      title: decodeHtmlEntities(query || ''),
+      subtitle: 'Search',
+      imageUrl: '',
+      query: decodeHtmlEntities(query || ''),
+    }
+  }
+  const rawAlbum = album as unknown as Record<string, unknown>
+  const artists = Array.isArray(album.artists?.primary)
+    ? album.artists.primary.map((artist) => (typeof artist === 'string' ? artist : artist?.name || '')).filter(Boolean).join(', ')
+    : typeof rawAlbum.artists === 'string'
+    ? rawAlbum.artists
+    : ''
+  const albumName = album.name || ''
   return {
-    id: `album-${album.id}`,
+    id: `album-${album.id || 'unknown'}`,
     kind: 'album',
-    title: decodeHtmlEntities(album.name),
+    title: decodeHtmlEntities(albumName),
     subtitle: artists ? `Album • ${artists}` : 'Album',
     imageUrl: getArtworkUrl(album.image, '150x150'),
-    query: decodeHtmlEntities(query || album.name),
+    query: decodeHtmlEntities(query || albumName),
   }
 }
 
@@ -95,15 +119,17 @@ function normalizeRecentSearches(value: unknown): RecentSearchItem[] {
       if (!item || typeof item !== 'object') return null
 
       const candidate = item as Partial<RecentSearchItem>
-      if (!candidate.title || !candidate.query) return null
+      const queryStr = String(candidate.query || candidate.title || '')
+      const titleStr = String(candidate.title || candidate.query || '')
+      if (!titleStr && !queryStr) return null
 
       return {
-        id: candidate.id || `query-${candidate.query}-${index}`,
+        id: candidate.id || `query-${queryStr}-${index}`,
         kind: candidate.kind === 'song' || candidate.kind === 'album' ? candidate.kind : 'query',
-        title: decodeHtmlEntities(candidate.title),
+        title: decodeHtmlEntities(titleStr),
         subtitle: candidate.subtitle || 'Search',
         imageUrl: candidate.imageUrl || '',
-        query: decodeHtmlEntities(candidate.query),
+        query: decodeHtmlEntities(queryStr),
         song: candidate.song,
       }
     })
@@ -137,7 +163,7 @@ export default function Search() {
     }
   })
   const { language, setLanguage, languages } = useLanguage()
-  const { playSong } = usePlayer()
+  const { playSong, playSongFromSearch } = usePlayer()
   const searchWrapRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const searchRequestRef = useRef(0)
@@ -147,18 +173,26 @@ export default function Search() {
   const { user } = useAuth()
 
   const saveRecentSearchItem = useCallback((item: RecentSearchItem) => {
+    if (!item || !item.id) return
     setRecentSearches((prev) => {
+      const itemQuery = (item.query || '').toLowerCase()
+      const itemTitle = (item.title || '').toLowerCase()
       const next = [
         item,
         ...prev.filter(
           (entry) =>
+            entry &&
             entry.id !== item.id &&
-            entry.query.toLowerCase() !== item.query.toLowerCase() &&
-            entry.title.toLowerCase() !== item.title.toLowerCase()
+            (entry.query || '').toLowerCase() !== itemQuery &&
+            (entry.title || '').toLowerCase() !== itemTitle
         ),
       ].slice(0, 8)
 
-      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+      try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+      } catch (err) {
+        console.warn('Failed to save recent search to localStorage', err)
+      }
       return next
     })
   }, [])
@@ -247,12 +281,12 @@ export default function Search() {
 
     try {
       // 1. Try unified server-side hybrid search endpoint first for speed & efficiency
-      let searchRes: any = null
+      let searchRes: SearchResultPayload | null = null
       try {
         const apiUrl = `/api/search?q=${encodeURIComponent(trimmed)}&language=${encodeURIComponent(language)}${user?.id ? `&user_id=${encodeURIComponent(user.id)}` : ''}&limit=24`
         const apiResponse = await fetch(apiUrl)
         if (apiResponse.ok) {
-          const apiJson = await apiResponse.json()
+          const apiJson = (await apiResponse.json()) as SearchResultPayload
           if (apiJson.success) {
             searchRes = apiJson
           }
@@ -273,22 +307,41 @@ export default function Search() {
 
       if (requestId !== searchRequestRef.current) return
       setTopResult(searchRes.top_result || null)
-      setSongs(searchRes.songs || searchRes.results || [])
-      setArtists(searchRes.artists || [])
-      setAlbums(searchRes.albums || [])
-      setPlaylists(searchRes.playlists || [])
-      setRelatedSongs(searchRes.related_songs || [])
+      const safeSongs = (searchRes.songs || searchRes.results || []).filter(
+        (s): s is Song => Boolean(s && (s.id || s.name))
+      )
+      const safeArtists = (searchRes.artists || []).filter(
+        (a): a is Artist => Boolean(a && (a.id || a.name))
+      )
+      const safeAlbums = (searchRes.albums || []).filter(
+        (a): a is Album => Boolean(a && (a.id || a.name))
+      )
+      const safePlaylists = (searchRes.playlists || []).filter(
+        (p): p is Playlist | UserPlaylist => Boolean(p && (p.id || (p as Playlist).name))
+      )
+      const safeRelated = (searchRes.related_songs || []).filter(
+        (s): s is Song => Boolean(s && (s.id || s.name))
+      )
+
+      setSongs(safeSongs)
+      setArtists(safeArtists)
+      setAlbums(safeAlbums)
+      setPlaylists(safePlaylists)
+      setRelatedSongs(safeRelated)
 
       if (searchRes.top_result) {
-        if (searchRes.top_result.type === 'song' && searchRes.top_result.song) {
-          saveRecentSearchItem(buildSongRecentItem(searchRes.top_result.song, trimmed))
-        } else if (searchRes.top_result.type === 'album') {
-          saveRecentSearchItem(buildAlbumRecentItem(searchRes.top_result.item as Album, trimmed))
+        const top = searchRes.top_result
+        if (top.type === 'song' && (top.song || top.item)) {
+          const songObj = (top.song || top.item) as Song
+          saveRecentSearchItem(buildSongRecentItem(songObj, trimmed))
+        } else if (top.type === 'album' && (top.album || top.item)) {
+          const albumObj = (top.album || top.item) as Album
+          saveRecentSearchItem(buildAlbumRecentItem(albumObj, trimmed))
         }
-      } else if (searchRes.songs?.[0]) {
-        saveRecentSearchItem(buildSongRecentItem(searchRes.songs[0], trimmed))
-      } else if (searchRes.albums?.[0]) {
-        saveRecentSearchItem(buildAlbumRecentItem(searchRes.albums[0], trimmed))
+      } else if (safeSongs[0]) {
+        saveRecentSearchItem(buildSongRecentItem(safeSongs[0], trimmed))
+      } else if (safeAlbums[0]) {
+        saveRecentSearchItem(buildAlbumRecentItem(safeAlbums[0], trimmed))
       }
     } catch {
       try {
@@ -308,14 +361,14 @@ export default function Search() {
           [...soundtrackSongs, ...languagePreferred],
           relatedPreferred,
           16
-        )
+        ).filter((song) => Boolean(song && (song.id || song.name)))
 
         if (requestId !== searchRequestRef.current) return
         setSongs(finalSongs)
-        setAlbums(a.results || [])
-        setArtists(art.results || [])
+        setAlbums((a.results || []).filter((item) => Boolean(item && (item.id || item.name))))
+        setArtists((art.results || []).filter((item) => Boolean(item && (item.id || item.name))))
         setPlaylists([])
-        setRelatedSongs(relatedSongsList.slice(0, 8))
+        setRelatedSongs(relatedSongsList.slice(0, 8).filter((song) => Boolean(song && (song.id || song.name))))
 
         if (finalSongs[0]) {
           setTopResult({
@@ -337,6 +390,7 @@ export default function Search() {
             title: decodeHtmlEntities(art.results[0].name),
             subtitle: 'Artist',
             imageUrl: getArtworkUrl(art.results[0].image, '500x500'),
+            artist: art.results[0],
             item: art.results[0],
             confidence: 0.8,
             reason: 'Artist match',
@@ -348,6 +402,7 @@ export default function Search() {
             title: decodeHtmlEntities(a.results[0].name),
             subtitle: 'Album',
             imageUrl: getArtworkUrl(a.results[0].image, '500x500'),
+            album: a.results[0],
             item: a.results[0],
             confidence: 0.75,
             reason: 'Album match',
@@ -503,7 +558,11 @@ export default function Search() {
 
     if (item.kind === 'song' && item.song) {
       setQuery(item.query)
-      playSong(item.song, [item.song])
+      if (playSongFromSearch) {
+        playSongFromSearch(item.song)
+      } else {
+        playSong(item.song, [item.song])
+      }
       return
     }
 
@@ -610,7 +669,11 @@ export default function Search() {
                       onClick={(e) => {
                         e.stopPropagation()
                         setShowSuggestions(false)
-                        playSong(song, suggestions)
+                        if (playSongFromSearch) {
+                          playSongFromSearch(song, suggestions)
+                        } else {
+                          playSong(song, suggestions)
+                        }
                       }}
                     >
                       <Music size={16} />
@@ -622,63 +685,6 @@ export default function Search() {
           )}
         </AnimatePresence>
       </div>
-
-      {recentSearches.length > 0 && (
-        <section className="recent-searches">
-          <div className="section-header">
-            <h2>Recent Searches</h2>
-          </div>
-          <div className="recent-search-list">
-            {recentSearches.map((item) => (
-              <div
-                key={item.id}
-                className={`recent-search-item ${
-                  item.query.toLowerCase() === query.trim().toLowerCase() ? 'active' : ''
-                }`}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleRecentSearchClick(item)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    handleRecentSearchClick(item)
-                  }
-                }}
-              >
-                {item.imageUrl ? (
-                  <ArtworkImage
-                    src={item.imageUrl}
-                    fallbackSrcs={item.song?.image ? getArtworkCandidates(item.song.image, '150x150').slice(1) : []}
-                    alt={`${item.title} artwork`}
-                    className="recent-search-thumb"
-                    sizes="56px"
-                  />
-                ) : (
-                  <span className="recent-search-thumb fallback">
-                    <SearchIcon size={18} />
-                  </span>
-                )}
-                <span className="recent-search-copy">
-                  <strong>{item.title}</strong>
-                  <small>{item.subtitle}</small>
-                </span>
-                <button
-                  type="button"
-                  className="recent-search-remove"
-                  title="Remove from recent searches"
-                  aria-label={`Remove ${item.title} from recent searches`}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    removeRecentSearchItem(item.id)
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {searched && (
         <div className="search-tabs">
@@ -696,249 +702,328 @@ export default function Search() {
         </div>
       )}
 
-      {loading ? (
-        <div className="loading-list">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="skeleton-row" />
-          ))}
-        </div>
-      ) : !searched ? (
-        <div className="search-empty">
-          <SearchIcon size={64} />
-          <h2>Search for your favorite music</h2>
-          <p>Start typing to see song suggestions</p>
-        </div>
-      ) : activeTab === 'all' ? (
-        songs.length === 0 && artists.length === 0 && albums.length === 0 && playlists.length === 0 ? (
-          <p className="no-results">No results found for "{query}"</p>
-        ) : (
-          <div className="search-all-container" style={{ display: 'flex', flexDirection: 'column', gap: '36px', marginTop: '20px' }}>
-            {/* Top Result + Songs Hero Grid */}
-            {(topResult || songs.length > 0) && (
-              <div className="search-hero-grid">
-                {/* Left Column: Top Result */}
-                {topResult ? (
-                  <div className="search-hero-col">
-                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '14px', color: 'var(--text)' }}>
-                      Top result
-                    </h2>
-                    <TopResultCard topResult={topResult} />
-                  </div>
-                ) : null}
-
-                {/* Right Column: Top Songs */}
-                {songs.length > 0 && (
-                  <div className="search-hero-col" style={{ display: 'flex', flexDirection: 'column' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                      <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                        Songs
-                      </h2>
-                      {songs.length > 4 && (
-                        <button
-                          type="button"
-                          className="search-see-all-btn"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: 'var(--text-muted)',
-                            fontSize: '0.85rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                          onClick={() => setActiveTab('songs')}
-                        >
-                          See all ({songs.length})
-                        </button>
-                      )}
-                    </div>
-                    <div className="search-hero-songs" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      {songs.slice(0, 4).map((song, i) => (
-                        <SongRow
-                          key={song.id}
-                          song={song}
-                          index={i}
-                          queue={songs}
-                          compactDesktopActions
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Artists Section */}
-            {artists.length > 0 && (
-              <section className="search-section">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                    Artists
-                  </h2>
-                  {artists.length > 6 && (
-                    <button
-                      type="button"
-                      className="search-see-all-btn"
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        fontSize: '0.85rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                      onClick={() => setActiveTab('artists')}
-                    >
-                      See all ({artists.length})
-                    </button>
-                  )}
-                </div>
-                <div className="artists-grid">
-                  {artists.slice(0, 6).map((artist, i) => (
-                    <ArtistCard key={artist.id} artist={artist} index={i} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Albums Section */}
-            {albums.length > 0 && (
-              <section className="search-section">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                    Albums
-                  </h2>
-                  {albums.length > 6 && (
-                    <button
-                      type="button"
-                      className="search-see-all-btn"
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        fontSize: '0.85rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                      onClick={() => setActiveTab('albums')}
-                    >
-                      See all ({albums.length})
-                    </button>
-                  )}
-                </div>
-                <div className="album-grid">
-                  {albums.slice(0, 6).map((album, i) => (
-                    <AlbumCard key={album.id} album={album} index={i} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Playlists Section */}
-            {playlists.length > 0 && (
-              <section className="search-section">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                    Playlists
-                  </h2>
-                  {playlists.length > 6 && (
-                    <button
-                      type="button"
-                      className="search-see-all-btn"
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        fontSize: '0.85rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                      onClick={() => setActiveTab('playlists')}
-                    >
-                      See all ({playlists.length})
-                    </button>
-                  )}
-                </div>
-                <div className="playlists-grid">
-                  {playlists.slice(0, 6).map((playlist, i) => (
-                    <PlaylistCard key={playlist.id} playlist={playlist} index={i} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Related Songs Section */}
-            {relatedSongs.length > 0 && (
-              <section className="search-section related-songs-section">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-                  <Sparkles size={20} style={{ color: 'var(--accent)' }} />
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                    Related Songs
-                  </h2>
-                </div>
-                <div className="song-list">
-                  <div className="song-list-header">
-                    <span>#</span>
-                    <span>Title</span>
-                    <span>Album</span>
-                    <span>Duration</span>
-                    <span />
-                  </div>
-                  {relatedSongs.slice(0, 8).map((song, i) => (
-                    <SongRow key={song.id} song={song} index={i} queue={relatedSongs} />
-                  ))}
-                </div>
-              </section>
-            )}
+      <ErrorBoundary name="SearchResults">
+        {loading ? (
+          <div className="loading-list">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="skeleton-row" />
+            ))}
           </div>
-        )
-      ) : activeTab === 'songs' ? (
-        songs.length ? (
-          <div className="song-list">
-            <div className="song-list-header">
-              <span>#</span>
-              <span>Title</span>
-              <span>Album</span>
-              <span>Duration</span>
-              <span />
+        ) : !searched ? (
+          !recentSearches.length ? (
+            <div className="search-empty">
+              <SearchIcon size={64} />
+              <h2>Search for your favorite music</h2>
+              <p>Start typing to see song suggestions</p>
             </div>
-            {songs.map((song, i) => (
-              <SongRow key={song.id} song={song} index={i} queue={songs} />
+          ) : null
+        ) : activeTab === 'all' ? (
+          songs.length === 0 && artists.length === 0 && albums.length === 0 && playlists.length === 0 ? (
+            <p className="no-results">No results found for "{query}"</p>
+          ) : (
+            <div className="search-all-container" style={{ display: 'flex', flexDirection: 'column', gap: '36px', marginTop: '20px' }}>
+              {/* Top Result + Songs Hero Grid */}
+              {(topResult || songs.length > 0) && (
+                <div className="search-hero-grid">
+                  {/* Left Column: Top Result */}
+                  {topResult ? (
+                    <div className="search-hero-col">
+                      <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '14px', color: 'var(--text)' }}>
+                        Top result
+                      </h2>
+                      <TopResultCard topResult={topResult} />
+                    </div>
+                  ) : null}
+
+                  {/* Right Column: Top Songs */}
+                  {songs.length > 0 && (
+                    <div className="search-hero-col" style={{ display: 'flex', flexDirection: 'column' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+                        <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                          Songs
+                        </h2>
+                        {songs.length > 4 && (
+                          <button
+                            type="button"
+                            className="search-see-all-btn"
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text-muted)',
+                              fontSize: '0.85rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                            onClick={() => setActiveTab('songs')}
+                          >
+                            See all ({songs.length})
+                          </button>
+                        )}
+                      </div>
+                      <div className="search-hero-songs" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        {songs.slice(0, 4).map((song, i) => (
+                          <SongRow
+                            key={song.id || `hero-song-${i}`}
+                            song={song}
+                            index={i}
+                            queue={songs}
+                            onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
+                            compactDesktopActions
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Artists Section */}
+              {artists.length > 0 && (
+                <section className="search-section">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                      Artists
+                    </h2>
+                    {artists.length > 6 && (
+                      <button
+                        type="button"
+                        className="search-see-all-btn"
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          fontSize: '0.85rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => setActiveTab('artists')}
+                      >
+                        See all ({artists.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="artists-grid">
+                    {artists.slice(0, 6).map((artist, i) => (
+                      <ArtistCard key={artist.id || `artist-${i}`} artist={artist} index={i} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Albums Section */}
+              {albums.length > 0 && (
+                <section className="search-section">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                      Albums
+                    </h2>
+                    {albums.length > 6 && (
+                      <button
+                        type="button"
+                        className="search-see-all-btn"
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          fontSize: '0.85rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => setActiveTab('albums')}
+                      >
+                        See all ({albums.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="album-grid">
+                    {albums.slice(0, 6).map((album, i) => (
+                      <AlbumCard key={album.id || `album-${i}`} album={album} index={i} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Playlists Section */}
+              {playlists.length > 0 && (
+                <section className="search-section">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                      Playlists
+                    </h2>
+                    {playlists.length > 6 && (
+                      <button
+                        type="button"
+                        className="search-see-all-btn"
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          fontSize: '0.85rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => setActiveTab('playlists')}
+                      >
+                        See all ({playlists.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="playlists-grid">
+                    {playlists.slice(0, 6).map((playlist, i) => (
+                      <PlaylistCard key={playlist.id || `playlist-${i}`} playlist={playlist} index={i} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Related Songs Section */}
+              {relatedSongs.length > 0 && (
+                <section className="search-section related-songs-section">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+                    <Sparkles size={20} style={{ color: 'var(--accent)' }} />
+                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
+                      Related Songs
+                    </h2>
+                  </div>
+                  <div className="song-list">
+                    <div className="song-list-header">
+                      <span>#</span>
+                      <span>Title</span>
+                      <span>Album</span>
+                      <span>Duration</span>
+                      <span />
+                    </div>
+                    {relatedSongs.slice(0, 8).map((song, i) => (
+                      <SongRow
+                        key={song.id || `related-${i}`}
+                        song={song}
+                        index={i}
+                        queue={relatedSongs}
+                        onPlay={(s) =>
+                          playSongFromSearch ? playSongFromSearch(s, relatedSongs) : playSong(s, relatedSongs)
+                        }
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )
+        ) : activeTab === 'songs' ? (
+          songs.length ? (
+            <div className="song-list">
+              <div className="song-list-header">
+                <span>#</span>
+                <span>Title</span>
+                <span>Album</span>
+                <span>Duration</span>
+                <span />
+              </div>
+              {songs.map((song, i) => (
+                <SongRow
+                  key={song.id || `song-${i}`}
+                  song={song}
+                  index={i}
+                  queue={songs}
+                  onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="no-results">No songs found for "{query}"</p>
+          )
+        ) : activeTab === 'artists' ? (
+          artists.length ? (
+            <div className="artists-grid">
+              {artists.map((artist, i) => (
+                <ArtistCard key={artist.id || `artist-tab-${i}`} artist={artist} index={i} />
+              ))}
+            </div>
+          ) : (
+            <p className="no-results">No artists found for "{query}"</p>
+          )
+        ) : activeTab === 'albums' ? (
+          albums.length ? (
+            <div className="album-grid">
+              {albums.map((album, i) => (
+                <AlbumCard key={album.id || `album-tab-${i}`} album={album} index={i} />
+              ))}
+            </div>
+          ) : (
+            <p className="no-results">No albums found for "{query}"</p>
+          )
+        ) : activeTab === 'playlists' ? (
+          playlists.length ? (
+            <div className="playlists-grid">
+              {playlists.map((playlist, i) => (
+                <PlaylistCard key={playlist.id || `playlist-tab-${i}`} playlist={playlist} index={i} />
+              ))}
+            </div>
+          ) : (
+            <p className="no-results">No playlists found for "{query}"</p>
+          )
+        ) : null}
+      </ErrorBoundary>
+
+      {recentSearches.length > 0 && (
+        <section
+          className="recent-searches"
+          style={searched ? { marginTop: '36px' } : undefined}
+        >
+          <div className="section-header">
+            <h2>Recent Searches</h2>
+          </div>
+          <div className="recent-search-list">
+            {recentSearches.map((item) => (
+              <div
+                key={item.id}
+                className={`recent-search-item ${
+                  (item.query || '').toLowerCase() === query.trim().toLowerCase() ? 'active' : ''
+                }`}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleRecentSearchClick(item)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    handleRecentSearchClick(item)
+                  }
+                }}
+              >
+                {item.imageUrl ? (
+                  <ArtworkImage
+                    src={item.imageUrl}
+                    fallbackSrcs={item.song?.image ? getArtworkCandidates(item.song.image, '150x150').slice(1) : []}
+                    alt={`${item.title || 'Music'} artwork`}
+                    className="recent-search-thumb"
+                    sizes="56px"
+                  />
+                ) : (
+                  <span className="recent-search-thumb fallback">
+                    <SearchIcon size={18} />
+                  </span>
+                )}
+                <span className="recent-search-copy">
+                  <strong>{item.title || item.query || 'Search'}</strong>
+                  <small>{item.subtitle || 'Search'}</small>
+                </span>
+                <button
+                  type="button"
+                  className="recent-search-remove"
+                  title="Remove from recent searches"
+                  aria-label={`Remove ${item.title || 'item'} from recent searches`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    removeRecentSearchItem(item.id)
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
             ))}
           </div>
-        ) : (
-          <p className="no-results">No songs found for "{query}"</p>
-        )
-      ) : activeTab === 'artists' ? (
-        artists.length ? (
-          <div className="artists-grid">
-            {artists.map((artist, i) => (
-              <ArtistCard key={artist.id} artist={artist} index={i} />
-            ))}
-          </div>
-        ) : (
-          <p className="no-results">No artists found for "{query}"</p>
-        )
-      ) : activeTab === 'albums' ? (
-        albums.length ? (
-          <div className="album-grid">
-            {albums.map((album, i) => (
-              <AlbumCard key={album.id} album={album} index={i} />
-            ))}
-          </div>
-        ) : (
-          <p className="no-results">No albums found for "{query}"</p>
-        )
-      ) : activeTab === 'playlists' ? (
-        playlists.length ? (
-          <div className="playlists-grid">
-            {playlists.map((playlist, i) => (
-              <PlaylistCard key={playlist.id} playlist={playlist} index={i} />
-            ))}
-          </div>
-        ) : (
-          <p className="no-results">No playlists found for "{query}"</p>
-        )
-      ) : null}
+        </section>
+      )}
     </div>
   )
 }

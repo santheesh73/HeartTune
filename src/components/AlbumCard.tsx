@@ -24,14 +24,25 @@ export default function AlbumCard({ album, index = 0 }: AlbumCardProps) {
           <ArtworkImage
             src={images[0]}
             fallbackSrcs={images.slice(1)}
-            alt={album.name}
+            alt={album.name || 'Album'}
             className="album-card-image"
             sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
           />
         </div>
-        <h3 className="album-card-title">{album.name}</h3>
+        <h3 className="album-card-title">{album.name || ''}</h3>
         <p className="album-card-artist">
-          {album.artists?.primary?.map((a) => a.name).join(', ')}
+          {(() => {
+            if (Array.isArray(album.artists?.primary)) {
+              return album.artists.primary
+                .map((a) => (typeof a === 'string' ? a : a?.name || ''))
+                .filter(Boolean)
+                .join(', ')
+            }
+            const raw = album as unknown as Record<string, unknown>
+            if (typeof raw.artists === 'string') return raw.artists
+            if (typeof raw.artist === 'string') return raw.artist
+            return ''
+          })()}
         </p>
       </Link>
     </motion.div>
