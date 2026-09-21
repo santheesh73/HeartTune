@@ -22,12 +22,14 @@
 ## 🚀 Key Architectural Innovations
 
 ### 1. 🎧 Zero-Latency Playback Engine
+
 - **Synchronous Fast-Path Transition**: Resolves upcoming audio stream URLs ahead of time (`getFastTrackUrl`), allowing instant, zero-delay track switching without audio-context dropouts or stream initialization lag.
 - **Proactive Next-Track Preloading**: Background pipeline pre-caches and validates audio sources for up to 3 upcoming tracks in the playback queue.
 - **Lock-Screen & MediaSession Integration**: Comprehensive system-level controls with dynamic high-resolution artwork, progress synchronization, track skipping, and background audio persistence.
 - **Resilient Error Isolation**: Routes and audio elements are encapsulated within a dedicated `ErrorBoundary` hierarchy to ensure view rendering errors never disrupt ongoing music playback.
 
 ### 2. 🔍 Contextual Search & Smart Queue Architecture
+
 - **Multi-Field Lexical & Fuzzy Ranking**: Real-time BM25 relevance scoring coupled with Damerau-Levenshtein typo tolerance for misspelled artist names, movie titles, and tracks.
 - **Entity Tabs & Confidence Scoring**: Instant filtering across *All*, *Songs*, *Artists*, *Albums*, and *Playlists* with confidence-scored hero matches.
 - **Movie & Artist Queue Resolution**: When a searched song is selected:
@@ -36,6 +38,7 @@
   - **Keyword Deduplication Engine**: Automatically identifies and filters out duplicate titles, remixes, covers, and lofi versions sharing the searched keyword.
 
 ### 3. 🧠 Two-Stage Recommendation Engine & Deduplication
+
 - **Multi-Source Candidate Generation**: Concurrently gathers candidate recommendations across 5 specialized vectors:
   1. *Collaborative Filtering* (latent interaction vector matching)
   2. *Content Similarity* (acoustic profile & taste alignment)
@@ -45,6 +48,7 @@
 - **Strict Cross-Section Deduplication**: Enforces canonical track grouping across all Home feed carousels, guaranteeing that every section is fully populated without repetitive tracks.
 
 ### 4. 🌐 Adaptive Multi-Language Matrix
+
 - **Seamless Language Switching**: Instant real-time re-ranking across **8 supported languages**: *Tamil (தமிழ்)*, *Hindi (हिंदी)*, *Telugu (తెలుగు)*, *Malayalam (മലയാളം)*, *Kannada (ಕನ್ನಡ)*, *Punjabi (ਪੰਜਾਬੀ)*, *English*, and *All Languages*.
 - **Responsive Dual-Mode Shell**:
   - **Desktop**: Pinned navigation sidebar, synchronized player bar, and inline language selector.
@@ -52,6 +56,7 @@
 - **Distributed Cache Invalidation**: Language transitions trigger automatic Redis cache invalidation, ensuring immediate fresh content delivery.
 
 ### 5. 🖼️ Resilient Multi-Tier Artwork Pipeline
+
 - **Zero-Broken-Image Architecture**: High-definition catalog images (`500x500`) automatically cascade through a multi-tiered fallback strategy:
   1. Primary CDN catalog source
   2. Local server-side image proxy (`/api/artwork`)
@@ -143,5 +148,6 @@ This repository and its contents are the private intellectual property of **Sant
 - **Private Infrastructure**: Full functionality relies on private Supabase PostgreSQL database schemas (with custom triggers and Row Level Security policies), dedicated Upstash Redis clusters, and proprietary catalog API bridges maintained on private infrastructure.
 
 For technical inquiries, collaboration proposals, or professional opportunities:
+
 - **Author**: Santheesh
 - **GitHub**: [@santheesh73](https://github.com/santheesh73)
