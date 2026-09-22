@@ -22,6 +22,15 @@ import {
   searchRelatedSongs,
 } from '../api/saavn'
 import { isSameSongOrKeyword, buildContextualQueueForSearchSong } from '../lib/utils/searchQueue'
+import {
+  areSongsDuplicate,
+  deduplicateSongList,
+  filterUniqueCandidates,
+} from '../lib/utils/queueDeduplication'
+import {
+  getCanonicalSongKey,
+  getLeadSongKey,
+} from '../lib/recommendation/deduplication/songIdentity'
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
@@ -49,6 +58,8 @@ function sanitizeSongForStorage(song: Song | null): Song | null {
     downloadUrl: song.downloadUrl,
     url: song.url,
     playCount: song.playCount,
+    _userAdded: song._userAdded,
+    _queueUid: song._queueUid,
   }
 }
 
@@ -117,6 +128,23 @@ function loadQueueState() {
   return null
 }
 
+function loadInitialQueueState() {
+  const raw = loadQueueState()
+  if (!raw) return null
+  if (raw.queue && Array.isArray(raw.queue)) {
+    const { queue: cleanQueue, newIndex } = deduplicateSongList(raw.queue, {
+      keepIndex: raw.queueIndex || 0,
+      allowUserAddedDuplicates: true,
+    })
+    return {
+      ...raw,
+      queue: cleanQueue,
+      queueIndex: newIndex,
+    }
+  }
+  return raw
+}
+
 interface PlayerContextType {
   currentSong: Song | null
   queue: Song[]
@@ -182,7 +210,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const { language } = useLanguage()
   const audioRef = useRef<HTMLAudioElement | null>(null)
   
-  const initialState = loadQueueState()
+  const [initialState] = useState(loadInitialQueueState)
   const [currentSong, setCurrentSong] = useState<Song | null>(initialState?.currentSong || null)
   const [queue, setQueue] = useState<Song[]>(initialState?.queue || [])
   const [queueIndex, setQueueIndex] = useState(initialState?.queueIndex || 0)
@@ -288,30 +316,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const getNextSongIndex = useCallback(() => {
-    const q = queueRef.current
-    const idx = queueIndexRef.current
-    const sh = shuffleRef.current
-    const rep = repeatRef.current
-    const failedIds = failedTrackIdsRef.current
-
-    if (!q.length) return -1
-
-    if (sh && q.length > 1) {
-      // Pick a random index that isn't the current one and not failed
-      const candidates = q
-        .map((_, index) => index)
-        .filter((index) => index !== idx && !failedIds.has(q[index].id))
-      return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : -1
-    }
-
-    let nextIdx = idx + 1
-    if (nextIdx >= q.length) {
-      if (rep === 'all') nextIdx = 0
-      else return -1
-    }
-    return nextIdx
-  }, [])
 
   // Proactively prefetch autoplay tracks before queue runs out
   const prefetchAutoplaySongs = useCallback(async (): Promise<Song[]> => {
@@ -328,20 +332,76 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       try {
         const activeSong = currentSongRef.current
         const activeLanguage = languageRef.current
-        const excludedIds = new Set(queueRef.current.map(s => s.id))
-        if (activeSong) excludedIds.add(activeSong.id)
 
-        let recommendations: Song[] = []
+        // Track all existing songs in the queue and active song so autoplay recommendations NEVER duplicate them
+        const currentQueue = queueRef.current
+        const seenIds = new Set<string>()
+        const seenCanonicalKeys = new Set<string>()
+        const seenLeadKeys = new Set<string>()
+
+        for (const s of currentQueue) {
+          if (!s) continue
+          if (s.id) seenIds.add(s.id)
+          const ck = getCanonicalSongKey(s)
+          if (ck) seenCanonicalKeys.add(ck)
+          const lk = getLeadSongKey(s)
+          if (lk) seenLeadKeys.add(lk)
+        }
+        if (activeSong) {
+          if (activeSong.id) seenIds.add(activeSong.id)
+          const ck = getCanonicalSongKey(activeSong)
+          if (ck) seenCanonicalKeys.add(ck)
+          const lk = getLeadSongKey(activeSong)
+          if (lk) seenLeadKeys.add(lk)
+        }
+
+        const recommendations: Song[] = []
+
+        const isUniqueCandidate = (candidate: Song | null | undefined): candidate is Song => {
+          if (!candidate || !candidate.id) return false
+          if (seenIds.has(candidate.id)) return false
+
+          const ck = getCanonicalSongKey(candidate)
+          if (ck && seenCanonicalKeys.has(ck)) return false
+
+          const lk = getLeadSongKey(candidate)
+          if (lk && seenLeadKeys.has(lk)) return false
+
+          if (activeSong && (areSongsDuplicate(activeSong, candidate) || isSameSongOrKeyword(activeSong, candidate))) {
+            return false
+          }
+
+          for (const s of currentQueue) {
+            if (areSongsDuplicate(s, candidate)) return false
+          }
+
+          for (const r of recommendations) {
+            if (areSongsDuplicate(r, candidate)) return false
+          }
+
+          return true
+        }
+
+        const addCandidate = (s: Song | null | undefined): boolean => {
+          if (!isUniqueCandidate(s)) return false
+          seenIds.add(s.id)
+          const ck = getCanonicalSongKey(s)
+          if (ck) seenCanonicalKeys.add(ck)
+          const lk = getLeadSongKey(s)
+          if (lk) seenLeadKeys.add(lk)
+          recommendations.push(s)
+          return true
+        }
 
         // 1. Try other songs from the SAME MOVIE / ALBUM first!
         if (activeSong?.album?.id) {
           try {
             const albumData = await getAlbum(activeSong.album.id)
             if (albumData?.songs && Array.isArray(albumData.songs)) {
-              const albumSongs = filterFullSongs(albumData.songs).filter(
-                (s) => s && !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
-              )
-              recommendations.push(...albumSongs)
+              const albumSongs = filterFullSongs(albumData.songs)
+              for (const song of albumSongs) {
+                addCandidate(song)
+              }
             }
           } catch {
             // Ignore album fetch error
@@ -354,13 +414,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             const related = await findRelatedSongs({
               referenceSong: activeSong,
               query: activeSong.name,
-              existingSongIds: excludedIds,
+              existingSongIds: seenIds,
               limit: 20,
             })
-            const valid = preferLanguageSongs(filterFullSongs(related), activeLanguage).filter(
-              (s) => !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
-            )
-            recommendations = [...recommendations, ...valid]
+            const valid = preferLanguageSongs(filterFullSongs(related), activeLanguage)
+            for (const song of valid) {
+              addCandidate(song)
+            }
           } catch {
             // Fallback below
           }
@@ -373,10 +433,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (artist) {
             try {
               const related = await searchRelatedSongs(artist, 25)
-              const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage).filter(
-                (s) => !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
-              )
-              recommendations = [...recommendations, ...valid]
+              const valid = preferLanguageSongs(filterFullSongs(related.results), activeLanguage)
+              for (const song of valid) {
+                addCandidate(song)
+              }
             } catch {
               // Ignore related song fetch errors
             }
@@ -387,9 +447,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (!recommendations.length) {
           try {
             const { results } = await searchSongs(getHomeQuery(activeLanguage), 1, 30)
-            recommendations = preferLanguageSongs(filterFullSongs(results), activeLanguage).filter(
-              (s) => !excludedIds.has(s.id) && !isSameSongOrKeyword(activeSong, s)
-            )
+            const valid = preferLanguageSongs(filterFullSongs(results), activeLanguage)
+            for (const song of valid) {
+              addCandidate(song)
+            }
           } catch {
             // Ignore trending fetch errors
           }
@@ -412,8 +473,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
           setQueue(prev => {
             const merged = [...prev]
-            const existingIds = new Set(merged.map(s => s.id))
-            const filteredRecs = recommendations.filter(s => !existingIds.has(s.id))
+            const filteredRecs = filterUniqueCandidates(recommendations, merged)
+            if (filteredRecs.length === 0) return prev
             const nextQueue = [...merged, ...filteredRecs]
             queueRef.current = nextQueue
             return nextQueue
@@ -673,12 +734,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       // If recommendations were obtained, append and play
       if (recommendations.length > 0) {
         const nextQueue = [...q, ...recommendations]
-        setQueue(nextQueue)
-        queueRef.current = nextQueue
-        const nextIdx = idx + 1 < nextQueue.length ? idx + 1 : 0
-        setQueueIndex(nextIdx)
-        queueIndexRef.current = nextIdx
-        return await loadAndPlay(nextQueue[nextIdx])
+        const cleanQueue = deduplicateSongList(nextQueue).queue
+        if (cleanQueue.length > q.length) {
+          setQueue(cleanQueue)
+          queueRef.current = cleanQueue
+          const nextIdx = idx + 1 < cleanQueue.length ? idx + 1 : 0
+          setQueueIndex(nextIdx)
+          queueIndexRef.current = nextIdx
+          return await loadAndPlay(cleanQueue[nextIdx])
+        }
       }
 
       setIsPlaying(false)
@@ -789,7 +853,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                     playbackRate: audio.playbackRate || 1,
                     position: 0,
                   })
-                } catch {}
+                } catch {
+                  // Ignore mediaSession position errors
+                }
               }
             }
 
@@ -950,7 +1016,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const clearHandler = (action: MediaSessionAction) => {
           try {
             navigator.mediaSession.setActionHandler(action, null)
-          } catch {}
+          } catch {
+            // Action not supported or cannot be cleared
+          }
         }
         clearHandler('play')
         clearHandler('pause')
@@ -975,7 +1043,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.playsInline = true
       audio.setAttribute?.('playsinline', 'true')
       audio.setAttribute?.('webkit-playsinline', 'true')
-    } catch {}
+    } catch {
+      // Ignore unsupported attribute errors on legacy environments
+    }
 
     const onPlayEvent = () => {
       setIsPlaying(true)
@@ -1121,19 +1191,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [volume])
 
   const playSong = useCallback((song: Song, newQueue?: Song[]) => {
-    const q = newQueue || [song]
-    const idx = q.findIndex((s) => s.id === song.id)
-    setQueue(q)
-    setQueueIndex(idx >= 0 ? idx : 0)
+    const rawQueue = newQueue && newQueue.length ? newQueue : [song]
+    const selectedIdx = rawQueue.findIndex((s) => s.id === song.id)
+    const keepIdx = selectedIdx >= 0 ? selectedIdx : 0
+
+    // Strictly deduplicate the queue while preserving the selected song at its position
+    const { queue: deduplicated, newIndex } = deduplicateSongList(rawQueue, {
+      keepIndex: keepIdx,
+      allowUserAddedDuplicates: true,
+    })
+
+    setQueue(deduplicated)
+    queueRef.current = deduplicated
+    setQueueIndex(newIndex)
+    queueIndexRef.current = newIndex
     void loadAndPlay(song)
   }, [loadAndPlay])
 
   const playSongFromSearch = useCallback(
     (song: Song, searchCandidates?: Song[]) => {
       // 1. Instantly build a safe initial queue excluding same-title/remix/keyword tracks
-      const safeCandidates = (searchCandidates || []).filter(
-        (c) => c && c.id !== song.id && !isSameSongOrKeyword(song, c)
+      const rawCandidates = (searchCandidates || []).filter(
+        (c) => c && c.id !== song.id && !areSongsDuplicate(song, c) && !isSameSongOrKeyword(song, c)
       )
+
+      // Strictly deduplicate candidates against each other
+      const { queue: uniqueCandidates } = deduplicateSongList(rawCandidates, {
+        allowUserAddedDuplicates: false,
+      })
 
       // Prioritize same movie/album first, then same artist in the immediate queue
       const targetAlbum = song.album?.name?.toLowerCase()
@@ -1142,7 +1227,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         typeof primaryArtist === 'string' ? primaryArtist : primaryArtist?.name || ''
       ).toLowerCase()
 
-      safeCandidates.sort((a, b) => {
+      uniqueCandidates.sort((a, b) => {
         const aAlbum = targetAlbum && a.album?.name?.toLowerCase() === targetAlbum ? 1 : 0
         const bAlbum = targetAlbum && b.album?.name?.toLowerCase() === targetAlbum ? 1 : 0
         if (aAlbum !== bAlbum) return bAlbum - aAlbum
@@ -1165,7 +1250,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       })
 
       // Start playing selected song immediately with zero latency
-      const initialQueue = [song, ...safeCandidates]
+      const initialQueue = [song, ...uniqueCandidates]
       playSong(song, initialQueue)
 
       // 2. Concurrently fetch full movie album and primary artist songs in the background
@@ -1173,8 +1258,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         try {
           const richQueue = await buildContextualQueueForSearchSong(song, searchCandidates)
           if (richQueue.length > 1 && currentSongRef.current?.id === song.id) {
-            setQueue(richQueue)
-            queueRef.current = richQueue
+            // Preserve any user-added songs if the user queued something during background fetch
+            const currentQ = queueRef.current
+            const userAddedSongs = currentQ.filter((s) => s._userAdded)
+
+            let finalQueue = richQueue
+            if (userAddedSongs.length > 0) {
+              finalQueue = [...richQueue, ...userAddedSongs]
+            }
+
+            setQueue(finalQueue)
+            queueRef.current = finalQueue
             setQueueIndex(0)
             queueIndexRef.current = 0
             void preloadUpcomingTracksRef.current?.()
@@ -1191,21 +1285,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const activeSong = currentSongRef.current
     const activeQueue = queueRef.current
 
+    const markedSong: Song = {
+      ...song,
+      _userAdded: true,
+      _queueUid: `${song.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    }
+
     if (!activeSong) {
-      setQueue([song])
+      setQueue([markedSong])
+      queueRef.current = [markedSong]
       setQueueIndex(0)
-      void loadAndPlay(song)
+      queueIndexRef.current = 0
+      void loadAndPlay(markedSong)
       return true
     }
 
     const baseQueue = activeQueue.length ? activeQueue : [activeSong]
-    const alreadyQueued = baseQueue.some((queuedSong) => queuedSong.id === song.id)
+    const alreadyQueued = baseQueue.some((queuedSong) => areSongsDuplicate(queuedSong, song))
 
     if (alreadyQueued) {
       return false
     }
 
-    const nextQueue = [...baseQueue, song]
+    const nextQueue = [...baseQueue, markedSong]
     setQueue(nextQueue)
     queueRef.current = nextQueue
     
@@ -1276,10 +1378,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const playSongNext = useCallback((song: Song) => {
+    const markedSong: Song = {
+      ...song,
+      _userAdded: true,
+      _queueUid: `${song.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    }
+
     setQueue((prevQueue) => {
-      if (prevQueue.length === 0) return [song]
+      if (prevQueue.length === 0) return [markedSong]
       const nextQueue = [...prevQueue]
-      nextQueue.splice(queueIndex + 1, 0, song)
+      nextQueue.splice(queueIndex + 1, 0, markedSong)
       queueRef.current = nextQueue
       
       // Proactively preload this newly scheduled track
@@ -1292,9 +1400,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [queueIndex])
 
   const playSongLater = useCallback((song: Song) => {
+    const markedSong: Song = {
+      ...song,
+      _userAdded: true,
+      _queueUid: `${song.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    }
+
     setQueue((prevQueue) => {
-      if (prevQueue.length === 0) return [song]
-      const nextQueue = [...prevQueue, song]
+      if (prevQueue.length === 0) return [markedSong]
+      const nextQueue = [...prevQueue, markedSong]
       queueRef.current = nextQueue
       return nextQueue
     })

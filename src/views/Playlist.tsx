@@ -10,6 +10,7 @@ import type { UserPlaylist } from '../types'
 import SongRow from '../components/SongRow'
 import PlaylistModal from '../components/PlaylistModal'
 import ArtworkImage from '../components/ArtworkImage'
+import { deduplicateSongList } from '../lib/utils/queueDeduplication'
 
 export default function PlaylistPage() {
   const { id } = useParams<{ id: string }>()
@@ -28,7 +29,18 @@ export default function PlaylistPage() {
     setLoading(true)
     getPlaylistById(user.id, id)
       .then((data) => {
-        if (mounted) setPlaylist(data || null)
+        if (mounted) {
+          if (data) {
+            const uniqueSongs = deduplicateSongList(data.songs || [], { allowUserAddedDuplicates: true }).queue
+            setPlaylist({
+              ...data,
+              songs: uniqueSongs,
+              songCount: uniqueSongs.length,
+            })
+          } else {
+            setPlaylist(null)
+          }
+        }
       })
       .catch(() => {
         if (mounted) setPlaylist(null)

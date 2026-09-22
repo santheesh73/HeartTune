@@ -61,6 +61,8 @@ export interface Song {
   downloadUrl: DownloadUrl[]
   url?: string
   playCount?: number
+  _userAdded?: boolean
+  _queueUid?: string
 }
 
 export interface Album {

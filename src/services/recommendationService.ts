@@ -8,6 +8,7 @@ import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { getRecommendations } from '../lib/recommendation/engine'
 import { deduplicateRecommendations } from '../lib/recommendation/deduplication/duplicateFilter'
 import { deduplicateCrossSections, isSongMatchingArtist, deduplicateItems } from '../lib/recommendation/deduplication/homeDeduplication'
+import { deduplicateSongList } from '../lib/utils/queueDeduplication'
 
 export interface HomeSection {
   id: string
@@ -1142,12 +1143,15 @@ export async function getCuratedPlaylist(
     }
   }
 
-  const songs = deduplicateRecommendations(
-    strictLanguageFilter(
-      filterFullSongs(rawSongs),
-      language
-    )
-  )
+  const songs = deduplicateSongList(
+    deduplicateRecommendations(
+      strictLanguageFilter(
+        filterFullSongs(rawSongs),
+        language
+      )
+    ),
+    { allowUserAddedDuplicates: false }
+  ).queue
 
   if (!songs.length) return null
 
@@ -1228,7 +1232,7 @@ export async function getGenericSections(language: string): Promise<HomeSection[
     })
     const finalSections = crossDeduplicated.map(sec => ({
       ...sec,
-      items: deduplicateRecommendations(sec.items),
+      items: deduplicateSongList(deduplicateRecommendations(sec.items), { allowUserAddedDuplicates: false }).queue,
     }))
 
     genericSectionsMemoryCache[language] = { timestamp: Date.now(), data: finalSections }

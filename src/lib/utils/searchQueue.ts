@@ -7,6 +7,7 @@ import {
   searchSongs,
   filterFullSongs,
 } from '../../api/saavn'
+import { areSongsDuplicate } from './queueDeduplication'
 
 /**
  * Normalizes a song title to extract its core keywords, stripping remix/version tags,
@@ -106,7 +107,8 @@ export async function buildContextualQueueForSearchSong(
   const addUnique = (songs: Song[]) => {
     for (const s of songs) {
       if (!s || !s.id || seenIds.has(s.id)) continue
-      if (isSameSongOrKeyword(selectedSong, s)) continue
+      if (areSongsDuplicate(selectedSong, s) || isSameSongOrKeyword(selectedSong, s)) continue
+      if (collectedTracks.some((existing) => areSongsDuplicate(existing, s))) continue
       seenIds.add(s.id)
       collectedTracks.push(s)
     }
