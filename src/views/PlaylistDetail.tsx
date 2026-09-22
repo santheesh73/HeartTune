@@ -17,6 +17,7 @@ import ConfirmationDialog from '../components/ConfirmationDialog'
 import AddToPlaylistModal from '../components/AddToPlaylistModal'
 import ArtworkImage from '../components/ArtworkImage'
 import { getArtworkCandidates } from '../lib/utils/artwork'
+import { deduplicateSongList } from '../lib/utils/queueDeduplication'
 
 export default function PlaylistDetail() {
   const { id = '' } = useParams()
@@ -45,7 +46,12 @@ export default function PlaylistDetail() {
           const curated = await getCuratedPlaylist(id, language)
           if (!active) return
           if (curated && curated.songs && curated.songs.length > 0) {
-            setPlaylist(curated)
+            const uniqueSongs = deduplicateSongList(curated.songs, { allowUserAddedDuplicates: false }).queue
+            setPlaylist({
+              ...curated,
+              songs: uniqueSongs,
+              songCount: uniqueSongs.length,
+            })
             setError(null)
             setLoading(false)
             return
@@ -56,6 +62,7 @@ export default function PlaylistDetail() {
           if (!active) return
           const section = sections.find((s) => s.id === id.replace('curated-', ''))
           if (section && section.items.length > 0) {
+            const uniqueItems = deduplicateSongList(section.items, { allowUserAddedDuplicates: false }).queue
             setPlaylist({
               id: section.id,
               name: section.title.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').trim(),
@@ -63,11 +70,11 @@ export default function PlaylistDetail() {
               is_public: true,
               user_id: 'system',
               created_at: new Date().toISOString(),
-              songCount: section.items.length,
-              songs: section.items,
+              songCount: uniqueItems.length,
+              songs: uniqueItems,
               cover_image:
-                section.items[0]?.image.find((img) => img.quality === '500x500')?.url ||
-                section.items[0]?.image[0]?.url,
+                uniqueItems[0]?.image.find((img) => img.quality === '500x500')?.url ||
+                uniqueItems[0]?.image[0]?.url,
             })
             setError(null)
           } else {
@@ -81,7 +88,12 @@ export default function PlaylistDetail() {
         const userData = await loadPlaylist(id)
         if (!active) return
         if (userData && userData.name) {
-          setPlaylist(userData)
+          const uniqueSongs = deduplicateSongList(userData.songs || [], { allowUserAddedDuplicates: true }).queue
+          setPlaylist({
+            ...userData,
+            songs: uniqueSongs,
+            songCount: uniqueSongs.length,
+          })
           setError(null)
           setLoading(false)
           return
@@ -92,6 +104,7 @@ export default function PlaylistDetail() {
           const saavnPl = await getPlaylist(id, 50)
           if (!active) return
           if (saavnPl && saavnPl.songs && saavnPl.songs.length > 0) {
+            const uniqueSongs = deduplicateSongList(saavnPl.songs, { allowUserAddedDuplicates: false }).queue
             const coverImg =
               saavnPl.image?.find((img) => img.quality === '500x500')?.url ||
               saavnPl.image?.[saavnPl.image.length - 1]?.url ||
@@ -105,8 +118,8 @@ export default function PlaylistDetail() {
               is_public: true,
               user_id: 'saavn',
               created_at: new Date().toISOString(),
-              songCount: saavnPl.songs.length,
-              songs: saavnPl.songs,
+              songCount: uniqueSongs.length,
+              songs: uniqueSongs,
               cover_image: coverImg,
             })
             setError(null)
@@ -121,7 +134,12 @@ export default function PlaylistDetail() {
         const curatedDirect = await getCuratedPlaylist(id, language)
         if (!active) return
         if (curatedDirect && curatedDirect.songs && curatedDirect.songs.length > 0) {
-          setPlaylist(curatedDirect)
+          const uniqueSongs = deduplicateSongList(curatedDirect.songs, { allowUserAddedDuplicates: false }).queue
+          setPlaylist({
+            ...curatedDirect,
+            songs: uniqueSongs,
+            songCount: uniqueSongs.length,
+          })
           setError(null)
         } else {
           setError('Playlist not found')

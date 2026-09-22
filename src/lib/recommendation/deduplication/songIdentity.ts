@@ -103,11 +103,14 @@ export function getCanonicalSongKey(track: Song): string {
 
   const normTitle = normalizeSongTitle(track.name)
 
-  // Use primary artist as identity anchor
+  // Use primary artists sorted, so artist order permutations don't break key
   const primaryArtists = (track.artists?.primary || [])
-    .slice(0, 2)
-    .map((a) => normalizeArtistName(a.name))
+    .map((a) => (typeof a === 'string' ? a : a?.name || ''))
+    .filter(Boolean)
+    .map((name) => normalizeArtistName(name))
+    .filter((n) => n && n !== 'unknown')
     .sort()
+    .slice(0, 4)
     .join('-')
 
   const artistAnchor = primaryArtists || normalizeArtistName(track.album?.name || 'unknown')

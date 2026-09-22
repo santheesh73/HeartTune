@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { auditLog } from '../lib/monitoring'
 import { buildSongRecord, mapRecordToSong } from './songRecord'
 import { assertNoSupabaseError, requireSupabase } from './serviceUtils'
+import { deduplicateSongList, areSongsDuplicate } from '../lib/utils/queueDeduplication'
 
 interface PlaylistInput {
   name: string
@@ -111,10 +112,13 @@ export async function getPlaylistById(userId: string, playlistId: string) {
 
   assertNoSupabaseError(songsError, 'Unable to load playlist songs')
 
+  const mappedSongs = (songs || []).map((item) => mapRecordToSong(item))
+  const uniqueSongs = deduplicateSongList(mappedSongs, { allowUserAddedDuplicates: true }).queue
+
   return {
     ...(data as UserPlaylist),
-    songCount: (songs || []).length,
-    songs: (songs || []).map((item) => mapRecordToSong(item)),
+    songCount: uniqueSongs.length,
+    songs: uniqueSongs,
   }
 }
 
@@ -155,17 +159,31 @@ export async function addSongsToPlaylist(playlistId: string, userId: string, son
   
   const client = requireSupabase(supabase)
   
+  // Deduplicate incoming songs batch first to prevent duplicates within batch
+  const uniqueBatch = deduplicateSongList(songs, { allowUserAddedDuplicates: false }).queue
+  if (uniqueBatch.length === 0) return false
+
   // 1. Get existing songs to avoid duplicates
   const { data: existingSongs, error: existingError } = await client
     .from('playlist_songs')
-    .select('song_id')
+    .select('song_id, song_title, artist_name')
     .eq('playlist_id', playlistId)
     
   assertNoSupabaseError(existingError, 'Unable to inspect playlist songs')
   const existingSongIds = new Set(existingSongs?.map(s => s.song_id) || [])
   
   // Filter out songs already in the playlist
-  const newSongs = songs.filter(s => !existingSongIds.has(s.id))
+  const existingMapped = (existingSongs || []).map((s) => ({
+    id: s.song_id,
+    name: s.song_title,
+    artists: { primary: [{ id: '', name: s.artist_name || '' }] },
+  })) as Song[]
+
+  const newSongs = uniqueBatch.filter(s => {
+    if (existingSongIds.has(s.id)) return false
+    if (existingMapped.some((existing) => areSongsDuplicate(existing, s))) return false
+    return true
+  })
   if (newSongs.length === 0) return false
 
   // 2. Get current max position

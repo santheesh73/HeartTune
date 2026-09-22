@@ -1,6 +1,7 @@
 import type { Album, Playlist, Song, ArtistDetail, Artist } from '../types'
 import { secureJsonFetch, getOriginBase } from '../lib/apiClient'
 import { auditLog, captureAppError } from '../lib/monitoring'
+import { deduplicateSongList } from '../lib/utils/queueDeduplication'
 
 function trimTrailingSlash(value: string) {
   return value.replace(/\/+$/, '')
@@ -491,6 +492,9 @@ export async function getPlaylist(id: string, limit = 50) {
   )
   const pl = Array.isArray(data) ? data[0] : data
   if (pl?.songs?.length) {
+    const { queue } = deduplicateSongList(pl.songs, { allowUserAddedDuplicates: false })
+    pl.songs = queue
+    pl.songCount = queue.length
     for (const song of pl.songs) {
       if (song.downloadUrl?.length) {
         fullSongCache.set(song.id, song)
