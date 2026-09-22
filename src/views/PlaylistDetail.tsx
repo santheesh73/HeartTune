@@ -221,7 +221,7 @@ export default function PlaylistDetail() {
 
   return (
     <div className="page pb-24">
-      <Link to="/library" className="back-link !mt-0 !mb-4 absolute z-10 top-4 left-4 mix-blend-difference hover:opacity-70 transition">
+      <Link to="/library" className="back-link" aria-label="Back to Library">
         <ArrowLeft size={18} />
         <span>Back to Library</span>
       </Link>
@@ -255,7 +255,7 @@ export default function PlaylistDetail() {
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-white/10 to-transparent">
-                <ListMusic size={64} className="text-white/20 drop-shadow-md" />
+                <ListMusic size={44} className="text-white/20 drop-shadow-md" />
               </div>
             )}
           </div>
@@ -280,34 +280,41 @@ export default function PlaylistDetail() {
         {songs.length > 0 ? (
           <>
             <motion.button
-              className="play-all-btn large flex items-center gap-2"
+              className="play-all-btn large flex items-center justify-center gap-2"
               onClick={() => playSong(songs[0], songs)}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
+              aria-label="Play all songs"
+              title="Play"
             >
-              <Play size={20} fill="currentColor" /> Play
+              <Play size={20} fill="currentColor" />
+              <span className="playlist-btn-text">Play</span>
             </motion.button>
             <motion.button
-              className="play-all-btn large flex items-center gap-2 !bg-white/10 !text-white hover:!bg-white/20"
+              className="play-all-btn large flex items-center justify-center gap-2 !bg-white/10 !text-white hover:!bg-white/20"
               onClick={handleShufflePlaylist}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
+              aria-label="Shuffle playlist"
               title="Shuffle Playlist"
             >
-              <Shuffle size={20} /> Shuffle
+              <Shuffle size={20} />
+              <span className="playlist-btn-text">Shuffle</span>
             </motion.button>
             {playlist.is_public && (
-              <ShareButton title={playlist.name} />
+              <ShareButton title={playlist.name} className="w-11 h-11 !p-0" />
             )}
             {playlist.user_id !== user?.id && songs.length > 0 && (
               <motion.button
-                className="play-all-btn large flex items-center gap-2 !bg-white/10 !text-white hover:!bg-white/20"
+                className="play-all-btn large flex items-center justify-center gap-2 !bg-white/10 !text-white hover:!bg-white/20"
                 onClick={() => setIsAddToPlaylistModalOpen(true)}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                title="Save Songs to My Playlists"
+                aria-label="Save songs to my playlists"
+                title="Save to Playlist"
               >
-                <FolderPlus size={18} /> Save to Playlist
+                <FolderPlus size={18} />
+                <span className="playlist-btn-text">Save to Playlist</span>
               </motion.button>
             )}
           </>
@@ -316,15 +323,27 @@ export default function PlaylistDetail() {
         <div className="flex-1" />
 
         {playlist.user_id === user?.id && (
-          <>
-            <button type="button" className="icon-btn border border-white/10 hover:bg-white/10 p-2 rounded-full transition" onClick={() => setIsEditModalOpen(true)} title="Edit Playlist">
+          <div className="playlist-owner-actions flex items-center gap-2">
+            <button
+              type="button"
+              className="icon-btn border border-white/10 hover:bg-white/10 p-2 rounded-full transition flex items-center justify-center"
+              onClick={() => setIsEditModalOpen(true)}
+              title="Edit Playlist"
+              aria-label="Edit Playlist"
+            >
               <Edit2 size={18} />
             </button>
 
-            <button type="button" className="icon-btn text-red-400 border border-red-500/20 hover:bg-red-500/10 p-2 rounded-full transition" onClick={() => setIsDeleteDialogOpen(true)} title="Delete Playlist">
+            <button
+              type="button"
+              className="icon-btn text-red-400 border border-red-500/20 hover:bg-red-500/10 p-2 rounded-full transition flex items-center justify-center"
+              onClick={() => setIsDeleteDialogOpen(true)}
+              title="Delete Playlist"
+              aria-label="Delete Playlist"
+            >
               <Trash2 size={18} />
             </button>
-          </>
+          </div>
         )}
       </div>
 
