@@ -75,6 +75,13 @@ export default function Library() {
       desc: `${downloadCount} songs tracked`,
       gradient: 'gradient-dark',
     },
+    {
+      to: '/import',
+      icon: DownloadCloud,
+      title: 'Import Playlist',
+      desc: 'From Spotify, YouTube & more',
+      gradient: 'gradient-indigo',
+    },
   ]
 
   return (
@@ -228,41 +235,22 @@ export default function Library() {
             })}
 
             {shouldShowUserPlaylists && (
-              <>
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: (playlists.length + filteredGenericSections.length) * 0.03 }}
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: (playlists.length + filteredGenericSections.length) * 0.03 }}
+              >
+                <button 
+                  onClick={() => setIsModalOpen(true)}
+                  className="album-card w-full h-full text-left"
+                  style={{ background: 'transparent', padding: 0 }}
                 >
-                  <button 
-                    onClick={() => setIsModalOpen(true)}
-                    className="album-card w-full h-full text-left"
-                    style={{ background: 'transparent', padding: 0 }}
-                  >
-                    <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
-                      <Plus size={48} className="text-white/40" />
-                    </div>
-                    <h3 className="album-card-title mt-3">Create Playlist</h3>
-                  </button>
-                </motion.div>
-
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: (playlists.length + filteredGenericSections.length + 1) * 0.03 }}
-                >
-                  <Link 
-                    to="/import"
-                    className="album-card w-full h-full text-left"
-                    style={{ background: 'transparent', padding: 0, textDecoration: 'none' }}
-                  >
-                    <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
-                      <DownloadCloud size={44} className="text-white/40" />
-                    </div>
-                    <h3 className="album-card-title mt-3">Import Playlist</h3>
-                  </Link>
-                </motion.div>
-              </>
+                  <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
+                    <Plus size={48} className="text-white/40" />
+                  </div>
+                  <h3 className="album-card-title mt-3">Create Playlist</h3>
+                </button>
+              </motion.div>
             )}
           </div>
         )}

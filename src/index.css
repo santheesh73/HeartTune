@@ -2658,6 +2658,10 @@ input {
   background: linear-gradient(135deg, #1a1a2e 0%, #0f0f1a 50%, var(--bg-primary) 100%);
 }
 
+.gradient-indigo {
+  background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 50%, var(--bg-primary) 100%);
+}
+
 .playlist-hero-icon {
   width: 80px;
   height: 80px;
