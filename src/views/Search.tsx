@@ -768,8 +768,6 @@ export default function Search() {
                             index={i}
                             queue={songs}
                             onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
-                            compactDesktopActions
-                            showCompactQueue
                           />
                         ))}
                       </div>

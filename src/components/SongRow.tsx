@@ -278,20 +278,18 @@ export default function SongRow({
               >
                 <Plus size={18} />
               </button>
+              <button
+                className={`icon-btn ${liked ? 'liked' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void toggleLike(song)
+                }}
+                title={liked ? 'Remove from liked' : 'Like'}
+                aria-label={liked ? `Remove ${song.name} from liked` : `Like ${song.name}`}
+              >
+                <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
+              </button>
             </>
-          )}
-
-          {!compactDesktopActions && (
-            <button
-              className={`icon-btn ${liked ? 'liked' : ''}`}
-              onClick={(e) => {
-                e.stopPropagation()
-                void toggleLike(song)
-              }}
-              title={liked ? 'Remove from liked' : 'Like'}
-            >
-              <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
-            </button>
           )}
 
           {onRemove && !hideDesktopRemove ? (
