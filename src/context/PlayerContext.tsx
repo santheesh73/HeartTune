@@ -318,11 +318,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      // Ensure Android media session card has valid HeartTune app icon fallbacks
+      artwork.push(
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }
+      )
+
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: song.name,
           artist: artistName,
-          album: song.album?.name || '',
+          album: song.album?.name || 'HeartTune',
           artwork,
         })
       } catch (e) {
