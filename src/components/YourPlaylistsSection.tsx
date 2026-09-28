@@ -68,9 +68,6 @@ export default function YourPlaylistsSection() {
             <ListMusic size={22} className="text-rose-500" />
             <span>Your Playlists</span>
           </h2>
-          <p className="text-xs sm:text-sm text-white/50 mt-1">
-            Explore curated mixes, artist essentials, and personal collections
-          </p>
         </div>
 
         <Link
