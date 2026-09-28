@@ -11,6 +11,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -32,9 +34,14 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+          NEXT_PUBLIC_SAAVN_API_URL: https://saavn.sumit.co
 
       - name: Audit high and critical vulnerabilities
         run: npm audit --audit-level=high
 
       - name: Security scan
-        run: npx --yes semgrep ci --config auto
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: p/default
