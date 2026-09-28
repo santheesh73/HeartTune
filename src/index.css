@@ -910,6 +910,27 @@ input {
   height: 100vh;
   overscroll-behavior: contain;
   overflow: hidden;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.player-fullscreen::-webkit-scrollbar,
+.player-fullscreen-content-wrapper::-webkit-scrollbar,
+.player-fullscreen-main::-webkit-scrollbar,
+.player-queue-list::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+.player-fullscreen,
+.player-fullscreen-content-wrapper,
+.player-fullscreen-main,
+.player-queue-list {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
 
 .player-fullscreen-bg {
@@ -3937,6 +3958,15 @@ input {
   .player-fullscreen {
     inset: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .player-fullscreen::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   .player-queue-panel {
@@ -4466,9 +4496,18 @@ input {
       max(10px, env(safe-area-inset-top))
       14px
       max(18px, calc(12px + env(safe-area-inset-bottom)));
-    height: auto;
-    min-height: 100%;
+    height: 100%;
+    min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .player-fullscreen-content-wrapper::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   .player-fullscreen-topbar {
@@ -5265,3 +5304,36 @@ input {
     font-size: 1rem;
   }
 }
+
+/* Remove vertical scrollbar slider on mobile screens */
+@media (max-width: 900px) {
+  html,
+  body,
+  #root,
+  .app-layout,
+  .main-content,
+  .player-fullscreen,
+  .player-fullscreen *,
+  .player-queue-panel,
+  .player-queue-list {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  #root::-webkit-scrollbar,
+  .app-layout::-webkit-scrollbar,
+  .main-content::-webkit-scrollbar,
+  .player-fullscreen::-webkit-scrollbar,
+  .player-fullscreen *::-webkit-scrollbar,
+  .player-queue-panel::-webkit-scrollbar,
+  .player-queue-list::-webkit-scrollbar,
+  ::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    background: transparent !important;
+  }
+}
+

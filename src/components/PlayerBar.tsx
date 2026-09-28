@@ -380,7 +380,7 @@ export default function PlayerBar() {
                 <div className="player-fullscreen-overlay"></div>
               </div>
 
-              <div className="player-fullscreen-content-wrapper min-h-screen h-screen w-full flex flex-col justify-between">
+              <div className="player-fullscreen-content-wrapper w-full flex flex-col justify-between">
                 <div className="player-fullscreen-topbar">
                   <button
                     className="icon-btn fullscreen-minimize-btn"
@@ -397,7 +397,7 @@ export default function PlayerBar() {
                   <span className="player-fullscreen-header-spacer" aria-hidden="true" />
                 </div>
 
-                <div className="player-fullscreen-main h-screen w-full flex flex-col flex-1">
+                <div className="player-fullscreen-main w-full flex flex-col flex-1 min-h-0">
                   <div className="player-fullscreen-stage">
                     <div className="player-fullscreen-middle flex-1">
                       <motion.div
