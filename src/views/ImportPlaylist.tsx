@@ -101,14 +101,7 @@ export default function ImportPlaylist() {
 
       setMatchedTracks(results)
       setStep('preview')
-
-      // If there are ambiguous matches, focus on that tab first
-      const hasAmbiguous = results.some((r) => r.status === 'AMBIGUOUS')
-      if (hasAmbiguous) {
-        setActiveTab('ambiguous')
-      } else {
-        setActiveTab('matched')
-      }
+      setActiveTab('matched')
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'An unexpected error occurred.'
       setErrorMessage(message)
@@ -142,6 +135,18 @@ export default function ImportPlaylist() {
       }
       return updated
     })
+  }
+
+  // Accept all top guesses for ambiguous tracks with one tap
+  const handleAcceptAllAmbiguous = () => {
+    setMatchedTracks((prev) =>
+      prev.map((item) => {
+        if (item.status === 'AMBIGUOUS' && item.selectedSong) {
+          return { ...item, status: 'MATCHED' }
+        }
+        return item
+      })
+    )
   }
 
   // Handle skipping an ambiguous track
@@ -512,7 +517,7 @@ export default function ImportPlaylist() {
             </div>
 
             {/* Import Button */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button
                 onClick={handleCreatePlaylist}
                 disabled={matchedCount === 0}
@@ -527,11 +532,33 @@ export default function ImportPlaylist() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
+                  boxShadow: matchedCount > 0 ? '0 4px 14px rgba(59, 130, 246, 0.35)' : 'none',
                 }}
               >
                 <Sparkles size={18} />
-                <span>Import {matchedCount} Songs</span>
+                <span>Import {matchedCount} Matched Songs</span>
               </button>
+
+              {ambiguousCount > 0 && (
+                <button
+                  onClick={() => setActiveTab('ambiguous')}
+                  style={{
+                    padding: '12px 18px',
+                    borderRadius: 'var(--radius, 8px)',
+                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    color: '#f59e0b',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <HelpCircle size={18} />
+                  <span>Review {ambiguousCount} Uncertain</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -660,13 +687,48 @@ export default function ImportPlaylist() {
                 {ambiguousCount === 0 ? (
                   <div style={{ color: '#10b981', padding: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <CheckCircle2 size={18} />
-                    <span>All ambiguous tracks have been reviewed!</span>
+                    <span>All ambiguous tracks have been reviewed or matched!</span>
                   </div>
                 ) : (
-                  matchedTracks
-                    .map((item, originalIndex) => ({ item, originalIndex }))
-                    .filter(({ item }) => item.status === 'AMBIGUOUS')
-                    .map(({ item, originalIndex }) => (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        background: 'rgba(245, 158, 11, 0.08)',
+                        padding: '12px 16px',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(245, 158, 11, 0.2)',
+                        marginBottom: '8px',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.85rem', color: '#f59e0b' }}>
+                        {ambiguousCount} uncertain track{ambiguousCount > 1 ? 's' : ''}. Best match is pre-selected.
+                      </span>
+                      <button
+                        onClick={handleAcceptAllAmbiguous}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: '6px',
+                          background: '#10b981',
+                          color: '#fff',
+                          fontWeight: 600,
+                          fontSize: '0.82rem',
+                          border: 'none',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ✓ Accept All Top Guesses
+                      </button>
+                    </div>
+
+                    {matchedTracks
+                      .map((item, originalIndex) => ({ item, originalIndex }))
+                      .filter(({ item }) => item.status === 'AMBIGUOUS')
+                      .map(({ item, originalIndex }) => (
                       <div
                         key={item.externalTrack.externalId || `ambig-${originalIndex}`}
                         style={{
@@ -752,7 +814,8 @@ export default function ImportPlaylist() {
                           ))}
                         </div>
                       </div>
-                    ))
+                    ))}
+                  </>
                 )}
               </>
             )}
@@ -820,10 +883,42 @@ export default function ImportPlaylist() {
           <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fff', marginBottom: '8px' }}>
             Playlist Imported Successfully!
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '24px' }}>
-            Imported {finalImportedCount} of {externalPlaylist?.trackCount || 0} songs into{' '}
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '20px' }}>
+            Imported {finalImportedCount} of {externalPlaylist?.trackCount || finalImportedCount} songs into{' '}
             <strong style={{ color: '#fff' }}>"{playlistTitle}"</strong>.
           </p>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              maxWidth: '380px',
+              margin: '0 auto 24px',
+              textAlign: 'left',
+              background: 'rgba(255,255,255,0.04)',
+              padding: '16px 20px',
+              borderRadius: '12px',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981', fontSize: '0.9rem', fontWeight: 600 }}>
+              <CheckCircle2 size={16} />
+              <span>{finalImportedCount} matched automatically</span>
+            </div>
+            {matchedTracks.filter((t) => t.status === 'AMBIGUOUS').length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f59e0b', fontSize: '0.88rem' }}>
+                <AlertCircle size={16} />
+                <span>{matchedTracks.filter((t) => t.status === 'AMBIGUOUS').length} uncertain tracks skipped</span>
+              </div>
+            )}
+            {unavailableCount > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#9ca3af', fontSize: '0.88rem' }}>
+                <XCircle size={16} />
+                <span>{unavailableCount} tracks unavailable in HeartTune</span>
+              </div>
+            )}
+          </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap' }}>
             {createdPlaylistId && (

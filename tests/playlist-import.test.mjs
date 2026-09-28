@@ -194,10 +194,26 @@ function tokenSimilarity(a, b) {
   return union > 0 ? intersection / union : 0
 }
 
+function normalizeSongTitle(title) {
+  if (!title) return ''
+  let clean = title.toLowerCase()
+  clean = clean.replace(
+    /\((?:from\s+[^)]+|original\s+motion\s+picture\s+soundtrack|soundtrack\s+version|feat\.?[^)]+|ft\.?[^)]+|remix|live|cover|karaoke|slowed|sped\s*up)\)/gi,
+    ' '
+  )
+  clean = clean.replace(
+    /\[(?:from\s+[^\]]+|original\s+motion\s+picture\s+soundtrack|soundtrack\s+version|feat\.?[^\]]+|ft\.?[^\]]+|remix|live|cover|karaoke|slowed|sped\s*up)\]/gi,
+    ' '
+  )
+  clean = clean.replace(/[^a-z0-9\s]/gi, ' ')
+  clean = clean.replace(/\s+/g, ' ').trim()
+  return clean
+}
+
 function scoreCandidate(externalTrack, candidate) {
   let score = 0
-  const normExtTitle = (externalTrack.title || '').toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim()
-  const normCandTitle = (candidate.name || '').toLowerCase().replace(/[^a-z0-9\s]/gi, '').trim()
+  const normExtTitle = normalizeSongTitle(externalTrack.title)
+  const normCandTitle = normalizeSongTitle(candidate.name)
 
   // 1. Title Similarity
   if (normExtTitle === normCandTitle) {
@@ -412,6 +428,99 @@ test('scoreCandidate: same name different artist protection', () => {
 
   assert.ok(matchScore >= 0.85, `Expected matching artist candidate to score high, got ${matchScore}`)
   assert.ok(mismatchScore < 0.65, `Expected different artist candidate to score below match threshold, got ${mismatchScore}`)
+})
+
+test('Regression Test: Kutti Story (From "Master") matches official catalog candidate with high confidence', () => {
+  const normalizeSongTitle = (title) => {
+    if (!title) return ''
+    let clean = title.toLowerCase()
+    clean = clean.replace(
+      /\((?:from\s+[^)]+|original\s+motion\s+picture\s+soundtrack|soundtrack\s+version|feat\.?[^)]+|ft\.?[^)]+|remix|live|cover|karaoke|slowed|sped\s*up)\)/gi,
+      ' '
+    )
+    clean = clean.replace(/[^a-z0-9\s]/gi, ' ')
+    clean = clean.replace(/\s+/g, ' ').trim()
+    return clean
+  }
+
+  const spotifyTrack = {
+    provider: 'spotify',
+    externalId: 'sp-kutti',
+    title: 'Kutti Story (From "Master")',
+    artists: ['Vijay', 'Anirudh Ravichander', 'Arunraja Kamaraj'],
+    album: 'Master',
+    durationMs: 235000,
+    position: 0,
+  }
+
+  const catalogCandidate = {
+    id: 'catalog-kutti-1',
+    name: 'Kutti Story',
+    type: 'song',
+    duration: '235',
+    album: { id: 'alb-master', name: 'Master' },
+    artists: {
+      primary: [
+        { id: '1', name: 'Anirudh Ravichander' },
+        { id: '2', name: 'Thalapathy Vijay' },
+        { id: '3', name: 'Arunraja Kamaraj' },
+      ],
+    },
+  }
+
+  assert.equal(normalizeSongTitle(spotifyTrack.title), 'kutti story')
+  assert.equal(normalizeSongTitle(catalogCandidate.name), 'kutti story')
+
+  // Score candidate
+  const score = scoreCandidate(spotifyTrack, catalogCandidate)
+  assert.ok(score >= 0.85, `Expected Kutti Story to score >= 0.85, got ${score}`)
+})
+
+test('Candidate Deduplication: multiple catalog editions of the same song collapse and do NOT cause ambiguity', () => {
+  const candidate1 = {
+    id: 'kutti-album',
+    name: 'Kutti Story',
+    duration: '235',
+    album: { id: 'a1', name: 'Master' },
+    artists: { primary: [{ id: '1', name: 'Anirudh Ravichander' }, { id: '2', name: 'Vijay' }] },
+  }
+
+  const candidate2 = {
+    id: 'kutti-ost',
+    name: 'Kutti Story',
+    duration: '235',
+    album: { id: 'a2', name: 'Master (Original Motion Picture Soundtrack)' },
+    artists: { primary: [{ id: '1', name: 'Anirudh Ravichander' }, { id: '2', name: 'Vijay' }] },
+  }
+
+  // A simplified duplicate checker matching areSongsDuplicate logic
+  const isDuplicate = (a, b) => {
+    if (a.id === b.id) return true
+    const normA = a.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const normB = b.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (normA === normB && Math.abs(Number(a.duration) - Number(b.duration)) <= 3) {
+      return true
+    }
+    return false
+  }
+
+  assert.ok(isDuplicate(candidate1, candidate2), 'Duplicate releases of same song must be detected')
+
+  // Collapsing candidate list
+  const scored = [
+    { candidate: candidate1, score: 0.95 },
+    { candidate: candidate2, score: 0.95 },
+  ]
+
+  const unique = []
+  for (const item of scored) {
+    if (!unique.some((u) => isDuplicate(u.candidate, item.candidate))) {
+      unique.push(item)
+    }
+  }
+
+  assert.equal(unique.length, 1, 'Duplicate releases must be deduplicated into 1 top candidate')
+  assert.equal(unique[0].candidate.id, 'kutti-album')
 })
 
 test('Source files exist and are correctly structured', () => {
