@@ -25,6 +25,7 @@ import ResetPassword from './views/ResetPassword'
 import VerifyEmail from './views/VerifyEmail'
 import PlaylistDetail from './views/PlaylistDetail'
 import ArtistPage from './views/Artist'
+import ImportPlaylist from './views/ImportPlaylist'
 import { useAuth } from './hooks/useAuth'
 import AppLogoLoader from './components/AppLogoLoader'
 
@@ -36,7 +37,11 @@ function ProtectedPage({ children }: { children: React.ReactNode }) {
     return <AppLogoLoader />
   }
 
-  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace state={{ from: location.pathname }} />
+  return isAuthenticated ? (
+    <>{children}</>
+  ) : (
+    <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+  )
 }
 
 function PublicOnlyPage({ children }: { children: React.ReactNode }) {
@@ -124,6 +129,8 @@ function AppRoutes() {
         <Route path="/playlist/:id" element={<PlaylistDetail />} />
         <Route path="/album/:id" element={<AlbumPage />} />
         <Route path="/artist/:id" element={<ArtistPage />} />
+        <Route path="/import" element={<ImportPlaylist />} />
+        <Route path="/share" element={<ImportPlaylist />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

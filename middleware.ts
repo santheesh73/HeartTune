@@ -14,7 +14,7 @@ function isProtectedRoute(pathname: string) {
 function redirectToLogin(request: NextRequest) {
   const url = request.nextUrl.clone()
   url.pathname = '/login'
-  url.searchParams.set('from', request.nextUrl.pathname)
+  url.searchParams.set('from', request.nextUrl.pathname + request.nextUrl.search)
   return NextResponse.redirect(url)
 }
 
