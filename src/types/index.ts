@@ -95,6 +95,7 @@ export type Profile = ProfileRow
 export interface UserPlaylist extends PlaylistRow {
   songCount?: number
   songs?: Song[]
+  cover_images?: string[]
 }
 
 export interface RecentlyPlayedEntry extends RecentlyPlayedRow {

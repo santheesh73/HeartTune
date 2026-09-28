@@ -7,6 +7,7 @@ import { usePlaylists } from '../hooks/usePlaylists'
 import { useLanguage } from '../context/LanguageContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from './ArtworkImage'
+import PlaylistCover from './PlaylistCover'
 import PlaylistModal from './PlaylistModal'
 
 function cleanPlaylistTitle(rawTitle: string): string {
@@ -123,21 +124,14 @@ export default function YourPlaylistsSection() {
                       className="album-card-image-wrap"
                       style={{ border: '1px solid var(--border)' }}
                     >
-                      {pl.cover_image ? (
-                        <ArtworkImage
-                          src={pl.cover_image}
-                          alt={pl.name}
-                          className="album-card-image"
-                          sizes="(max-width: 640px) 130px, 175px"
-                        />
-                      ) : (
-                        <div
-                          className="album-card-image flex items-center justify-center"
-                          style={{ background: 'var(--bg-elevated)' }}
-                        >
-                          <ListMusic size={40} style={{ color: 'var(--text-muted)' }} />
-                        </div>
-                      )}
+                      <PlaylistCover
+                        name={pl.name}
+                        coverImage={pl.cover_image}
+                        coverImages={pl.cover_images}
+                        className="album-card-image"
+                        sizes="(max-width: 640px) 130px, 175px"
+                        fallbackIconSize={40}
+                      />
                     </div>
                     <h3 className="album-card-title mt-2 truncate">{pl.name}</h3>
                     <p

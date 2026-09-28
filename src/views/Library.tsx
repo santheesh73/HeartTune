@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth'
 import { usePlaylists } from '../hooks/usePlaylists'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from '../components/ArtworkImage'
+import PlaylistCover from '../components/PlaylistCover'
 import PlaylistModal from '../components/PlaylistModal'
 import { getGenericSections, type HomeSection } from '../services/recommendationService'
 import { useLanguage } from '../context/LanguageContext'
@@ -164,18 +165,14 @@ export default function Library() {
               >
                 <Link to={`/playlist/${playlist.id}`} className="album-card">
                   <div className="album-card-image-wrap" style={{ border: '1px solid var(--border)' }}>
-                    {playlist.cover_image ? (
-                      <ArtworkImage
-                        src={playlist.cover_image}
-                        alt={playlist.name}
-                        className="album-card-image"
-                        sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
-                      />
-                    ) : (
-                      <div className="album-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-elevated)' }}>
-                        <ListMusic size={48} style={{ color: 'var(--text-muted)' }} />
-                      </div>
-                    )}
+                    <PlaylistCover
+                      name={playlist.name}
+                      coverImage={playlist.cover_image}
+                      coverImages={playlist.cover_images}
+                      className="album-card-image"
+                      sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+                      fallbackIconSize={48}
+                    />
                   </div>
                   
                   <h3 className="album-card-title">{playlist.name}</h3>
