@@ -14,7 +14,6 @@ import {
   getAlbum,
   getBestAudioUrl,
   getHomeQuery,
-  getPlayableAudioUrl,
   getSongDuration,
   isPreviewClip,
   preferLanguageSongs,
@@ -37,6 +36,11 @@ import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
 import { getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
+import {
+  prefetchManager,
+  getUpcomingQueueTracks,
+  getOptimalPrefetchWindow,
+} from '../lib/player/prefetchManager'
 
 const QUEUE_STORAGE_KEY = 'hearttune_queue_state'
 
@@ -251,6 +255,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // In-memory cache for resolved stream URLs
   // Map of songId -> { url: string, song: Song, expiresAt: number }
   const streamCacheRef = useRef<Map<string, { url: string; song: Song; expiresAt: number }>>(new Map())
+  const nextShuffleIndexRef = useRef<number | null>(null)
 
   useEffect(() => {
     userRef.current = user
@@ -275,6 +280,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       repeat,
     })
   }, [currentSong, language, queue, queueIndex, repeat, shuffle, isPlaying])
+
+  // Proactively trigger next-track prefetching whenever playback starts or queue/track state changes
+  useEffect(() => {
+    if (currentSong && isPlaying) {
+      const timer = setTimeout(() => {
+        void preloadUpcomingTracksRef.current?.()
+      }, 400)
+      return () => clearTimeout(timer)
+    }
+  }, [currentSong, queue.length, queueIndex, shuffle, repeat, isPlaying])
 
   const updateDuration = useCallback((audio: HTMLAudioElement, song: Song | null) => {
     setDuration(getSongDuration(song, audio.duration))
@@ -494,16 +509,45 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return fetchPromise
   }, [])
 
-  // Proactively pre-resolves upcoming tracks in the background into streamCacheRef
+  // Proactively pre-resolves upcoming tracks in the background using prefetchManager and streamCacheRef
   const preloadUpcomingTracks = useCallback(async () => {
     try {
       const q = queueRef.current
       const idx = queueIndexRef.current
+      const cur = currentSongRef.current
+      const sh = shuffleRef.current
+      const rep = repeatRef.current
       if (!q.length) return
 
-      // Pre-resolve up to 3 upcoming songs in queue
+      // Under repeat-one, current track repeats; never prefetch current track
+      if (rep === 'one') {
+        return
+      }
+
+      // Determine dynamic prefetch window (1 on constrained network, 2 on standard)
+      const windowSize = getOptimalPrefetchWindow()
+
+      // In shuffle mode, pre-plan the upcoming shuffle track if not already planned
+      if (sh && q.length > 1) {
+        if (
+          nextShuffleIndexRef.current === null ||
+          nextShuffleIndexRef.current === idx ||
+          nextShuffleIndexRef.current >= q.length ||
+          failedTrackIdsRef.current.has(q[nextShuffleIndexRef.current]?.id)
+        ) {
+          const shuffleCandidates = q
+            .map((_, index) => index)
+            .filter((index) => index !== idx && !failedTrackIdsRef.current.has(q[index]?.id))
+          if (shuffleCandidates.length > 0) {
+            nextShuffleIndexRef.current = shuffleCandidates[Math.floor(Math.random() * shuffleCandidates.length)]
+          }
+        }
+      }
+
+      // Pre-resolve up to 3 upcoming songs in queue (constrained by windowSize)
       const targetIndices: number[] = []
       for (let offset = 1; offset <= 3; offset++) {
+        if (targetIndices.length >= windowSize) break
         let targetIdx = idx + offset
         if (targetIdx >= q.length) {
           if (repeatRef.current === 'all') {
@@ -517,9 +561,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      for (const targetIdx of targetIndices) {
-        const targetSong = q[targetIdx]
+      // If in shuffle mode, override target songs with planned shuffle candidate(s)
+      const targetSongs: Song[] = sh && q.length > 1
+        ? getUpcomingQueueTracks({
+            queue: q,
+            currentIndex: idx,
+            currentSong: cur,
+            shuffle: true,
+            repeat: rep,
+            plannedShuffleIndex: nextShuffleIndexRef.current,
+            failedTrackIds: failedTrackIdsRef.current,
+            windowSize,
+          })
+        : targetIndices.map((targetIdx) => q[targetIdx]).filter((s): s is Song => Boolean(s))
+
+      for (const targetSong of targetSongs) {
         if (!targetSong) continue
+
+        // Never prefetch active track
+        if (cur?.id && targetSong.id === cur.id) continue
 
         const cached = streamCacheRef.current.get(targetSong.id)
         if (cached && cached.expiresAt > Date.now()) continue
@@ -527,23 +587,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // If direct downloadUrl is available, cache synchronously
         if (!isPreviewClip(targetSong) && targetSong.downloadUrl?.length) {
           const directUrl = getBestAudioUrl(targetSong)
-          if (directUrl) {
+          if (directUrl && !directUrl.includes('preview.saavncdn.com')) {
             streamCacheRef.current.set(targetSong.id, {
               url: directUrl,
               song: targetSong,
               expiresAt: Date.now() + CACHE_EXPIRY,
             })
+            void prefetchManager.resolveTrack(targetSong, { isPrefetch: true }).catch(() => {})
             continue
           }
         }
 
-        // Otherwise resolve stream in background
-        void getPlayableAudioUrl(targetSong).then((playable) => {
-          streamCacheRef.current.set(targetSong.id, {
-            url: playable.url,
-            song: playable.song,
-            expiresAt: Date.now() + CACHE_EXPIRY,
-          })
+        // Deduplicated prefetch with state tracking, bounded LRU cache, and 429 backoff
+        void prefetchManager.prefetchTrack(targetSong, cur?.id).then((playable) => {
+          if (playable && playable.url) {
+            streamCacheRef.current.set(targetSong.id, {
+              url: playable.url,
+              song: playable.song,
+              expiresAt: playable.expiresAt || Date.now() + CACHE_EXPIRY,
+            })
+          }
         }).catch(() => {})
       }
 
@@ -610,14 +673,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         if (!src) {
-          // 3. Fallback to JioSaavn API network lookup
-          const playable = await getPlayableAudioUrl(song)
+          // 3. Fallback to JioSaavn API network lookup with in-flight deduplication
+          const playable = await prefetchManager.resolveTrack(song)
           resolvedSong = playable.song
           src = playable.url
           streamCacheRef.current.set(song.id, {
             url: playable.url,
             song: playable.song,
-            expiresAt: Date.now() + CACHE_EXPIRY,
+            expiresAt: playable.expiresAt || Date.now() + CACHE_EXPIRY,
           })
         }
       }
@@ -792,12 +855,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       while (attemptedIndexes.size < q.length) {
         if (sh && q.length > 1) {
-          const candidates = q
-            .map((_, index) => index)
-            .filter((index) => index !== idx && !attemptedIndexes.has(index) && !failedTrackIdsRef.current.has(q[index].id))
+          if (
+            nextShuffleIndexRef.current !== null &&
+            nextShuffleIndexRef.current !== idx &&
+            nextShuffleIndexRef.current < q.length &&
+            !attemptedIndexes.has(nextShuffleIndexRef.current) &&
+            !failedTrackIdsRef.current.has(q[nextShuffleIndexRef.current]?.id)
+          ) {
+            nextIdx = nextShuffleIndexRef.current
+            nextShuffleIndexRef.current = null
+          } else {
+            const candidates = q
+              .map((_, index) => index)
+              .filter((index) => index !== idx && !attemptedIndexes.has(index) && !failedTrackIdsRef.current.has(q[index].id))
 
-          if (!candidates.length) break
-          nextIdx = candidates[Math.floor(Math.random() * candidates.length)]
+            if (!candidates.length) break
+            nextIdx = candidates[Math.floor(Math.random() * candidates.length)]
+            nextShuffleIndexRef.current = null
+          }
         } else {
           nextIdx += 1
 
@@ -822,6 +897,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (!downloaded) {
             continue
           }
+        }
+
+        const prefetched = prefetchManager.getCache(nextSong.id)
+        if (prefetched && !prefetched.url.includes('preview.saavncdn.com')) {
+          streamCacheRef.current.set(nextSong.id, {
+            url: prefetched.url,
+            song: prefetched.song,
+            expiresAt: prefetched.expiresAt,
+          })
         }
 
         // FAST-PATH: If audio source is pre-resolved in memory or downloadUrl, transition instantly without pausing!
@@ -1354,7 +1438,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (audioRef.current) audioRef.current.volume = v
   }, [])
 
-  const toggleShuffle = useCallback(() => setShuffle((s: boolean) => !s), [])
+  const toggleShuffle = useCallback(() => {
+    nextShuffleIndexRef.current = null
+    setShuffle((s: boolean) => !s)
+  }, [])
   const toggleRepeat = useCallback(() => setRepeat((r: 'off' | 'all' | 'one') => {
     if (r === 'off') return 'all'
     if (r === 'all') return 'one'
