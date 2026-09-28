@@ -105,6 +105,12 @@ export default function SongRow({
     showQueueMessage(queued ? 'Added to queue' : 'Already in queue')
   }
 
+  const handleAddToQueue = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    const queued = addToQueue(song)
+    showQueueMessage(queued ? 'Added to queue' : 'Already in queue')
+  }
+
   const handlePlayNext = (e: React.MouseEvent) => {
     e.stopPropagation()
     playSongNext(song)
@@ -170,7 +176,13 @@ export default function SongRow({
         <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" />
         <div>
           <p className={`song-row-title ${isCurrent ? 'playing' : ''}`}>{song.name || ''}</p>
-          <p className="song-row-artist">{getArtistNames(song)}</p>
+          <p className="song-row-artist">
+            {queueMessage ? (
+              <span style={{ color: 'var(--accent, #1db954)', fontWeight: 600 }}>{queueMessage}</span>
+            ) : (
+              getArtistNames(song)
+            )}
+          </p>
         </div>
       </div>
 
@@ -226,7 +238,18 @@ export default function SongRow({
 
       {showActions && (
         <div className="song-row-actions">
-          {!compactDesktopActions || showCompactQueue ? (
+          {(!compactDesktopActions || showCompactQueue) && (
+            <button
+              className="icon-btn"
+              onClick={handleAddToQueue}
+              title="Add to queue"
+              aria-label={`Add ${song.name} to queue`}
+            >
+              <ListPlus size={18} />
+            </button>
+          )}
+
+          {!compactDesktopActions && (
             <>
               <button
                 className="icon-btn"
@@ -256,9 +279,9 @@ export default function SongRow({
                 <Plus size={18} />
               </button>
             </>
-          ) : null}
+          )}
 
-          {compactDesktopActions ? null : (
+          {!compactDesktopActions && (
             <button
               className={`icon-btn ${liked ? 'liked' : ''}`}
               onClick={(e) => {
