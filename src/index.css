@@ -133,11 +133,26 @@ input {
   }
 }
 
-/* Scrollbar */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--red-primary); }
+/* Scrollbar - Desktop only */
+@media (min-width: 901px) {
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--red-primary); }
+}
+
+.hide-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.hide-scrollbar::-webkit-scrollbar,
+.hide-scrollbar::-webkit-scrollbar-thumb,
+.hide-scrollbar::-webkit-scrollbar-track {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
 
 /* Layout */
 .app-layout {
@@ -916,19 +931,36 @@ input {
 }
 
 .player-fullscreen::-webkit-scrollbar,
+.player-fullscreen *::-webkit-scrollbar,
 .player-fullscreen-content-wrapper::-webkit-scrollbar,
+.player-fullscreen-content-wrapper *::-webkit-scrollbar,
 .player-fullscreen-main::-webkit-scrollbar,
-.player-queue-list::-webkit-scrollbar {
+.player-fullscreen-main *::-webkit-scrollbar,
+.player-queue-list::-webkit-scrollbar,
+.player-queue-list *::-webkit-scrollbar,
+.player-fullscreen::-webkit-scrollbar-thumb,
+.player-fullscreen *::-webkit-scrollbar-thumb,
+.player-fullscreen-content-wrapper::-webkit-scrollbar-thumb,
+.player-fullscreen-content-wrapper *::-webkit-scrollbar-thumb,
+.player-fullscreen-main::-webkit-scrollbar-thumb,
+.player-fullscreen-main *::-webkit-scrollbar-thumb,
+.player-queue-list::-webkit-scrollbar-thumb,
+.player-queue-list *::-webkit-scrollbar-thumb {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
   background: transparent !important;
+  opacity: 0 !important;
 }
 
 .player-fullscreen,
+.player-fullscreen *,
 .player-fullscreen-content-wrapper,
+.player-fullscreen-content-wrapper *,
 .player-fullscreen-main,
-.player-queue-list {
+.player-fullscreen-main *,
+.player-queue-list,
+.player-queue-list * {
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
@@ -3600,9 +3632,18 @@ input {
     --player-height: 80px;
   }
 
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+
   .app-layout {
     grid-template-columns: 1fr;
     grid-template-rows: var(--mobile-topbar-height) 1fr;
+    height: 100dvh;
+    height: 100vh;
+    overflow: hidden;
   }
 
   .mobile-topbar {
@@ -3735,6 +3776,20 @@ input {
     grid-column: 1;
     grid-row: 2;
     padding: 8px 8px calc(var(--mobile-bottom-nav-height) + 12px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  .main-content::-webkit-scrollbar,
+  .main-content::-webkit-scrollbar-thumb,
+  .main-content::-webkit-scrollbar-track {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    background: transparent !important;
   }
 
   .app-layout.mobile-player-active .main-content {
@@ -5305,35 +5360,91 @@ input {
   }
 }
 
-/* Remove vertical scrollbar slider on mobile screens */
+/* Comprehensive elimination of all scrollbars / sliders on mobile screens */
 @media (max-width: 900px) {
   html,
   body,
   #root,
-  .app-layout,
-  .main-content,
-  .player-fullscreen,
-  .player-fullscreen *,
-  .player-queue-panel,
-  .player-queue-list {
+  .app-layout {
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
   }
 
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
-  #root::-webkit-scrollbar,
-  .app-layout::-webkit-scrollbar,
-  .main-content::-webkit-scrollbar,
-  .player-fullscreen::-webkit-scrollbar,
-  .player-fullscreen *::-webkit-scrollbar,
-  .player-queue-panel::-webkit-scrollbar,
-  .player-queue-list::-webkit-scrollbar,
-  ::-webkit-scrollbar {
+  *,
+  *::before,
+  *::after {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  *::-webkit-scrollbar,
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-thumb,
+  *::-webkit-scrollbar-corner {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 0 !important;
+    max-height: 0 !important;
+    background: transparent !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+
+/* Also ensure .mobile-shell removes all scrollbars regardless of exact viewport media query */
+.mobile-shell,
+.mobile-shell *,
+.mobile-shell *::before,
+.mobile-shell *::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.mobile-shell *::-webkit-scrollbar,
+.mobile-shell *::-webkit-scrollbar-track,
+.mobile-shell *::-webkit-scrollbar-thumb,
+.mobile-shell *::-webkit-scrollbar-corner {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
+  background: transparent !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Also ensure touch / coarse-pointer devices never show scrollbars */
+@media (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  *::-webkit-scrollbar,
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-thumb,
+  *::-webkit-scrollbar-corner {
     display: none !important;
     width: 0 !important;
     height: 0 !important;
     background: transparent !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    border: none !important;
   }
 }
 
