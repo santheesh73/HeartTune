@@ -39,7 +39,6 @@ export default function SongRow({
   hideDesktopRemove = false,
   compactDesktopActions = false,
   showCompactQueue = false,
-  hideAddToQueue = false,
   hideHeart = false,
   removeTitle = 'Remove from playlist',
   onRemove,
@@ -105,12 +104,6 @@ export default function SongRow({
   }
 
   const handleQueueGesture = () => {
-    const queued = addToQueue(song)
-    showQueueMessage(queued ? 'Added to queue' : 'Already in queue')
-  }
-
-  const handleAddToQueue = (e: React.MouseEvent) => {
-    e.stopPropagation()
     const queued = addToQueue(song)
     showQueueMessage(queued ? 'Added to queue' : 'Already in queue')
   }
@@ -242,18 +235,7 @@ export default function SongRow({
 
       {showActions && (
         <div className="song-row-actions">
-          {(!compactDesktopActions || showCompactQueue) && !hideAddToQueue && (
-            <button
-              className="icon-btn"
-              onClick={handleAddToQueue}
-              title="Add to queue"
-              aria-label={`Add ${song.name} to queue`}
-            >
-              <ListPlus size={18} />
-            </button>
-          )}
-
-          {!compactDesktopActions && (
+          {(!compactDesktopActions || showCompactQueue) && (
             <>
               <button
                 className="icon-btn"
@@ -271,6 +253,11 @@ export default function SongRow({
               >
                 <ListEnd size={18} />
               </button>
+            </>
+          )}
+
+          {!compactDesktopActions && (
+            <>
               <button
                 className="icon-btn"
                 onClick={(e) => {
