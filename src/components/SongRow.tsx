@@ -20,6 +20,8 @@ interface SongRowProps {
   hideDesktopRemove?: boolean
   compactDesktopActions?: boolean
   showCompactQueue?: boolean
+  hideAddToQueue?: boolean
+  hideHeart?: boolean
   removeTitle?: string
   onRemove?: () => void
   onDownloadComplete?: () => void
@@ -37,6 +39,8 @@ export default function SongRow({
   hideDesktopRemove = false,
   compactDesktopActions = false,
   showCompactQueue = false,
+  hideAddToQueue = false,
+  hideHeart = false,
   removeTitle = 'Remove from playlist',
   onRemove,
   onDownloadComplete,
@@ -238,7 +242,7 @@ export default function SongRow({
 
       {showActions && (
         <div className="song-row-actions">
-          {(!compactDesktopActions || showCompactQueue) && (
+          {(!compactDesktopActions || showCompactQueue) && !hideAddToQueue && (
             <button
               className="icon-btn"
               onClick={handleAddToQueue}
@@ -278,17 +282,19 @@ export default function SongRow({
               >
                 <Plus size={18} />
               </button>
-              <button
-                className={`icon-btn ${liked ? 'liked' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void toggleLike(song)
-                }}
-                title={liked ? 'Remove from liked' : 'Like'}
-                aria-label={liked ? `Remove ${song.name} from liked` : `Like ${song.name}`}
-              >
-                <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
-              </button>
+              {!hideHeart && (
+                <button
+                  className={`icon-btn ${liked ? 'liked' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void toggleLike(song)
+                  }}
+                  title={liked ? 'Remove from liked' : 'Like'}
+                  aria-label={liked ? `Remove ${song.name} from liked` : `Like ${song.name}`}
+                >
+                  <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
+                </button>
+              )}
             </>
           )}
 
