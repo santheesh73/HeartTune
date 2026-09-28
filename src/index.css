@@ -4081,9 +4081,10 @@ input {
   }
 
   .search-bar {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     border-radius: 22px;
-    padding: 12px 14px;
+    padding: 10px 14px;
+    gap: 10px;
   }
 
   .search-bar input {
@@ -4091,21 +4092,7 @@ input {
   }
 
   .lang-select {
-    flex: 0 1 132px;
-    min-width: 0;
-    gap: 6px;
-    padding: 5px 9px;
-    min-height: 38px;
-  }
-
-  .lang-select svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .lang-select select {
-    font-size: 0.84rem;
-    padding-right: 0;
+    display: none !important;
   }
 
   .search-submit-btn {
