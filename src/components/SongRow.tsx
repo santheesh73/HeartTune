@@ -45,7 +45,7 @@ export default function SongRow({
   onDownloadComplete,
   onPlay,
 }: SongRowProps) {
-  const { playSong, addToQueue, playSongNext, playSongLater, currentSong, isPlaying, togglePlay } = usePlayer()
+  const { playSong, addToQueue, playSongNext, playSongLater, currentSong, isPlaying, togglePlay, loadingSongId } = usePlayer()
   const { isLiked, toggleLike, isDownloaded, downloadSong, downloadingIds, removeDownloaded } =
     useLibrary()
   const [swipeEnabled, setSwipeEnabled] = useState(false)
@@ -54,6 +54,7 @@ export default function SongRow({
   const queueMessageTimerRef = useRef<number | null>(null)
 
   const isCurrent = currentSong?.id === song.id
+  const isResolving = loadingSongId === song.id
   const liked = isLiked(song.id)
   const downloaded = isDownloaded(song.id)
   const downloading = downloadingIds.has(song.id)
@@ -150,7 +151,11 @@ export default function SongRow({
       </div>
 
       <span className="song-row-index">
-        {isCurrent && isPlaying ? (
+        {isResolving ? (
+          <div className="index-number flex items-center justify-center">
+            <Loader2 size={16} className="animate-spin text-rose-500" />
+          </div>
+        ) : isCurrent && isPlaying ? (
           <>
             <div className="equalizer index-number">
               <span /><span /><span />

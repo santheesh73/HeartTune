@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Play, Pause } from 'lucide-react'
+import { Play, Pause, Loader2 } from 'lucide-react'
 import type { TopResult } from '../lib/search/types'
 import type { Song, Album, Artist } from '../types'
 import { usePlayer } from '../context/PlayerContext'
@@ -13,12 +13,13 @@ interface TopResultCardProps {
 
 export default function TopResultCard({ topResult }: TopResultCardProps) {
   const navigate = useNavigate()
-  const { currentSong, isPlaying, playSong, playSongFromSearch, togglePlay } = usePlayer()
+  const { currentSong, isPlaying, playSong, playSongFromSearch, togglePlay, loadingSongId } = usePlayer()
 
   const isArtist = topResult.type === 'artist'
   const resolvedSong = (topResult.song || (topResult.type === 'song' ? (topResult.item as Song) : null)) || null
   const isSong = topResult.type === 'song' && Boolean(resolvedSong)
   const isCurrentSong = isSong && currentSong?.id === resolvedSong?.id
+  const isResolving = isSong && Boolean(resolvedSong && loadingSongId === resolvedSong.id)
 
   const songImage = resolvedSong?.image
   const albumImage = topResult.album?.image || (topResult.type === 'album' ? (topResult.item as Album)?.image : undefined)
@@ -138,7 +139,9 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.94 }}
       >
-        {isCurrentSong && isPlaying ? (
+        {isResolving ? (
+          <Loader2 size={22} className="animate-spin text-white" />
+        ) : isCurrentSong && isPlaying ? (
           <Pause size={22} fill="currentColor" />
         ) : (
           <Play size={22} fill="currentColor" style={{ marginLeft: 2 }} />

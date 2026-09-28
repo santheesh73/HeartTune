@@ -180,3 +180,36 @@ test('Simulated playback transition: getFastTrackUrl resolves immediately for so
   const result3 = simulateGetFastTrackUrl({ id: 'expired-track-789', name: 'Expired Track' }, cache)
   assert.equal(result3, null)
 })
+
+test('Gapless song switching: Current song continues playing uninterrupted until next track completes fetch', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // 1. loadingSongId state is tracked and exposed via context
+  assert.match(source, /loadingSongId:\s*string\s*\|\s*null/)
+  assert.match(source, /const\s*\[loadingSongId,\s*setLoadingSongId\]\s*=\s*useState<string\s*\|\s*null>\(null\)/)
+
+  // 2. loadAndPlay detects whether audio is currently playing before switching
+  assert.match(source, /const isCurrentAudioPlaying =/)
+  assert.match(source, /isPlayingRef\.current\s*&&/)
+  assert.match(source, /!audio\.paused/)
+
+  // 3. Current audio is NOT paused or stopped while fetching next track
+  assert.match(source, /if \(isCurrentAudioPlaying\)\s*\{\s*return false\s*\}/)
+
+  // 4. Request token prevents race condition if user rapidly clicks multiple songs
+  assert.match(source, /const reqId = \+\+switchRequestIdRef\.current/)
+  assert.match(source, /if \(switchRequestIdRef\.current !== reqId\)/)
+
+  // 5. SongRow, SongCard, and TopResultCard subscribe to loadingSongId for visual feedback
+  const songRowSrc = fs.readFileSync(path.join(ROOT, 'src/components/SongRow.tsx'), 'utf8')
+  assert.match(songRowSrc, /loadingSongId/)
+  assert.match(songRowSrc, /isResolving/)
+
+  const songCardSrc = fs.readFileSync(path.join(ROOT, 'src/components/SongCard.tsx'), 'utf8')
+  assert.match(songCardSrc, /loadingSongId/)
+  assert.match(songCardSrc, /isResolving/)
+
+  const topResultCardSrc = fs.readFileSync(path.join(ROOT, 'src/components/TopResultCard.tsx'), 'utf8')
+  assert.match(topResultCardSrc, /loadingSongId/)
+  assert.match(topResultCardSrc, /isResolving/)
+})

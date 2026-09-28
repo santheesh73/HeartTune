@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { ListPlus, Play, ListMusic, MoreVertical } from 'lucide-react'
+import { ListPlus, Play, ListMusic, MoreVertical, Loader2 } from 'lucide-react'
 import { getArtistNames } from '../api/saavn'
 import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
@@ -15,11 +15,12 @@ interface SongCardProps {
 }
 
 export function SongCard({ song, queue, index = 0, eager = false }: SongCardProps) {
-  const { playSong, addToQueue, currentSong, isPlaying } = usePlayer()
+  const { playSong, addToQueue, currentSong, isPlaying, loadingSongId } = usePlayer()
   const [queueMessage, setQueueMessage] = useState('')
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const isCurrent = currentSong?.id === song.id
+  const isResolving = loadingSongId === song.id
 
   const handleAddToQueue = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -64,7 +65,7 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
           loading={eager ? 'eager' : 'lazy'}
         />
         <motion.button
-          className={`play-overlay ${isCurrent && isPlaying ? 'playing' : ''}`}
+          className={`play-overlay ${isCurrent && isPlaying ? 'playing' : ''} ${isResolving ? 'playing opacity-100' : ''}`}
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.95 }}
           onClick={(event) => {
@@ -72,7 +73,11 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
             playSong(song, queue || [song])
           }}
         >
-          <Play size={24} fill="currentColor" />
+          {isResolving ? (
+            <Loader2 size={24} className="animate-spin text-white" />
+          ) : (
+            <Play size={24} fill="currentColor" />
+          )}
         </motion.button>
       </div>
       
