@@ -1046,17 +1046,83 @@ export async function getCuratedPlaylist(
     mass_kuthu: {
       title: 'Mass Kuthu Songs',
       description: 'High-octane thara local kuthu beats and non-stop celebration dance anthems.',
-      queries: [`mass kuthu songs${langSuffix}`, `tamil kuthu songs`, `dappan koothu songs`, `fast beat dance hits${langSuffix}`],
+      queries: [
+        'tamil kuthu',
+        'kuthu songs',
+        'marana mass',
+        'tamil mass songs',
+        'dappan koothu',
+        'thara local',
+        'Vaathi Coming',
+        'Aaluma Doluma',
+        'Arabic Kuthu',
+        'Marana Mass',
+        'Sodakku',
+        'Jalabulajangu',
+        'Verithanam',
+        'Dandanakka',
+        'Maari Thara Local',
+        'Appadi Podu',
+        'Danga Maari Oodhari',
+        'Tasakku Tasakku',
+        'Local Boys',
+        'Otha Sollaala',
+        'Naattu Koothu',
+      ],
     },
     kuthu: {
       title: 'Mass Kuthu Songs',
       description: 'High-octane thara local kuthu beats and non-stop celebration dance anthems.',
-      queries: [`mass kuthu songs${langSuffix}`, `tamil kuthu songs`, `dappan koothu songs`, `fast beat dance hits${langSuffix}`],
+      queries: [
+        'tamil kuthu',
+        'kuthu songs',
+        'marana mass',
+        'tamil mass songs',
+        'dappan koothu',
+        'thara local',
+        'Vaathi Coming',
+        'Aaluma Doluma',
+        'Arabic Kuthu',
+        'Marana Mass',
+        'Sodakku',
+        'Jalabulajangu',
+        'Verithanam',
+        'Dandanakka',
+        'Maari Thara Local',
+        'Appadi Podu',
+        'Danga Maari Oodhari',
+        'Tasakku Tasakku',
+        'Local Boys',
+        'Otha Sollaala',
+        'Naattu Koothu',
+      ],
     },
     mass_kuthu_songs: {
       title: 'Mass Kuthu Songs',
       description: 'High-octane thara local kuthu beats and non-stop celebration dance anthems.',
-      queries: [`mass kuthu songs${langSuffix}`, `tamil kuthu songs`, `dappan koothu songs`, `fast beat dance hits${langSuffix}`],
+      queries: [
+        'tamil kuthu',
+        'kuthu songs',
+        'marana mass',
+        'tamil mass songs',
+        'dappan koothu',
+        'thara local',
+        'Vaathi Coming',
+        'Aaluma Doluma',
+        'Arabic Kuthu',
+        'Marana Mass',
+        'Sodakku',
+        'Jalabulajangu',
+        'Verithanam',
+        'Dandanakka',
+        'Maari Thara Local',
+        'Appadi Podu',
+        'Danga Maari Oodhari',
+        'Tasakku Tasakku',
+        'Local Boys',
+        'Otha Sollaala',
+        'Naattu Koothu',
+      ],
     },
     melody: {
       title: 'Soulful Melodies',
@@ -1143,13 +1209,10 @@ export async function getCuratedPlaylist(
     }
   }
 
+  const filtered = strictLanguageFilter(filterFullSongs(rawSongs), language)
+  const valid = filtered.length >= 8 ? filtered : filterFullSongs(rawSongs)
   const songs = deduplicateSongList(
-    deduplicateRecommendations(
-      strictLanguageFilter(
-        filterFullSongs(rawSongs),
-        language
-      )
-    ),
+    deduplicateRecommendations(valid),
     { allowUserAddedDuplicates: false }
   ).queue
 
@@ -1183,14 +1246,44 @@ export async function getGenericSections(language: string): Promise<HomeSection[
     }
 
     const langSuffix = language === 'all' ? '' : ` ${language}`
-    const queries = [
+    const queries: Array<{
+      id: string
+      title: string
+      query: string
+      queries?: string[]
+      artist?: string
+    }> = [
       { id: 'trending', title: '🔥 Trending Now', query: `top hits${langSuffix}` },
       { id: 'anirudh', title: '⚡ Rockstar Anirudh', query: `Anirudh Ravichander hits`, artist: 'Anirudh Ravichander' },
       { id: 'arr', title: '🎼 A.R. Rahman Classics', query: `A.R. Rahman hits`, artist: 'A.R. Rahman' },
       { id: 'sai', title: '✨ Sai Abhyankkar Hits', query: `Sai Abhyankkar hits`, artist: 'Sai Abhyankkar' },
       { id: 'hiphop', title: '🔥 Hiphop Tamizha', query: `Hiphop Tamizha hits`, artist: 'Hiphop Tamizha' },
       { id: 'gv_prakash', title: '🎵 G.V. Prakash Melodies', query: `G.V. Prakash Kumar hits`, artist: 'G.V. Prakash Kumar' },
-      { id: 'mass_kuthu', title: '🥁 Mass Kuthu Songs', query: `mass kuthu songs${langSuffix}` },
+      {
+        id: 'mass_kuthu',
+        title: '🥁 Mass Kuthu Songs',
+        query: `tamil kuthu${langSuffix}`,
+        queries: [
+          'tamil kuthu',
+          'marana mass',
+          'kuthu songs',
+          'tamil mass songs',
+          'dappan koothu',
+          'thara local',
+          'Vaathi Coming',
+          'Aaluma Doluma',
+          'Arabic Kuthu',
+          'Marana Mass',
+          'Sodakku',
+          'Jalabulajangu',
+          'Verithanam',
+          'Dandanakka',
+          'Maari Thara Local',
+          'Appadi Podu',
+          'Danga Maari Oodhari',
+          'Tasakku Tasakku',
+        ],
+      },
       { id: 'melody', title: '🌸 Soulful Melodies', query: `melody songs${langSuffix}` },
       { id: 'love', title: '💖 Love Hits', query: `love songs${langSuffix}` },
       { id: 'chill', title: '🌙 Chill Vibes', query: `chill vibes${langSuffix}` },
@@ -1200,13 +1293,22 @@ export async function getGenericSections(language: string): Promise<HomeSection[
     ]
 
     const results = await Promise.all(
-      queries.map((q) => searchSongs(q.query, 1, 30).catch(() => ({ results: [] as Song[] })))
+      queries.map(async (q) => {
+        if (q.queries && q.queries.length > 0) {
+          const subResults = await Promise.all(
+            q.queries.map((subQ) => searchSongs(subQ, 1, 20).catch(() => ({ results: [] as Song[] })))
+          )
+          return { results: subResults.flatMap((r) => r.results) }
+        }
+        return searchSongs(q.query, 1, 30).catch(() => ({ results: [] as Song[] }))
+      })
     )
 
     const rawSections: HomeSection[] = queries.map((q, idx) => {
       let songs = results[idx]?.results || []
       if (q.artist) {
-        const matching = songs.filter((s) => isSongMatchingArtist(s, q.artist))
+        const targetArtist = q.artist
+        const matching = songs.filter((s) => isSongMatchingArtist(s, targetArtist))
         if (matching.length >= 4) {
           songs = matching
         }

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Heart, Download, Clock, ChevronRight, ListMusic, Plus } from 'lucide-react'
+import { Heart, Download, Clock, ChevronRight, ListMusic, Plus, DownloadCloud } from 'lucide-react'
 import { useLibrary } from '../context/LibraryContext'
 import { useAuth } from '../hooks/useAuth'
 import { usePlaylists } from '../hooks/usePlaylists'
@@ -228,22 +228,41 @@ export default function Library() {
             })}
 
             {shouldShowUserPlaylists && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: (playlists.length + filteredGenericSections.length) * 0.03 }}
-              >
-                <button 
-                  onClick={() => setIsModalOpen(true)}
-                  className="album-card w-full h-full text-left"
-                  style={{ background: 'transparent', padding: 0 }}
+              <>
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: (playlists.length + filteredGenericSections.length) * 0.03 }}
                 >
-                  <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
-                    <Plus size={48} className="text-white/40" />
-                  </div>
-                  <h3 className="album-card-title mt-3">Create Playlist</h3>
-                </button>
-              </motion.div>
+                  <button 
+                    onClick={() => setIsModalOpen(true)}
+                    className="album-card w-full h-full text-left"
+                    style={{ background: 'transparent', padding: 0 }}
+                  >
+                    <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
+                      <Plus size={48} className="text-white/40" />
+                    </div>
+                    <h3 className="album-card-title mt-3">Create Playlist</h3>
+                  </button>
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: (playlists.length + filteredGenericSections.length + 1) * 0.03 }}
+                >
+                  <Link 
+                    to="/import"
+                    className="album-card w-full h-full text-left"
+                    style={{ background: 'transparent', padding: 0, textDecoration: 'none' }}
+                  >
+                    <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
+                      <DownloadCloud size={44} className="text-white/40" />
+                    </div>
+                    <h3 className="album-card-title mt-3">Import Playlist</h3>
+                  </Link>
+                </motion.div>
+              </>
             )}
           </div>
         )}

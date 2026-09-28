@@ -768,8 +768,8 @@ export default function Search() {
                             index={i}
                             queue={songs}
                             onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
-                            compactDesktopActions
-                            showCompactQueue
+                            hideAddToQueue
+                            hideHeart
                           />
                         ))}
                       </div>
@@ -903,6 +903,7 @@ export default function Search() {
                         onPlay={(s) =>
                           playSongFromSearch ? playSongFromSearch(s, relatedSongs) : playSong(s, relatedSongs)
                         }
+                        hideAddToQueue
                       />
                     ))}
                   </div>
@@ -927,6 +928,7 @@ export default function Search() {
                   index={i}
                   queue={songs}
                   onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
+                  hideAddToQueue
                 />
               ))}
             </div>

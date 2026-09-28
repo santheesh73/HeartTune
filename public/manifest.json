@@ -22,6 +22,15 @@
   "launch_handler": {
     "client_mode": "navigate-existing"
   },
+  "share_target": {
+    "action": "/share",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "icons": [
     {
       "src": "/icons/icon-192.png",
