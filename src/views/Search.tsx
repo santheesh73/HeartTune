@@ -1,7 +1,18 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Search as SearchIcon, Music, Disc, Mic, ListMusic, Globe2, X, Sparkles } from 'lucide-react'
+import {
+  Search as SearchIcon,
+  Music,
+  Disc,
+  Mic,
+  ListMusic,
+  Globe2,
+  X,
+  Sparkles,
+  ArrowLeft,
+  PlusCircle,
+} from 'lucide-react'
 import {
   ensureMinimumSongs,
   searchSongs,
@@ -20,6 +31,7 @@ import AlbumCard from '../components/AlbumCard'
 import ArtistCard from '../components/ArtistCard'
 import PlaylistCard from '../components/PlaylistCard'
 import TopResultCard from '../components/TopResultCard'
+import AddToPlaylistModal from '../components/AddToPlaylistModal'
 import ErrorBoundary from '../components/ErrorBoundary'
 import type { TopResult, HybridSearchResponse } from '../lib/search/types'
 import { useLanguage, type AppLanguage } from '../context/LanguageContext'
@@ -138,6 +150,7 @@ function normalizeRecentSearches(value: unknown): RecentSearchItem[] {
 
 export default function Search() {
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const initialQ = params.get('q') || ''
   const [query, setQuery] = useState(initialQ)
   const [activeTab, setActiveTab] = useState<Tab>('all')
@@ -153,6 +166,8 @@ export default function Search() {
   const [searched, setSearched] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
+  const [selectedSongForPlaylist, setSelectedSongForPlaylist] = useState<Song | null>(null)
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>(() => {
     if (typeof window === 'undefined') return []
 
@@ -163,14 +178,53 @@ export default function Search() {
     }
   })
   const { language, setLanguage, languages } = useLanguage()
-  const { playSong, playSongFromSearch } = usePlayer()
+  const { playSong, playSongFromSearch, currentSong } = usePlayer()
   const searchWrapRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const searchRequestRef = useRef(0)
   const suggestionRequestRef = useRef(0)
   const lastSearchQueryRef = useRef('')
   const lastSearchLanguageRef = useRef(language)
   const { user } = useAuth()
+
+  const handleBack = useCallback(() => {
+    if (query.trim().length > 0 || searched) {
+      setQuery('')
+      setShowSuggestions(false)
+      setSearched(false)
+      setParams({}, { replace: true })
+      setSongs([])
+      setArtists([])
+      setAlbums([])
+      setPlaylists([])
+      setRelatedSongs([])
+      setTopResult(null)
+    } else {
+      navigate(-1)
+    }
+  }, [navigate, query, searched, setParams])
+
+  const handleClearQuery = useCallback(() => {
+    setQuery('')
+    setShowSuggestions(false)
+    setSearched(false)
+    setParams({}, { replace: true })
+    setSongs([])
+    setArtists([])
+    setAlbums([])
+    setPlaylists([])
+    setRelatedSongs([])
+    setTopResult(null)
+    inputRef.current?.focus()
+  }, [setParams])
+
+  const handleAddToPlaylist = useCallback((e: React.MouseEvent, song?: Song) => {
+    e.stopPropagation()
+    if (!song) return
+    setSelectedSongForPlaylist(song)
+    setIsAddToPlaylistModalOpen(true)
+  }, [])
 
   const saveRecentSearchItem = useCallback((item: RecentSearchItem) => {
     if (!item || !item.id) return
@@ -585,48 +639,65 @@ export default function Search() {
 
   return (
     <div className="page search-page">
-      <div className="search-bar-wrap" ref={searchWrapRef}>
-        <motion.form
-          className="search-bar"
-          onSubmit={handleSubmit}
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
+      <div className="search-top-header">
+        <button
+          type="button"
+          className="search-back-btn"
+          aria-label="Go back"
+          onClick={handleBack}
         >
-          <SearchIcon size={22} />
-          <input
-            type="text"
-            placeholder="Search songs, albums, artists..."
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setShowSuggestions(true)
-            }}
-            onFocus={() => query.trim() && setShowSuggestions(true)}
-            onKeyDown={handleKeyDown}
-            autoFocus
-            autoComplete="off"
-            role="combobox"
-            aria-expanded={showDropdown}
-            aria-autocomplete="list"
-          />
-          <div className="lang-select">
-            <Globe2 size={18} />
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as AppLanguage)}
-              aria-label="Select language"
-            >
-              {languages.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="submit" className="search-submit-btn" aria-label="Search">
-            <SearchIcon size={18} />
-          </button>
-        </motion.form>
+          <ArrowLeft size={24} />
+        </button>
+
+        <div className="search-bar-wrap" ref={searchWrapRef}>
+          <motion.form
+            className="search-bar"
+            onSubmit={handleSubmit}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              placeholder="What do you want to listen to?"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setShowSuggestions(true)
+              }}
+              onFocus={() => query.trim() && setShowSuggestions(true)}
+              onKeyDown={handleKeyDown}
+              autoFocus
+              autoComplete="off"
+              role="combobox"
+              aria-expanded={showDropdown}
+              aria-autocomplete="list"
+            />
+            {query.length > 0 && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                aria-label="Clear search query"
+                onClick={handleClearQuery}
+              >
+                <X size={18} />
+              </button>
+            )}
+            <div className="lang-select">
+              <Globe2 size={16} />
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as AppLanguage)}
+                aria-label="Select language"
+              >
+                {languages.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </motion.form>
 
         <AnimatePresence>
           {showDropdown && (
@@ -685,6 +756,7 @@ export default function Search() {
           )}
         </AnimatePresence>
       </div>
+    </div>
 
       {searched && (
         <div className="search-tabs">
@@ -974,58 +1046,93 @@ export default function Search() {
           style={searched ? { marginTop: '36px' } : undefined}
         >
           <div className="section-header">
-            <h2>Recent Searches</h2>
+            <h2>Recents</h2>
           </div>
           <div className="recent-search-list">
-            {recentSearches.map((item) => (
-              <div
-                key={item.id}
-                className={`recent-search-item ${
-                  (item.query || '').toLowerCase() === query.trim().toLowerCase() ? 'active' : ''
-                }`}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleRecentSearchClick(item)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    handleRecentSearchClick(item)
-                  }
-                }}
-              >
-                {item.imageUrl ? (
-                  <ArtworkImage
-                    src={item.imageUrl}
-                    fallbackSrcs={item.song?.image ? getArtworkCandidates(item.song.image, '150x150').slice(1) : []}
-                    alt={`${item.title || 'Music'} artwork`}
-                    className="recent-search-thumb"
-                    sizes="56px"
-                  />
-                ) : (
-                  <span className="recent-search-thumb fallback">
-                    <SearchIcon size={18} />
-                  </span>
-                )}
-                <span className="recent-search-copy">
-                  <strong>{item.title || item.query || 'Search'}</strong>
-                  <small>{item.subtitle || 'Search'}</small>
-                </span>
-                <button
-                  type="button"
-                  className="recent-search-remove"
-                  title="Remove from recent searches"
-                  aria-label={`Remove ${item.title || 'item'} from recent searches`}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    removeRecentSearchItem(item.id)
+            {recentSearches.map((item) => {
+              const isItemPlaying = Boolean(
+                currentSong &&
+                item.song &&
+                (currentSong.id === item.song.id ||
+                  (currentSong.name && item.song.name && currentSong.name.toLowerCase() === item.song.name.toLowerCase()))
+              )
+
+              return (
+                <div
+                  key={item.id}
+                  className={`recent-search-item ${
+                    (item.query || '').toLowerCase() === query.trim().toLowerCase() ? 'active' : ''
+                  }`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleRecentSearchClick(item)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      handleRecentSearchClick(item)
+                    }
                   }}
                 >
-                  <X size={18} />
-                </button>
-              </div>
-            ))}
+                  {item.imageUrl ? (
+                    <ArtworkImage
+                      src={item.imageUrl}
+                      fallbackSrcs={item.song?.image ? getArtworkCandidates(item.song.image, '150x150').slice(1) : []}
+                      alt={`${item.title || 'Music'} artwork`}
+                      className="recent-search-thumb"
+                      sizes="48px"
+                    />
+                  ) : (
+                    <span className="recent-search-thumb fallback">
+                      <SearchIcon size={20} />
+                    </span>
+                  )}
+                  <div className="recent-search-copy">
+                    <strong className={isItemPlaying ? 'playing' : ''}>
+                      {item.title || item.query || 'Search'}
+                    </strong>
+                    <small>{item.subtitle || 'Search'}</small>
+                  </div>
+                  <div className="recent-search-actions">
+                    {item.song && (
+                      <button
+                        type="button"
+                        className="recent-search-action-btn add-btn"
+                        title="Add to playlist"
+                        aria-label={`Add ${item.title || 'song'} to playlist`}
+                        onClick={(event) => handleAddToPlaylist(event, item.song)}
+                      >
+                        <PlusCircle size={22} strokeWidth={1.75} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="recent-search-action-btn remove-btn"
+                      title="Remove from recents"
+                      aria-label={`Remove ${item.title || 'item'} from recents`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        removeRecentSearchItem(item.id)
+                      }}
+                    >
+                      <X size={20} strokeWidth={2} />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </section>
+      )}
+
+      {isAddToPlaylistModalOpen && (
+        <AddToPlaylistModal
+          isOpen={isAddToPlaylistModalOpen}
+          onClose={() => {
+            setIsAddToPlaylistModalOpen(false)
+            setSelectedSongForPlaylist(null)
+          }}
+          song={selectedSongForPlaylist}
+        />
       )}
     </div>
   )

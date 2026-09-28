@@ -32,6 +32,22 @@ export async function createPlaylist(userId: string, input: PlaylistInput) {
   return { ...(data as UserPlaylist), songCount: 0, songs: [] }
 }
 
+function extractCleanImageUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed[parsed.length - 1]?.url || parsed[0]?.url || null
+      }
+    } catch {
+      // Ignore
+    }
+  }
+  return trimmed.startsWith('http') ? trimmed : null
+}
+
 export async function getUserPlaylists(userId: string) {
   const client = requireSupabase(supabase)
   const { data, error } = await client
@@ -49,20 +65,36 @@ export async function getUserPlaylists(userId: string) {
   const playlistIds = playlists.map((playlist) => playlist.id)
   const { data: playlistSongs, error: songsError } = await client
     .from('playlist_songs')
-    .select('playlist_id')
+    .select('playlist_id, image_url, position')
     .in('playlist_id', playlistIds)
+    .order('position', { ascending: true })
 
   assertNoSupabaseError(songsError, 'Unable to load playlist songs')
 
   const counts = new Map<string, number>()
+  const imagesByPlaylist = new Map<string, string[]>()
   ;(playlistSongs || []).forEach((item) => {
     counts.set(item.playlist_id, (counts.get(item.playlist_id) || 0) + 1)
+    const validUrl = extractCleanImageUrl(item.image_url)
+    if (validUrl) {
+      const existing = imagesByPlaylist.get(item.playlist_id) || []
+      if (existing.length < 4 && !existing.includes(validUrl)) {
+        existing.push(validUrl)
+        imagesByPlaylist.set(item.playlist_id, existing)
+      }
+    }
   })
 
-  return playlists.map((playlist) => ({
-    ...playlist,
-    songCount: counts.get(playlist.id) || 0,
-  }))
+  return playlists.map((playlist) => {
+    const songImages = imagesByPlaylist.get(playlist.id) || []
+    const derivedCover = playlist.cover_image || songImages[0] || null
+    return {
+      ...playlist,
+      cover_image: derivedCover,
+      cover_images: songImages,
+      songCount: counts.get(playlist.id) || 0,
+    }
+  })
 }
 
 export const getPlaylists = getUserPlaylists
@@ -115,8 +147,23 @@ export async function getPlaylistById(userId: string, playlistId: string) {
   const mappedSongs = (songs || []).map((item) => mapRecordToSong(item))
   const uniqueSongs = deduplicateSongList(mappedSongs, { allowUserAddedDuplicates: true }).queue
 
+  const distinctSongImages: string[] = []
+  uniqueSongs.forEach((song) => {
+    const imgUrl = Array.isArray(song.image) && song.image.length > 0
+      ? song.image[song.image.length - 1]?.url
+      : typeof song.image === 'string' ? song.image : null
+    const valid = extractCleanImageUrl(imgUrl)
+    if (valid && distinctSongImages.length < 4 && !distinctSongImages.includes(valid)) {
+      distinctSongImages.push(valid)
+    }
+  })
+
+  const derivedCover = data.cover_image || distinctSongImages[0] || null
+
   return {
     ...(data as UserPlaylist),
+    cover_image: derivedCover,
+    cover_images: distinctSongImages,
     songCount: uniqueSongs.length,
     songs: uniqueSongs,
   }
@@ -150,6 +197,21 @@ export async function addSongToPlaylist(playlistId: string, userId: string, song
   })
 
   assertNoSupabaseError(error, 'Unable to add song to playlist')
+
+  if (record.image_url) {
+    const { data: currentPl } = await client
+      .from('user_playlists')
+      .select('cover_image')
+      .eq('id', playlistId)
+      .maybeSingle()
+    if (currentPl && !currentPl.cover_image) {
+      await client
+        .from('user_playlists')
+        .update({ cover_image: record.image_url })
+        .eq('id', playlistId)
+    }
+  }
+
   await auditLog('playlist_modification', { action: 'add_song', playlistId, songId: song.id })
   return true
 }
@@ -210,6 +272,22 @@ export async function addSongsToPlaylist(playlistId: string, userId: string, son
   const { error } = await client.from('playlist_songs').insert(recordsToInsert)
 
   assertNoSupabaseError(error, 'Unable to add songs to playlist')
+
+  const firstArtwork = recordsToInsert.find((r) => r.image_url)?.image_url
+  if (firstArtwork) {
+    const { data: currentPl } = await client
+      .from('user_playlists')
+      .select('cover_image')
+      .eq('id', playlistId)
+      .maybeSingle()
+    if (currentPl && !currentPl.cover_image) {
+      await client
+        .from('user_playlists')
+        .update({ cover_image: firstArtwork })
+        .eq('id', playlistId)
+    }
+  }
+
   await auditLog('playlist_modification', { action: 'add_songs_batch', playlistId, count: newSongs.length })
   return true
 }

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import type { Playlist, UserPlaylist } from '../types'
-import ArtworkImage from './ArtworkImage'
+import PlaylistCover from './PlaylistCover'
 
 interface PlaylistCardProps {
   playlist: Playlist | UserPlaylist
@@ -21,6 +21,8 @@ export default function PlaylistCard({ playlist, index = 0 }: PlaylistCardProps)
     (isUserPlaylist ? (playlist as UserPlaylist).cover_image : '') ||
     '/images/default-album.svg'
 
+  const userCoverImages = isUserPlaylist ? (playlist as UserPlaylist).cover_images : undefined
+
   const subtitle = playlist.songCount
     ? `${playlist.songCount} songs`
     : playlist.description
@@ -36,10 +38,10 @@ export default function PlaylistCard({ playlist, index = 0 }: PlaylistCardProps)
     >
       <Link to={`/playlist/${playlist.id}`} className="album-card playlist-card">
         <div className="album-card-image-wrap">
-          <ArtworkImage
-            src={coverUrl}
-            fallbackSrcs={candidateImages.slice(1)}
-            alt={playlist.name}
+          <PlaylistCover
+            name={playlist.name}
+            coverImage={coverUrl}
+            coverImages={userCoverImages}
             className="album-card-image"
             sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
           />
