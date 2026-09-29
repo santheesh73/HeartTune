@@ -67,11 +67,11 @@ export default function LikedSongs() {
               song={song}
               index={i}
               queue={likedSongs}
-              showMobileLike
               showMobileDownload
               showMobileRemove
               compactDesktopActions
               showCompactQueue
+              hideHeart
               removeTitle="Remove from liked songs"
               onRemove={() => void toggleLike(song)}
             />

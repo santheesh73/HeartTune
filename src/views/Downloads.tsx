@@ -192,7 +192,6 @@ export default function Downloads() {
               song={entry.song}
               index={i}
               queue={songs}
-              showMobileLike
               showMobileRemove
               compactDesktopActions
               showCompactQueue
