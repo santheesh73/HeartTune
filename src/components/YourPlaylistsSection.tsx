@@ -90,7 +90,7 @@ export default function YourPlaylistsSection() {
 
         <div
           ref={sliderRef}
-          className="flex overflow-x-auto gap-3 sm:gap-4 px-4 sm:px-6 pb-2 pt-1 snap-x snap-mandatory hide-scrollbar"
+          className="flex overflow-x-auto gap-5 sm:gap-6 px-4 sm:px-6 pb-2 pt-1 snap-x snap-mandatory hide-scrollbar"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {loading && genericSections.length === 0 ? (
