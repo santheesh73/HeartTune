@@ -850,6 +850,8 @@ input {
   cursor: pointer;
   position: relative;
   user-select: none;
+  touch-action: pan-y;
+  will-change: transform;
 }
 
 .player-queue-item:hover {

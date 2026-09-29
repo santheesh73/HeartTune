@@ -1,4 +1,4 @@
-import { motion, AnimatePresence, Reorder, useDragControls } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   Play,
   Pause,
@@ -14,7 +14,6 @@ import {
   ListMusic,
   X,
   Trash2,
-  GripVertical,
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
@@ -27,6 +26,7 @@ import { getArtworkUrl } from '../utils/artwork'
 import { subscribeOpenQueue } from '../utils/queueToast'
 import type { Song } from '../types'
 import SongArtwork from './SongArtwork'
+import SortableQueueList from './SortableQueueList'
 
 const DEFAULT_THEME: SongTheme = {
   accent: 'rgb(225, 29, 72)',
@@ -34,96 +34,6 @@ const DEFAULT_THEME: SongTheme = {
   accentGlow: 'rgba(225, 29, 72, 0.34)',
   surface: 'rgb(54, 16, 24)',
   surfaceStrong: 'rgb(16, 10, 12)',
-}
-
-interface DraggableQueueItemProps {
-  song: Song
-  index: number
-  actualIndex: number
-  onPlay: () => void
-  onRemove: () => void
-  showIndex?: boolean
-}
-
-function DraggableQueueItem({
-  song,
-  index,
-  actualIndex,
-  onPlay,
-  onRemove,
-  showIndex = false,
-}: DraggableQueueItemProps) {
-  const dragControls = useDragControls()
-  const [isDragging, setIsDragging] = useState(false)
-
-  return (
-    <Reorder.Item
-      as="div"
-      value={song}
-      id={song._queueUid || `${song.id}-${actualIndex}`}
-      dragListener={false}
-      dragControls={dragControls}
-      onDragStart={() => setIsDragging(true)}
-      onDragEnd={() => setIsDragging(false)}
-      className={`player-queue-item ${isDragging ? 'is-dragging' : ''}`}
-      whileDrag={{
-        scale: 1.02,
-        boxShadow: '0 14px 35px rgba(0, 0, 0, 0.7)',
-        zIndex: 100,
-      }}
-      role="button"
-      tabIndex={0}
-      onClick={onPlay}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onPlay()
-        }
-      }}
-    >
-      <div
-        className="player-queue-drag-handle"
-        onPointerDown={(event) => {
-          event.stopPropagation()
-          dragControls.start(event)
-        }}
-        title="Drag to reorder"
-        aria-label={`Drag to reorder ${song.name}`}
-      >
-        <GripVertical size={16} />
-      </div>
-
-      {showIndex ? (
-        <span className="queue-item-index">{index + 1}</span>
-      ) : null}
-
-      <SongArtwork
-        images={song.image}
-        alt={`${song.name} album artwork`}
-        className="player-queue-thumb"
-        size="150x150"
-        songId={song.id}
-      />
-
-      <span className="player-queue-meta">
-        <strong>{song.name}</strong>
-        <small>{getArtistNames(song)}</small>
-      </span>
-
-      <button
-        type="button"
-        className="player-queue-remove"
-        title="Remove from queue"
-        aria-label={`Remove ${song.name} from queue`}
-        onClick={(event) => {
-          event.stopPropagation()
-          onRemove()
-        }}
-      >
-        <X size={16} />
-      </button>
-    </Reorder.Item>
-  )
 }
 
 export default function PlayerBar() {
@@ -452,24 +362,14 @@ export default function PlayerBar() {
                 <span>{upcomingQueue.length} songs</span>
               </div>
               {upcomingQueue.length ? (
-                <Reorder.Group
-                  as="div"
-                  axis="y"
-                  values={upcomingQueue}
+                <SortableQueueList
+                  items={upcomingQueue}
+                  queueIndex={queueIndex}
                   onReorder={handleReorderQueue}
+                  onPlaySong={(actualIndex) => playQueueAt(actualIndex)}
+                  onRemoveSong={(actualIndex) => removeFromQueue(actualIndex)}
                   className="player-queue-list"
-                >
-                  {upcomingQueue.map((song, index) => (
-                    <DraggableQueueItem
-                      key={song._queueUid || `${song.id}-${queueIndex + index + 1}`}
-                      song={song}
-                      index={index}
-                      actualIndex={queueIndex + index + 1}
-                      onPlay={() => playQueueAt(queueIndex + index + 1)}
-                      onRemove={() => removeFromQueue(queueIndex + index + 1)}
-                    />
-                  ))}
-                </Reorder.Group>
+                />
               ) : (
                 <p className="player-queue-empty">Add songs to queue from any song card or row.</p>
               )}
@@ -685,25 +585,15 @@ export default function PlayerBar() {
                         <div className="fullscreen-queue-section">
                           <h4 className="fullscreen-queue-section-title">Up Next</h4>
                           {upcomingQueue.length ? (
-                            <Reorder.Group
-                              as="div"
-                              axis="y"
-                              values={upcomingQueue}
+                            <SortableQueueList
+                              items={upcomingQueue}
+                              queueIndex={queueIndex}
                               onReorder={handleReorderQueue}
+                              onPlaySong={(actualIndex) => playQueueAt(actualIndex)}
+                              onRemoveSong={(actualIndex) => removeFromQueue(actualIndex)}
+                              showIndex
                               className="fullscreen-queue-list"
-                            >
-                              {upcomingQueue.map((song, index) => (
-                                <DraggableQueueItem
-                                  key={song._queueUid || `${song.id}-${queueIndex + index + 1}-drawer`}
-                                  song={song}
-                                  index={index}
-                                  actualIndex={queueIndex + index + 1}
-                                  showIndex
-                                  onPlay={() => playQueueAt(queueIndex + index + 1)}
-                                  onRemove={() => removeFromQueue(queueIndex + index + 1)}
-                                />
-                              ))}
-                            </Reorder.Group>
+                            />
                           ) : (
                             <p className="player-queue-empty">Your queue is empty. Add songs from any album, artist, or playlist.</p>
                           )}
