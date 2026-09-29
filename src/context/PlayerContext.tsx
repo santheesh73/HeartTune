@@ -1651,6 +1651,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const addToQueue = useCallback((song: Song) => {
     const activeSong = currentSongRef.current
     const activeQueue = queueRef.current
+    const activeIndex = queueIndexRef.current
 
     const markedSong: Song = {
       ...song,
@@ -1668,13 +1669,31 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const baseQueue = activeQueue.length ? activeQueue : [activeSong]
-    const alreadyQueued = baseQueue.some((queuedSong) => areSongsDuplicate(queuedSong, song))
 
-    if (alreadyQueued) {
+    // Do not re-add if it is already playing right now
+    if (baseQueue[activeIndex] && areSongsDuplicate(baseQueue[activeIndex], song)) {
       return false
     }
 
-    const nextQueue = [...baseQueue, markedSong]
+    // Do not duplicate if it is already the immediate next song in the queue
+    if (baseQueue[activeIndex + 1] && areSongsDuplicate(baseQueue[activeIndex + 1], song)) {
+      return false
+    }
+
+    // If the song is already present further down in the upcoming queue,
+    // remove the later occurrence so we can move it to the top ("at the up")
+    let cleanedQueue = baseQueue
+    const existingUpcomingIndex = baseQueue.findIndex(
+      (queuedSong, idx) => idx > activeIndex + 1 && areSongsDuplicate(queuedSong, song)
+    )
+    if (existingUpcomingIndex !== -1) {
+      cleanedQueue = baseQueue.filter((_, idx) => idx !== existingUpcomingIndex)
+    }
+
+    const insertIndex = Math.min(Math.max(activeIndex + 1, 0), cleanedQueue.length)
+    const nextQueue = [...cleanedQueue]
+    nextQueue.splice(insertIndex, 0, markedSong)
+
     setQueue(nextQueue)
     queueRef.current = nextQueue
     
