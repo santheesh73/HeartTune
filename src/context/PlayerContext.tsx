@@ -787,16 +787,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           return true
         } catch (err: unknown) {
           const isAbort = err instanceof Error && err.name === 'AbortError'
-          if (!isAbort) {
-            console.warn('[Player] Fast-path playback failed:', err)
+          if (isAbort) {
+            setLoadingSongId(null)
+            loadingSongIdRef.current = null
+            pendingSwitchTrackIdRef.current = null
+            if (activeFetchAbortControllerRef.current === abortController) {
+              activeFetchAbortControllerRef.current = null
+            }
+            return false
           }
-          setLoadingSongId(null)
-          loadingSongIdRef.current = null
-          pendingSwitchTrackIdRef.current = null
-          if (activeFetchAbortControllerRef.current === abortController) {
-            activeFetchAbortControllerRef.current = null
-          }
-          return false
+          console.warn('[Player] Fast-path playback failed, invalidating cache and falling back to fresh resolution:', err)
+          streamCacheRef.current.delete(song.id)
+          prefetchManager.invalidateCache?.(song.id)
         }
       }
 
@@ -1485,6 +1487,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       console.error('[Player] Audio element error encountered.')
       const activeSong = currentSongRef.current
       if (activeSong) {
+        streamCacheRef.current.delete(activeSong.id)
+        prefetchManager.invalidateCache?.(activeSong.id)
+
+        if (retryCountRef.current < 1) {
+          retryCountRef.current += 1
+          console.log(`[Player] Retrying stream load with fresh resolution for: ${activeSong.name}`)
+          void loadAndPlayRef.current(activeSong, true)
+          return
+        }
         failedTrackIdsRef.current.add(activeSong.id)
       }
       consecutiveFailuresRef.current += 1

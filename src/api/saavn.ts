@@ -264,7 +264,12 @@ export async function getSongSuggestions(query: string, limit = 8, language = 'a
   const songs = await searchSongs(query.trim(), 1, Math.max(limit * 2, 16)).catch(() => ({ results: [], total: 0 }))
   const filtered = filterFullSongs(songs.results)
   const canonical = rankSongCandidates(filtered, query.trim(), { language })
-  return preferLanguageSongs(canonical, language).slice(0, limit)
+  const topSong = canonical[0]
+  const langSorted = preferLanguageSongs(canonical, language)
+  const finalSuggestions = topSong && (!langSorted[0] || langSorted[0].id !== topSong.id)
+    ? [topSong, ...langSorted.filter((s) => s.id !== topSong.id)]
+    : langSorted
+  return finalSuggestions.slice(0, limit)
 }
 
 export function isPreviewClip(song?: Song | null) {
@@ -619,6 +624,16 @@ export function getBestAudioUrl(song: Song) {
   return urls[urls.length - 1]?.url || ''
 }
 
+export function invalidateFullSongCache(id: string) {
+  fullSongCache.delete(id)
+}
+
+export function isSongPlayable(song?: Song | null): boolean {
+  if (!song || !song.id || !song.name) return false
+  const bestUrl = getBestAudioUrl(song)
+  return Boolean(bestUrl && !bestUrl.includes('preview.saavncdn.com'))
+}
+
 export async function getPlayableAudioUrl(song: Song) {
   const resolved = await resolveFullSong(song)
   const url = getBestAudioUrl(resolved)
@@ -654,3 +669,6 @@ export function getSongDuration(song: Song | null, audioDuration = 0) {
   if (!audioDuration || !Number.isFinite(audioDuration)) return apiDuration
   return Math.max(apiDuration, audioDuration)
 }
+
+export { findSongByDuration } from '../lib/search/canonicalSongMatcher'
+

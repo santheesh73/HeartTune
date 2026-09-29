@@ -42,7 +42,7 @@ import ArtworkImage from '../components/ArtworkImage'
 import { useAuth } from '../hooks/useAuth'
 import { addSearchHistory } from '../services/searchHistoryService'
 import { executeHybridSearch } from '../lib/search/hybridSearchEngine'
-import { rankSongCandidates } from '../lib/search/canonicalSongMatcher'
+import { rankSongCandidates, ensurePlayableCandidates } from '../lib/search/canonicalSongMatcher'
 
 type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
 const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
@@ -342,7 +342,7 @@ export default function Search() {
         const apiResponse = await fetch(apiUrl)
         if (apiResponse.ok) {
           const apiJson = (await apiResponse.json()) as SearchResultPayload
-          if (apiJson.success) {
+          if (apiJson.success && (Array.isArray(apiJson.songs) || Array.isArray(apiJson.results))) {
             searchRes = apiJson
           }
         }
@@ -400,13 +400,18 @@ export default function Search() {
       }
     } catch {
       try {
-        const [s, related, a, albumSongs, art] = await Promise.all([
-          searchSongs(trimmed, 1, 24).catch(() => ({ results: [], total: 0 })),
-          searchRelatedSongs(trimmed, 16).catch(() => ({ results: [], total: 0 })),
-          searchAlbums(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
-          searchAlbumSongs(trimmed, language, 24).catch(() => []),
-          searchArtists(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
+        const settledFallback = await Promise.allSettled([
+          searchSongs(trimmed, 1, 24),
+          searchRelatedSongs(trimmed, 16),
+          searchAlbums(trimmed, 1, 12),
+          searchAlbumSongs(trimmed, language, 24),
+          searchArtists(trimmed, 1, 12),
         ])
+        const s = settledFallback[0].status === 'fulfilled' ? settledFallback[0].value : { results: [], total: 0 }
+        const related = settledFallback[1].status === 'fulfilled' ? settledFallback[1].value : { results: [], total: 0 }
+        const a = settledFallback[2].status === 'fulfilled' ? settledFallback[2].value : { results: [], total: 0 }
+        const albumSongs = settledFallback[3].status === 'fulfilled' ? settledFallback[3].value : []
+        const art = settledFallback[4].status === 'fulfilled' ? settledFallback[4].value : { results: [], total: 0 }
         const primarySongs = filterFullSongs(s.results)
         const relatedSongsList = filterFullSongs(related.results)
         const soundtrackSongs = filterFullSongs(albumSongs)
@@ -417,7 +422,8 @@ export default function Search() {
           relatedPreferred,
           16
         ).filter((song) => Boolean(song && (song.id || song.name)))
-        const finalSongs = rankSongCandidates(rawFinalSongs, trimmed, { language })
+        const ranked = rankSongCandidates(rawFinalSongs, trimmed, { language })
+        const finalSongs = await ensurePlayableCandidates(ranked, 24)
 
         if (requestId !== searchRequestRef.current) return
         setSongs(finalSongs)
