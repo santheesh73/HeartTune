@@ -261,33 +261,30 @@ export default function SongRow({
             </>
           )}
 
-          {!compactDesktopActions && (
-            <>
-              <button
-                className="icon-btn"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIsAddToPlaylistModalOpen(true)
-                }}
-                title="Add to playlist"
-                aria-label={`Add ${song.name} to playlist`}
-              >
-                <Plus size={18} />
-              </button>
-              {!hideHeart && (
-                <button
-                  className={`icon-btn ${liked ? 'liked' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    void toggleLike(song)
-                  }}
-                  title={liked ? 'Remove from liked' : 'Like'}
-                  aria-label={liked ? `Remove ${song.name} from liked` : `Like ${song.name}`}
-                >
-                  <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
-                </button>
-              )}
-            </>
+          <button
+            className="icon-btn"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsAddToPlaylistModalOpen(true)
+            }}
+            title="Add to playlist"
+            aria-label={`Add ${song.name} to playlist`}
+          >
+            <Plus size={18} />
+          </button>
+
+          {!compactDesktopActions && !hideHeart && (
+            <button
+              className={`icon-btn ${liked ? 'liked' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                void toggleLike(song)
+              }}
+              title={liked ? 'Remove from liked' : 'Like'}
+              aria-label={liked ? `Remove ${song.name} from liked` : `Like ${song.name}`}
+            >
+              <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
+            </button>
           )}
 
           {onRemove && !hideDesktopRemove ? (

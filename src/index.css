@@ -1512,9 +1512,9 @@ input {
 
   .downloads-page .song-list-header,
   .downloads-page .song-row {
-    grid-template-columns: 40px minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
-    padding-top: 12px;
-    padding-bottom: 12px;
+    grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) 72px 216px;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
 
   .downloads-page .song-row-thumb {
@@ -2541,7 +2541,7 @@ input {
 
 .song-list-header {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
+  grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) 72px 216px;
   gap: 16px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--border);
@@ -2549,16 +2549,21 @@ input {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  align-items: center;
+}
+
+.song-list-header span:first-child {
+  text-align: center;
 }
 
 .song-list-header span:nth-child(4) {
-  text-align: right;
+  text-align: left;
 }
 
 .song-row {
   position: relative;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
+  grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) 72px 216px;
   gap: 16px;
   align-items: center;
   padding: 8px 16px;
@@ -2703,7 +2708,7 @@ input {
   min-width: 0;
   font-size: 0.85rem;
   color: var(--text-muted);
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   position: relative;
@@ -2743,7 +2748,7 @@ input {
 @media (min-width: 901px) {
   .liked-page .song-list-header,
   .liked-page .song-row {
-    grid-template-columns: 40px minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
+    grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) 72px 216px;
   }
 
   .liked-page .song-row-actions {
