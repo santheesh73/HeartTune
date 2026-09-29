@@ -165,6 +165,7 @@ export default function PlayerBar() {
                   className="player-thumb mobile-mini-thumb"
                   size="150x150"
                   loading="eager"
+                  songId={currentSong.id}
                 />
                 <div className="player-track-info mobile-mini-info">
                   <p className="player-title">{currentSong.name}</p>
@@ -220,6 +221,7 @@ export default function PlayerBar() {
                   className="player-thumb"
                   size="150x150"
                   loading="eager"
+                  songId={currentSong.id}
                 />
                 <div
                   className="player-track-info"
@@ -347,7 +349,7 @@ export default function PlayerBar() {
                         }
                       }}
                     >
-                      <SongArtwork images={song.image} alt={`${song.name} album artwork`} className="player-queue-thumb" size="150x150" />
+                      <SongArtwork images={song.image} alt={`${song.name} album artwork`} className="player-queue-thumb" size="150x150" songId={song.id} />
                       <span className="player-queue-meta">
                         <strong>{song.name}</strong>
                         <small>{getArtistNames(song)}</small>
@@ -385,7 +387,7 @@ export default function PlayerBar() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             >
               <div className="player-fullscreen-bg">
-                <SongArtwork images={currentSong.image} alt="" className="player-fullscreen-bg-image" size="500x500" loading="eager" />
+                <SongArtwork images={currentSong.image} alt="" className="player-fullscreen-bg-image" size="500x500" loading="eager" songId={currentSong.id} />
                 <div className="player-fullscreen-overlay"></div>
               </div>
 
@@ -434,6 +436,7 @@ export default function PlayerBar() {
                           className="player-fullscreen-artwork"
                           size="500x500"
                           loading="eager"
+                          songId={currentSong.id}
                         />
                       </motion.div>
                     </div>

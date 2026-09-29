@@ -19,6 +19,7 @@ export interface ArtworkImageProps {
   priority?: boolean
   sizes?: string
   fallbackSrcs?: string[]
+  songId?: string
 }
 
 function ArtworkImageComponent({
@@ -28,8 +29,9 @@ function ArtworkImageComponent({
   priority = false,
   sizes = '(max-width: 640px) 96px, 200px',
   fallbackSrcs = [],
+  songId,
 }: ArtworkImageProps) {
-  const candidateKey = `${src || ''}|${fallbackSrcs.join('|')}`
+  const candidateKey = `${src || ''}|${fallbackSrcs.join('|')}|${songId || ''}`
   const candidates = useMemo(() => {
     const urls = new Set<string>()
     for (const value of [src, ...fallbackSrcs]) {
@@ -56,6 +58,20 @@ function ArtworkImageComponent({
   const [candidateIndex, setCandidateIndex] = useState(0)
   const [loaded, setLoaded] = useState(false)
   const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null)
+  const [isOfflineMode, setIsOfflineMode] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  )
+
+  useEffect(() => {
+    const handleOnline = () => setIsOfflineMode(false)
+    const handleOffline = () => setIsOfflineMode(true)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
 
   useEffect(() => {
     setCandidateIndex(0)
@@ -68,14 +84,24 @@ function ArtworkImageComponent({
     let active = true
     let createdUrl: string | null = null
 
-    if (!activeSrc || activeSrc === FALLBACK_ARTWORK_URL) {
-      setLocalBlobUrl(null)
-      return
-    }
-
     async function loadLocalArtwork() {
       try {
-        const blob = await getArtworkBlob(activeSrc)
+        // 1. Try with songId directly or activeSrc
+        let blob: Blob | null = null
+        if (songId) {
+          blob = await getArtworkBlob(activeSrc, songId)
+        }
+
+        // 2. Try candidates in priority order if not found
+        if (!blob) {
+          for (const cand of candidates) {
+            if (!active) return
+            if (!cand || cand === FALLBACK_ARTWORK_URL) continue
+            blob = await getArtworkBlob(cand, songId)
+            if (blob) break
+          }
+        }
+
         if (!active) return
 
         if (blob) {
@@ -96,11 +122,13 @@ function ArtworkImageComponent({
         URL.revokeObjectURL(createdUrl)
       }
     }
-  }, [activeSrc])
+  }, [activeSrc, candidates, songId])
+
+  const effectiveSrc = localBlobUrl || (isOfflineMode ? FALLBACK_ARTWORK_URL : activeSrc)
 
   return (
     <Image
-      src={localBlobUrl || activeSrc}
+      src={effectiveSrc}
       alt={alt}
       width={500}
       height={500}
@@ -115,6 +143,9 @@ function ArtworkImageComponent({
         setLoaded((prev) => (prev ? prev : true))
       }}
       onError={() => {
+        if (localBlobUrl || isOfflineMode) {
+          return
+        }
         setLoaded(false)
         setCandidateIndex((current) => {
           if (current + 1 < candidates.length) {

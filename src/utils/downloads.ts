@@ -90,10 +90,31 @@ export async function saveDownload(
   }
 }
 
-export async function getArtworkBlob(url: string): Promise<Blob | null> {
-  if (!url) return null
+export async function getArtworkBlob(url: string, songId?: string): Promise<Blob | null> {
+  if (!url && !songId) return null
   try {
     const db = await openDb()
+
+    // 0. If songId provided, check artwork store by song ID and song entry directly
+    if (songId) {
+      const songBlob = await new Promise<Blob | null>((resolve) => {
+        const tx = db.transaction('artwork', 'readonly')
+        const req = tx.objectStore('artwork').get(`song:${songId}`)
+        req.onsuccess = () => resolve(req.result ? req.result.blob : null)
+        req.onerror = () => resolve(null)
+      })
+      if (songBlob) return songBlob
+
+      const entry = await new Promise<DownloadedEntry | null>((resolve) => {
+        const tx = db.transaction(STORE, 'readonly')
+        const req = tx.objectStore(STORE).get(songId)
+        req.onsuccess = () => resolve(req.result || null)
+        req.onerror = () => resolve(null)
+      })
+      if (entry?.artworkBlob) return entry.artworkBlob
+    }
+
+    if (!url) return null
 
     // 1. Direct query in artwork store
     const directBlob = await new Promise<Blob | null>((resolve) => {

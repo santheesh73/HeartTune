@@ -7,7 +7,7 @@ import { useLibrary } from '../context/LibraryContext'
 import { useAuth } from '../hooks/useAuth'
 import { getSongs } from '../api/saavn'
 import { getDownloads } from '../services/downloadService'
-import { getErrorMessage } from '../services/serviceUtils'
+import { getErrorMessage, isOffline, isOfflineError } from '../services/serviceUtils'
 import { mapRecordToSong } from '../services/songRecord'
 import type { DownloadMetadata, Song } from '../types'
 import SongRow from '../components/SongRow'
@@ -56,7 +56,7 @@ export default function Downloads() {
       setEntries(nextEntries)
       setLoading(false)
 
-      if (user) {
+      if (user && !isOffline()) {
         try {
           const metadata = await getDownloads(user.id)
           const missingRecords = metadata.filter((record) => !seenIds.has(record.song_id))
@@ -74,26 +74,30 @@ export default function Downloads() {
 
             // Best-effort enrichment: try to fetch full catalog song objects to enrich images/details,
             // but NEVER let catalog API errors (e.g. 429 rate limit or offline) fail the view or hide downloads.
-            try {
-              const fullSongs = await getSongs(missingRecords.map((record) => record.song_id))
-              if (fullSongs && fullSongs.length > 0) {
-                const fullSongsById = new Map(fullSongs.map((song) => [song.id, song]))
-                const enriched = nextEntries.map((entry) => {
-                  const record = missingRecords.find((r) => r.song_id === entry.id)
-                  if (!record) return entry
-                  return {
-                    id: entry.id,
-                    song: mergeTrackedSong(record, fullSongsById.get(entry.id)),
-                  }
-                })
-                setEntries(enriched)
+            if (!isOffline()) {
+              try {
+                const fullSongs = await getSongs(missingRecords.map((record) => record.song_id))
+                if (fullSongs && fullSongs.length > 0) {
+                  const fullSongsById = new Map(fullSongs.map((song) => [song.id, song]))
+                  const enriched = nextEntries.map((entry) => {
+                    const record = missingRecords.find((r) => r.song_id === entry.id)
+                    if (!record) return entry
+                    return {
+                      id: entry.id,
+                      song: mergeTrackedSong(record, fullSongsById.get(entry.id)),
+                    }
+                  })
+                  setEntries(enriched)
+                }
+              } catch {
+                // Silently ignore catalog enrichment failure: saved metadata is already fully playable
               }
-            } catch {
-              // Silently ignore catalog enrichment failure: saved metadata is already fully playable
             }
           }
         } catch (error) {
-          setCloudError(getErrorMessage(error, 'Unable to load downloads from your account'))
+          if (!isOfflineError(error)) {
+            setCloudError(getErrorMessage(error, 'Unable to load downloads from your account'))
+          }
         }
       }
 
@@ -108,6 +112,17 @@ export default function Downloads() {
 
   useEffect(() => {
     void loadDownloads()
+
+    const handleConnectionChange = () => {
+      void loadDownloads()
+    }
+
+    window.addEventListener('online', handleConnectionChange)
+    window.addEventListener('offline', handleConnectionChange)
+    return () => {
+      window.removeEventListener('online', handleConnectionChange)
+      window.removeEventListener('offline', handleConnectionChange)
+    }
   }, [loadDownloads])
 
   const handleRemove = async (id: string) => {

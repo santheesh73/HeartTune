@@ -34,7 +34,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
-import { getDownload, updatePlaybackPosition } from '../utils/downloads'
+import { getDownload, updatePlaybackPosition, type DownloadedEntry } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
 import {
   prefetchManager,
@@ -197,6 +197,11 @@ function getFastTrackUrl(
   const cached = cache.get(song.id)
   if (cached && cached.expiresAt > Date.now() && cached.url && !cached.url.includes('preview.saavncdn.com')) {
     return { url: cached.url, resolvedSong: cached.song }
+  }
+
+  // When offline, do NOT return remote CDN URLs
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return null
   }
 
   // 2. Check if the song itself already has valid downloadUrl and is not a preview clip
@@ -603,6 +608,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const cached = streamCacheRef.current.get(targetSong.id)
         if (cached && cached.expiresAt > Date.now()) continue
 
+        // Check local downloads first (offline-ready)
+        const downloaded = await getDownload(targetSong.id)
+        if (downloaded && downloaded.blob) {
+          const blobUrl = URL.createObjectURL(downloaded.blob)
+          streamCacheRef.current.set(targetSong.id, {
+            url: blobUrl,
+            song: downloaded.song || targetSong,
+            expiresAt: Date.now() + CACHE_EXPIRY,
+          })
+          continue
+        }
+
+        // When offline, skip remote fetch for undownloaded tracks
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          continue
+        }
+
         // If direct downloadUrl is available, cache synchronously
         if (!isPreviewClip(targetSong) && targetSong.downloadUrl?.length) {
           const directUrl = getBestAudioUrl(targetSong)
@@ -666,13 +688,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const abortController = new AbortController()
       activeFetchAbortControllerRef.current = abortController
 
+      // 0. Resolve local downloaded blob first so it plays instantly offline or online!
+      const downloaded = await getDownload(song.id)
+      if (downloaded && downloaded.blob) {
+        const localBlobUrl = URL.createObjectURL(downloaded.blob)
+        streamCacheRef.current.set(song.id, {
+          url: localBlobUrl,
+          song: downloaded.song || song,
+          expiresAt: Date.now() + CACHE_EXPIRY,
+        })
+      } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setLoadingSongId(null)
+        loadingSongIdRef.current = null
+        pendingSwitchTrackIdRef.current = null
+        return false
+      }
+
       // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
       const fast = getFastTrackUrl(song, streamCacheRef.current)
       if (fast && (!isCurrentAudioPlaying || fast.url.startsWith('blob:'))) {
         try {
-          if (blobUrlRef.current) {
+          if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
             URL.revokeObjectURL(blobUrlRef.current)
             blobUrlRef.current = null
+          }
+          if (fast.url.startsWith('blob:')) {
+            blobUrlRef.current = fast.url
           }
 
           if (pendingQueueContext) {
@@ -768,11 +809,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         let resolvedBlobUrl: string | null = null
 
         // 1. Resolve local downloads first (instant, works offline)
-        const download = await getDownload(song.id)
-        if (download) {
+        const download = downloaded || (await getDownload(song.id))
+        if (download && download.blob) {
           resolvedBlobUrl = URL.createObjectURL(download.blob)
           src = resolvedBlobUrl
           resolvedSong = download.song
+          streamCacheRef.current.set(song.id, {
+            url: resolvedBlobUrl,
+            song: download.song || song,
+            expiresAt: Date.now() + CACHE_EXPIRY,
+          })
         } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
           throw new Error('Song not downloaded and device is offline')
         } else if (fast) {
@@ -1085,12 +1131,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         attemptedIndexes.add(nextIdx)
         const nextSong = q[nextIdx]
 
-        // Check if offline, skip undownloaded songs
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          const downloaded = await getDownload(nextSong.id)
-          if (!downloaded) {
-            continue
-          }
+        // Check local download first (works offline and online)
+        const downloaded = await getDownload(nextSong.id)
+        if (downloaded && downloaded.blob) {
+          const localBlobUrl = URL.createObjectURL(downloaded.blob)
+          streamCacheRef.current.set(nextSong.id, {
+            url: localBlobUrl,
+            song: downloaded.song || nextSong,
+            expiresAt: Date.now() + CACHE_EXPIRY,
+          })
+        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          continue
         }
 
         const prefetched = prefetchManager.getCache(nextSong.id)
@@ -1106,6 +1157,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const fast = getFastTrackUrl(nextSong, streamCacheRef.current)
         if (fast && audio) {
           try {
+            if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
+              URL.revokeObjectURL(blobUrlRef.current)
+              blobUrlRef.current = null
+            }
+            if (fast.url.startsWith('blob:')) {
+              blobUrlRef.current = fast.url
+            }
+
             setQueueIndex(nextIdx)
             queueIndexRef.current = nextIdx
             setCurrentSong(fast.resolvedSong)
@@ -1438,6 +1497,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const onOffline = () => {
+      // If currently playing a local downloaded track, do not pause!
+      if (blobUrlRef.current || audio.src?.startsWith('blob:')) {
+        return
+      }
       if (isPlayingRef.current) {
         audio.pause()
         setIsPlaying(false)

@@ -4,6 +4,7 @@ import { X, Mic2, Loader } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { getLyrics, LyricsData } from '../api/lyrics'
 import { parseLrc, SyncedLyricLine } from '../utils/lyrics'
+import { getDownload } from '../utils/downloads'
 
 interface LyricsPanelProps {
   isOpen: boolean
@@ -39,6 +40,25 @@ export default function LyricsPanel({ isOpen, onClose }: LyricsPanelProps) {
     setSyncedLines([])
 
     const fetchLyrics = async () => {
+      try {
+        const localDownload = await getDownload(currentSong.id)
+        if (localDownload?.lyrics && mounted) {
+          setLyricsData(localDownload.lyrics)
+          if (localDownload.lyrics.syncedLyrics) {
+            setSyncedLines(parseLrc(localDownload.lyrics.syncedLyrics))
+          }
+          setLoading(false)
+          return
+        }
+      } catch {
+        // Fall back to network
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (mounted) setLoading(false)
+        return
+      }
+
       const artistName = currentSong.artists?.primary?.[0]?.name || ''
       const data = await getLyrics(currentSong.name, artistName)
       

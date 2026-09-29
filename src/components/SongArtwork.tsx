@@ -9,6 +9,7 @@ interface SongArtworkProps {
   className: string
   size?: string
   loading?: 'eager' | 'lazy'
+  songId?: string
 }
 
 export default function SongArtwork({
@@ -17,6 +18,7 @@ export default function SongArtwork({
   className,
   size = '500x500',
   loading = 'lazy',
+  songId,
 }: SongArtworkProps) {
   const candidates = useMemo(() => getArtworkCandidates(images, size), [images, size])
   return (
@@ -27,6 +29,7 @@ export default function SongArtwork({
       className={className}
       priority={loading === 'eager'}
       sizes={size === '150x150' ? '(max-width: 640px) 56px, 150px' : '(max-width: 640px) 50vw, 240px'}
+      songId={songId}
     />
   )
 }
