@@ -23,6 +23,7 @@ import { useLibrary } from '../context/LibraryContext'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { getArtworkUrl } from '../utils/artwork'
+import { subscribeOpenQueue } from '../utils/queueToast'
 import SongArtwork from './SongArtwork'
 
 const DEFAULT_THEME: SongTheme = {
@@ -89,6 +90,17 @@ export default function PlayerBar() {
       document.body.style.overflow = ''
     }
   }, [expanded, showFullscreenQueue])
+
+  useEffect(() => {
+    return subscribeOpenQueue(() => {
+      if (isMobile) {
+        setExpanded(true)
+        setShowFullscreenQueue(true)
+      } else {
+        setShowQueue(true)
+      }
+    })
+  }, [isMobile])
 
   useEffect(() => {
     if (!currentSong) return

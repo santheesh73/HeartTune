@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Heart, Download, Loader2, Trash2, Plus, ListStart, ListEnd, ListPlus, Play, Pause } from 'lucide-react'
 import { getArtistNames } from '../api/saavn'
@@ -6,6 +6,7 @@ import { formatDuration } from '../utils/format'
 import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
+import { triggerQueueToast } from '../utils/queueToast'
 import SongArtwork from './SongArtwork'
 import AddToPlaylistModal from './AddToPlaylistModal'
 
@@ -49,9 +50,8 @@ export default function SongRow({
   const { isLiked, toggleLike, isDownloaded, downloadSong, downloadingIds, removeDownloaded } =
     useLibrary()
   const [swipeEnabled, setSwipeEnabled] = useState(false)
-  const [queueMessage, setQueueMessage] = useState('')
+  const [isOverThreshold, setIsOverThreshold] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
-  const queueMessageTimerRef = useRef<number | null>(null)
 
   const isCurrent = currentSong?.id === song.id
   const isResolving = loadingSongId === song.id
@@ -72,53 +72,43 @@ export default function SongRow({
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    const mediaQuery = window.matchMedia('(max-width: 640px) and (pointer: coarse)')
-    const updateSwipeState = (event?: MediaQueryListEvent) => {
-      setSwipeEnabled(event ? event.matches : mediaQuery.matches)
+    const updateSwipeState = () => {
+      const hasTouch = window.matchMedia('(pointer: coarse)').matches
+      const isNarrow = window.innerWidth <= 900
+      setSwipeEnabled(hasTouch || isNarrow)
     }
 
     updateSwipeState()
-    mediaQuery.addEventListener('change', updateSwipeState)
+    window.addEventListener('resize', updateSwipeState)
 
     return () => {
-      mediaQuery.removeEventListener('change', updateSwipeState)
+      window.removeEventListener('resize', updateSwipeState)
     }
   }, [])
-
-  useEffect(() => {
-    return () => {
-      if (queueMessageTimerRef.current) {
-        window.clearTimeout(queueMessageTimerRef.current)
-      }
-    }
-  }, [])
-
-  const showQueueMessage = (message: string) => {
-    setQueueMessage(message)
-    if (queueMessageTimerRef.current) {
-      window.clearTimeout(queueMessageTimerRef.current)
-    }
-    queueMessageTimerRef.current = window.setTimeout(() => {
-      setQueueMessage('')
-      queueMessageTimerRef.current = null
-    }, 1600)
-  }
 
   const handleQueueGesture = () => {
     const queued = addToQueue(song)
-    showQueueMessage(queued ? 'Added to queue' : 'Already in queue')
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(22)
+      } catch {}
+    }
+    triggerQueueToast({
+      song,
+      status: queued ? 'added' : 'already_in_queue',
+    })
   }
 
   const handlePlayNext = (e: React.MouseEvent) => {
     e.stopPropagation()
     playSongNext(song)
-    showQueueMessage('Playing Next')
+    triggerQueueToast({ song, status: 'added' })
   }
 
   const handlePlayLater = (e: React.MouseEvent) => {
     e.stopPropagation()
     playSongLater(song)
-    showQueueMessage('Added to Queue')
+    triggerQueueToast({ song, status: 'added' })
   }
 
   const handleDownload = async () => {
@@ -127,28 +117,46 @@ export default function SongRow({
   }
 
   return (
-    <motion.div
-      className={`song-row ${isCurrent ? 'active' : ''} ${swipeEnabled ? 'swipe-enabled' : ''} ${queueMessage ? 'queue-feedback' : ''} ${showMobileDownload ? 'mobile-download-row' : ''} ${showMobileRemove ? 'mobile-remove-row' : ''}`}
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: index * 0.03 }}
-      onClick={handlePlay}
-      drag={swipeEnabled ? 'x' : false}
-      dragConstraints={{ left: 0, right: 120 }}
-      dragElastic={0.08}
-      dragDirectionLock
-      dragSnapToOrigin
-      whileDrag={swipeEnabled ? { scale: 0.99 } : undefined}
-      onDragEnd={(_event, info) => {
-        if (swipeEnabled && info.offset.x >= 96) {
-          handleQueueGesture()
-        }
-      }}
-    >
-      <div className="song-row-queue-hint" aria-hidden="true">
-        <ListPlus size={16} />
-        <span>{queueMessage || 'Swipe right to queue'}</span>
+    <div className="song-row-swipe-wrapper">
+      <div
+        className={`song-row-swipe-bg ${isOverThreshold ? 'over-threshold' : ''}`}
+        aria-hidden="true"
+      >
+        <div className="song-row-swipe-icon-box">
+          <ListPlus size={22} className="song-row-swipe-icon" />
+        </div>
       </div>
+
+      <motion.div
+        className={`song-row ${isCurrent ? 'active' : ''} ${swipeEnabled ? 'swipe-enabled' : ''} ${showMobileDownload ? 'mobile-download-row' : ''} ${showMobileRemove ? 'mobile-remove-row' : ''}`}
+        initial={{ opacity: 0, x: -10 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: index * 0.03 }}
+        onClick={handlePlay}
+        drag={swipeEnabled ? 'x' : false}
+        dragConstraints={{ left: 0, right: 110 }}
+        dragElastic={0.08}
+        dragDirectionLock
+        dragSnapToOrigin
+        onDrag={(_event, info) => {
+          if (info.offset.x >= 70 && !isOverThreshold) {
+            setIsOverThreshold(true)
+            if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+              try {
+                navigator.vibrate(12)
+              } catch {}
+            }
+          } else if (info.offset.x < 70 && isOverThreshold) {
+            setIsOverThreshold(false)
+          }
+        }}
+        onDragEnd={(_event, info) => {
+          setIsOverThreshold(false)
+          if (swipeEnabled && info.offset.x >= 70) {
+            handleQueueGesture()
+          }
+        }}
+      >
 
       <span className="song-row-index">
         {isResolving ? (
@@ -178,13 +186,7 @@ export default function SongRow({
         <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} />
         <div>
           <p className={`song-row-title ${isCurrent ? 'playing' : ''}`}>{song.name || ''}</p>
-          <p className="song-row-artist">
-            {queueMessage ? (
-              <span style={{ color: 'var(--accent, #1db954)', fontWeight: 600 }}>{queueMessage}</span>
-            ) : (
-              getArtistNames(song)
-            )}
-          </p>
+          <p className="song-row-artist">{getArtistNames(song)}</p>
         </div>
       </div>
 
@@ -331,5 +333,6 @@ export default function SongRow({
         />
       )}
     </motion.div>
+  </div>
   )
 }

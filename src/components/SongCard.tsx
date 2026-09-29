@@ -4,6 +4,7 @@ import { getArtistNames } from '../api/saavn'
 import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import React, { useState } from 'react'
+import { triggerQueueToast } from '../utils/queueToast'
 import SongArtwork from './SongArtwork'
 import AddToPlaylistModal from './AddToPlaylistModal'
 
@@ -24,8 +25,13 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
 
   const handleAddToQueue = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    setQueueMessage(addToQueue(song) ? 'Added to queue' : 'Already in queue')
+    const queued = addToQueue(song)
+    setQueueMessage(queued ? 'Added to queue' : 'Already in queue')
     window.setTimeout(() => setQueueMessage(''), 1500)
+    triggerQueueToast({
+      song,
+      status: queued ? 'added' : 'already_in_queue',
+    })
   }
 
   return (

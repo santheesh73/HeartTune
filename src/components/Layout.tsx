@@ -9,6 +9,7 @@ import { usePlayer } from '../context/PlayerContext'
 import { useIsMobile } from '../hooks/useIsMobile'
 import LanguageChanger from './LanguageChanger'
 import ErrorBoundary from './ErrorBoundary'
+import QueueConfirmationToast from './QueueConfirmationToast'
 
 export default function Layout() {
   const isMobile = useIsMobile()
@@ -79,6 +80,7 @@ export default function Layout() {
       </main>
       <PlayerBar />
       {isMobile ? <MobileBottomNav /> : null}
+      <QueueConfirmationToast />
     </div>
   )
 }
