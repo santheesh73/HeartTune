@@ -13,6 +13,7 @@ import {
   Minimize2,
   ListMusic,
   X,
+  Trash2,
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
@@ -44,6 +45,7 @@ export default function PlayerBar() {
     repeat,
     playQueueAt,
     removeFromQueue,
+    clearQueue,
     togglePlay,
     playNext,
     playPrev,
@@ -60,6 +62,7 @@ export default function PlayerBar() {
   const [prevVolume, setPrevVolume] = useState(volume)
   const [theme, setTheme] = useState<SongTheme>(DEFAULT_THEME)
   const [showQueue, setShowQueue] = useState(false)
+  const [showFullscreenQueue, setShowFullscreenQueue] = useState(false)
 
   const image = currentSong ? getArtworkUrl(currentSong.image, '150x150') : ''
   const fullscreenImage = currentSong ? getArtworkUrl(currentSong.image, '500x500') : image
@@ -69,7 +72,13 @@ export default function PlayerBar() {
     if (!expanded) return
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setExpanded(false)
+      if (event.key === 'Escape') {
+        if (showFullscreenQueue) {
+          setShowFullscreenQueue(false)
+        } else {
+          setExpanded(false)
+        }
+      }
     }
 
     window.addEventListener('keydown', onKeyDown)
@@ -79,7 +88,7 @@ export default function PlayerBar() {
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = ''
     }
-  }, [expanded])
+  }, [expanded, showFullscreenQueue])
 
   useEffect(() => {
     if (!currentSong) return
@@ -384,7 +393,10 @@ export default function PlayerBar() {
                 <div className="player-fullscreen-topbar">
                   <button
                     className="icon-btn fullscreen-minimize-btn"
-                    onClick={() => setExpanded(false)}
+                    onClick={() => {
+                      setExpanded(false)
+                      setShowFullscreenQueue(false)
+                    }}
                     title="Minimize player"
                     aria-label="Minimize player"
                   >
@@ -394,7 +406,17 @@ export default function PlayerBar() {
                     <p className="kicker">Playing From:</p>
                     <p className="context">HeartTune</p>
                   </div>
-                  <span className="player-fullscreen-header-spacer" aria-hidden="true" />
+                  <button
+                    className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
+                    onClick={() => setShowFullscreenQueue((v) => !v)}
+                    title={showFullscreenQueue ? 'Close queue' : 'View queue'}
+                    aria-label={showFullscreenQueue ? 'Close queue' : 'View queue'}
+                  >
+                    <ListMusic size={22} color="white" />
+                    {upcomingQueue.length > 0 && (
+                      <span className="fullscreen-queue-badge">{upcomingQueue.length}</span>
+                    )}
+                  </button>
                 </div>
 
                 <div className="player-fullscreen-main w-full flex flex-col flex-1 min-h-0">
@@ -481,56 +503,134 @@ export default function PlayerBar() {
                         <Repeat size={24} />
                       </button>
                     </div>
-
-                    <div className="player-fullscreen-queue">
-                      <div className="player-queue-header">
-                        <span>Up Next</span>
-                        <span>{upcomingQueue.length} songs</span>
-                      </div>
-                      {upcomingQueue.length ? (
-                        <div className="player-queue-list fullscreen">
-                          {upcomingQueue.map((song, index) => (
-                            <div
-                              key={`${song.id}-${queueIndex + index + 1}-fullscreen`}
-                              className="player-queue-item"
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => playQueueAt(queueIndex + index + 1)}
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter' || event.key === ' ') {
-                                  event.preventDefault()
-                                  playQueueAt(queueIndex + index + 1)
-                                }
-                              }}
-                            >
-                              <SongArtwork images={song.image} alt={`${song.name} album artwork`} className="player-queue-thumb" size="150x150" />
-                              <span className="player-queue-meta">
-                                <strong>{song.name}</strong>
-                                <small>{getArtistNames(song)}</small>
-                              </span>
-                              <button
-                                type="button"
-                                className="player-queue-remove"
-                                title="Remove from queue"
-                                aria-label={`Remove ${song.name} from queue`}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  removeFromQueue(queueIndex + index + 1)
-                                }}
-                              >
-                                <X size={16} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="player-queue-empty">Your queue will appear here.</p>
-                      )}
-                    </div>
-
                   </div>
                 </div>
               </div>
+
+              <AnimatePresence>
+                {showFullscreenQueue && (
+                  <>
+                    <motion.div
+                      className="player-fullscreen-queue-backdrop"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      onClick={() => setShowFullscreenQueue(false)}
+                    />
+                    <motion.aside
+                      className="player-fullscreen-queue-drawer"
+                      initial={{ x: '100%' }}
+                      animate={{ x: 0 }}
+                      exit={{ x: '100%' }}
+                      transition={{ type: 'spring', damping: 28, stiffness: 240 }}
+                    >
+                      <div className="fullscreen-queue-drawer-header">
+                        <div className="flex items-center gap-2">
+                          <ListMusic size={20} className="text-[var(--color-primary)]" />
+                          <h3 className="text-base font-bold text-white">Queue</h3>
+                          <span className="fullscreen-queue-pill-count">
+                            {upcomingQueue.length} {upcomingQueue.length === 1 ? 'song' : 'songs'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {upcomingQueue.length > 0 && (
+                            <button
+                              type="button"
+                              className="fullscreen-queue-clear-btn"
+                              onClick={clearQueue}
+                              title="Clear queue"
+                            >
+                              <Trash2 size={14} />
+                              <span>Clear</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="icon-btn fullscreen-queue-close-btn"
+                            onClick={() => setShowFullscreenQueue(false)}
+                            title="Close queue"
+                            aria-label="Close queue"
+                          >
+                            <X size={18} color="white" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="fullscreen-queue-drawer-content">
+                        {/* Now Playing Section */}
+                        <div className="fullscreen-queue-section">
+                          <h4 className="fullscreen-queue-section-title">Now Playing</h4>
+                          <div className="fullscreen-queue-item current">
+                            <SongArtwork
+                              images={currentSong.image}
+                              alt={`${currentSong.name} album artwork`}
+                              className="player-queue-thumb"
+                              size="150x150"
+                            />
+                            <span className="player-queue-meta">
+                              <strong className="text-[var(--color-primary)]">{currentSong.name}</strong>
+                              <small>{getArtistNames(currentSong)}</small>
+                            </span>
+                            <div className="equalizer small">
+                              <span /><span /><span />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Up Next Section */}
+                        <div className="fullscreen-queue-section">
+                          <h4 className="fullscreen-queue-section-title">Up Next</h4>
+                          {upcomingQueue.length ? (
+                            <div className="fullscreen-queue-list">
+                              {upcomingQueue.map((song, index) => (
+                                <div
+                                  key={`${song.id}-${queueIndex + index + 1}-drawer`}
+                                  className="player-queue-item"
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => playQueueAt(queueIndex + index + 1)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter' || event.key === ' ') {
+                                      event.preventDefault()
+                                      playQueueAt(queueIndex + index + 1)
+                                    }
+                                  }}
+                                >
+                                  <span className="queue-item-index">{index + 1}</span>
+                                  <SongArtwork
+                                    images={song.image}
+                                    alt={`${song.name} album artwork`}
+                                    className="player-queue-thumb"
+                                    size="150x150"
+                                  />
+                                  <span className="player-queue-meta">
+                                    <strong>{song.name}</strong>
+                                    <small>{getArtistNames(song)}</small>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="player-queue-remove"
+                                    title="Remove from queue"
+                                    aria-label={`Remove ${song.name} from queue`}
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      removeFromQueue(queueIndex + index + 1)
+                                    }}
+                                  >
+                                    <X size={16} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="player-queue-empty">Your queue is empty. Add songs from any album, artist, or playlist.</p>
+                          )}
+                        </div>
+                      </div>
+                    </motion.aside>
+                  </>
+                )}
+              </AnimatePresence>
             </motion.div>
           )}
         </AnimatePresence>
