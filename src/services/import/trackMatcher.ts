@@ -11,6 +11,7 @@ import {
   haveOverlappingArtists,
   areSongsDuplicate,
 } from '../../lib/utils/queueDeduplication'
+import { scoreSongCandidate } from '../../lib/search/canonicalSongMatcher'
 
 /**
  * Calculates string similarity using Jaccard token overlap.
@@ -169,6 +170,7 @@ export async function matchSingleTrack(
 ): Promise<MatchedTrackItem> {
   const normTitle = normalizeSongTitle(externalTrack.title)
   const primaryArtist = externalTrack.artists[0] || ''
+  const primaryQuery = `${normTitle} ${primaryArtist}`.trim()
   const cacheKey = `${normTitle}::${primaryArtist.toLowerCase().trim()}`
 
   try {
@@ -178,7 +180,6 @@ export async function matchSingleTrack(
       candidates = searchCache.get(cacheKey)!
     } else {
       // 1. Primary query: clean normalized title + primary artist
-      const primaryQuery = `${normTitle} ${primaryArtist}`.trim()
       let searchResult = await searchSongs(primaryQuery, 1, 25)
       candidates = searchResult.results || []
 
@@ -203,12 +204,22 @@ export async function matchSingleTrack(
       }
     }
 
-    // Score all candidates
+    // Score all candidates using canonicalSongMatcher + scoreCandidate
     const scored = candidates
-      .map((candidate) => ({
-        candidate,
-        score: scoreCandidate(externalTrack, candidate),
-      }))
+      .map((candidate, sourceRank) => {
+        const canonicalResult = scoreSongCandidate(candidate, primaryQuery, {
+          knownArtist: primaryArtist,
+          knownAlbum: externalTrack.album,
+          knownDurationSec: externalTrack.durationMs ? Math.round(externalTrack.durationMs / 1000) : undefined,
+          sourceRank,
+        })
+        const importScore = scoreCandidate(externalTrack, candidate)
+        const blendedScore = 0.5 * importScore + 0.5 * canonicalResult.totalScore
+        return {
+          candidate,
+          score: blendedScore,
+        }
+      })
       .sort((a, b) => b.score - a.score)
 
     // Deduplicate candidates so multiple releases/albums of the SAME song don't compete
