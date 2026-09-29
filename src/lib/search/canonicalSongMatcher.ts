@@ -6,6 +6,7 @@ import {
   type AlternateVersionType,
 } from '../recommendation/deduplication/songIdentity'
 import { getAllArtistTokens, haveOverlappingArtists } from '../utils/queueDeduplication'
+import { isSongPlayable, getSongs, resolvePlayableSong } from '../../api/saavn'
 
 export type VersionIntentType = AlternateVersionType | 'original'
 
@@ -235,6 +236,27 @@ export function scoreSongCandidate(
     }
   }
 
+  // Check if query is an artist search (e.g. "Arijit Singh")
+  const isPureArtistQuery =
+    (normCandPrimary && normCandPrimary === normQuery) ||
+    candArtistTokens.some((tok) => tok === normQuery && tok.length >= 3) ||
+    (queryTokens.length > 0 && queryTokens.every((tok) => candArtistTokens.some((ca) => ca.includes(tok))))
+
+  if (isPureArtistQuery) {
+    // When searching an artist, the song by that artist is highly relevant
+    titleScore = Math.max(titleScore, 0.85)
+    artistScore = 1.0
+    reasons.push('Artist search match')
+  } else if (
+    (normQuery.includes(normCandCoreTitle) || normCandCoreTitle.includes(normQuery)) &&
+    (queryContainsCandidateArtist || (normCandPrimary && normQuery.includes(normCandPrimary)))
+  ) {
+    // Both title AND artist are matched in the compound query
+    titleScore = Math.max(titleScore, 0.95)
+    artistScore = 1.0
+    reasons.push('Compound artist and title match')
+  }
+
   // 3. Version & Originality Analysis (0.20 weight)
   const versionAnalysis = analyzeTrackVersion(candidate)
   const isCover = isCoverRecording(candidate)
@@ -379,7 +401,11 @@ export function buildRecordingSignature(song: Song, detectedVersion = 'orig'): s
   const normTitle = normalizeSongTitle(song.name)
   const primaryArtist = normalizeArtistName(song.artists?.primary?.[0]?.name || '')
   const durBucket = Math.round((Number(song.duration) || 0) / 4)
-  return `${normTitle}::${primaryArtist}::${durBucket}::${detectedVersion}`
+  if (detectedVersion !== 'orig') {
+    const rawNorm = normalizeSearchText(song.name)
+    return `${rawNorm}::${primaryArtist}::${detectedVersion}`
+  }
+  return `${normTitle}::${primaryArtist}::${durBucket}::orig`
 }
 
 /**
@@ -438,6 +464,83 @@ export function rankSongCandidates(
   }
 
   return deduplicated
+}
+
+/**
+ * Validates search candidates and ensures each returned track has a valid playable audio stream.
+ * Automatically resolves missing audio sources in batch via getSongs(missingIds) or resolvePlayableSong.
+ * Safely excludes unplayable or broken tracks so search results are 100% playable.
+ */
+export async function ensurePlayableCandidates(
+  candidates: Song[],
+  maxResolve = 30
+): Promise<Song[]> {
+  if (!candidates || !candidates.length) return []
+
+  const result: Song[] = []
+  const needResolution: Song[] = []
+
+  for (const song of candidates) {
+    if (isSongPlayable(song)) {
+      result.push(song)
+    } else {
+      needResolution.push(song)
+    }
+  }
+
+  // If some candidates lack verified audio streams, batch resolve them
+  if (needResolution.length > 0) {
+    const targetSlice = needResolution.slice(0, maxResolve)
+    const missingIds = targetSlice.map((s) => s.id).filter(Boolean)
+
+    if (missingIds.length > 0) {
+      try {
+        const resolvedList = await getSongs(missingIds)
+        const resolvedMap = new Map<string, Song>()
+        for (const r of resolvedList) {
+          if (r && r.id && isSongPlayable(r)) {
+            resolvedMap.set(r.id, r)
+          }
+        }
+
+        for (const originalSong of targetSlice) {
+          const resolved = resolvedMap.get(originalSong.id)
+          if (resolved) {
+            result.push({
+              ...originalSong,
+              ...resolved,
+              downloadUrl: resolved.downloadUrl,
+              duration: resolved.duration || originalSong.duration,
+            })
+          } else {
+            // Try single track fallback resolution
+            try {
+              const single = await resolvePlayableSong(originalSong)
+              if (isSongPlayable(single)) {
+                result.push(single)
+              }
+            } catch {
+              // Genuinely unplayable, exclude from search results
+            }
+          }
+        }
+      } catch {
+        // Batch lookup failed, try individual fallback
+        for (const originalSong of targetSlice.slice(0, 10)) {
+          try {
+            const single = await resolvePlayableSong(originalSong)
+            if (isSongPlayable(single)) {
+              result.push(single)
+            }
+          } catch {
+            // Exclude unplayable
+          }
+        }
+      }
+    }
+  }
+
+  return result
 }
 
 // In-flight promise cache to prevent duplicate concurrent searches for identical queries

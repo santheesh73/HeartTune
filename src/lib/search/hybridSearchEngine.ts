@@ -20,7 +20,7 @@ import { getRecentlyPlayed } from '../../services/recentlyPlayedService'
 import { getLikedSongs } from '../../services/likedSongsService'
 import { searchPlaylistsWithTracks } from './playlistSearch'
 import { findRelatedSongs } from './relatedSongsEngine'
-import { rankSongCandidates, deduplicateInFlightRequest } from './canonicalSongMatcher'
+import { rankSongCandidates, deduplicateInFlightRequest, ensurePlayableCandidates } from './canonicalSongMatcher'
 
 export interface HybridSearchOptions {
   query: string
@@ -270,7 +270,9 @@ async function executeHybridSearchInternal(
   const rawSongs = ranked.map((r) => r.song)
   // Ensure canonical ranking order and deduplicate duplicate releases of the exact same recording
   const canonicalSongs = rankSongCandidates(rawSongs, trimmed, { language })
-  const songs = preferLanguageSongs(canonicalSongs, language).slice(0, limit)
+  // Verify and ensure every candidate has a valid playable audio stream
+  const playableSongs = await ensurePlayableCandidates(canonicalSongs, Math.max(limit, 30))
+  const songs = preferLanguageSongs(playableSongs, language).slice(0, limit)
 
   // 7. Playlist Discovery (metadata + track-matching) and Related Songs in parallel
   const [playlists, relatedSongResults] = await Promise.all([

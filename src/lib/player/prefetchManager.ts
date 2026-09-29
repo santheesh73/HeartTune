@@ -308,6 +308,14 @@ export class PrefetchManager {
   }
 
   /**
+   * Invalidate cached entry for a song (e.g. if the audio URL expired or failed).
+   */
+  invalidateCache(songId: string) {
+    this.cache.delete(songId)
+    this.states.delete(songId)
+  }
+
+  /**
    * Resolves a track's audio source using the existing HeartTune resolution pipeline.
    * Automatically deduplicates in-flight requests and reads/writes the bounded prefetch cache.
    *

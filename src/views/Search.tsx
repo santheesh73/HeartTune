@@ -42,7 +42,7 @@ import ArtworkImage from '../components/ArtworkImage'
 import { useAuth } from '../hooks/useAuth'
 import { addSearchHistory } from '../services/searchHistoryService'
 import { executeHybridSearch } from '../lib/search/hybridSearchEngine'
-import { rankSongCandidates } from '../lib/search/canonicalSongMatcher'
+import { rankSongCandidates, ensurePlayableCandidates } from '../lib/search/canonicalSongMatcher'
 
 type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
 const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
@@ -342,7 +342,7 @@ export default function Search() {
         const apiResponse = await fetch(apiUrl)
         if (apiResponse.ok) {
           const apiJson = (await apiResponse.json()) as SearchResultPayload
-          if (apiJson.success) {
+          if (apiJson.success && (Array.isArray(apiJson.songs) || Array.isArray(apiJson.results))) {
             searchRes = apiJson
           }
         }
@@ -417,7 +417,8 @@ export default function Search() {
           relatedPreferred,
           16
         ).filter((song) => Boolean(song && (song.id || song.name)))
-        const finalSongs = rankSongCandidates(rawFinalSongs, trimmed, { language })
+        const ranked = rankSongCandidates(rawFinalSongs, trimmed, { language })
+        const finalSongs = await ensurePlayableCandidates(ranked, 24)
 
         if (requestId !== searchRequestRef.current) return
         setSongs(finalSongs)

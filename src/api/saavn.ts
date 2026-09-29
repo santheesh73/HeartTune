@@ -619,6 +619,16 @@ export function getBestAudioUrl(song: Song) {
   return urls[urls.length - 1]?.url || ''
 }
 
+export function invalidateFullSongCache(id: string) {
+  fullSongCache.delete(id)
+}
+
+export function isSongPlayable(song?: Song | null): boolean {
+  if (!song || !song.id || !song.name) return false
+  const bestUrl = getBestAudioUrl(song)
+  return Boolean(bestUrl && !bestUrl.includes('preview.saavncdn.com'))
+}
+
 export async function getPlayableAudioUrl(song: Song) {
   const resolved = await resolveFullSong(song)
   const url = getBestAudioUrl(resolved)

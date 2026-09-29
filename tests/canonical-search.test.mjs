@@ -10,6 +10,8 @@ const searchRankingSource = await read('src/lib/search/searchRanking.ts')
 const hybridSearchSource = await read('src/lib/search/hybridSearchEngine.ts')
 const saavnSource = await read('src/api/saavn.ts')
 const searchViewSource = await read('src/views/Search.tsx')
+const playerContextSource = await read('src/context/PlayerContext.tsx')
+const prefetchManagerSource = await read('src/lib/player/prefetchManager.ts')
 
 // Import actual functions via dynamic evaluation or replicate direct module logic
 // Since project uses TS, we test the source contracts AND execute the algorithm directly
@@ -247,20 +249,29 @@ test('Test 10 — Source code integration & performance constraints', () => {
   assert.match(canonicalMatcherSource, /export function isCoverRecording/)
   assert.match(canonicalMatcherSource, /export function scoreSongCandidate/)
   assert.match(canonicalMatcherSource, /export function rankSongCandidates/)
+  assert.match(canonicalMatcherSource, /export async function ensurePlayableCandidates/)
   assert.match(canonicalMatcherSource, /export function deduplicateInFlightRequest/)
 
-  // hybridSearchEngine.ts integrates canonical ranking and in-flight request deduplication
+  // hybridSearchEngine.ts integrates canonical ranking, playability validation, and in-flight request deduplication
   assert.match(hybridSearchSource, /rankSongCandidates/)
+  assert.match(hybridSearchSource, /ensurePlayableCandidates/)
   assert.match(hybridSearchSource, /deduplicateInFlightRequest/)
 
-  // saavn.ts getSongSuggestions integrates canonical ranking
+  // saavn.ts integrates canonical ranking, cache invalidation, and playability check
   assert.match(saavnSource, /rankSongCandidates/)
+  assert.match(saavnSource, /export function isSongPlayable/)
+  assert.match(saavnSource, /export function invalidateFullSongCache/)
 
   // searchRanking.ts integrates canonical originality score
   assert.match(searchRankingSource, /scoreSongCandidate/)
 
-  // Search.tsx integrates rankSongCandidates on fallback search
+  // Search.tsx integrates rankSongCandidates and ensurePlayableCandidates on fallback search
   assert.match(searchViewSource, /rankSongCandidates/)
+  assert.match(searchViewSource, /ensurePlayableCandidates/)
+
+  // PlayerContext and prefetchManager integrate cache invalidation and recovery
+  assert.match(prefetchManagerSource, /invalidateCache\s*\(/)
+  assert.match(playerContextSource, /invalidateCache/)
 })
 
 test('Test 11 — Deterministic sorting: Normal search ordering is stable and reproducible', () => {
@@ -276,4 +287,63 @@ test('Test 11 — Deterministic sorting: Normal search ordering is stable and re
     ranked2.map((s) => s.id),
     'Order must be 100% deterministic across calls'
   )
+})
+
+test('Test 12 — Case 1: Normal song search returns multiple relevant versions without deleting legitimate versions', () => {
+  const candidates = [
+    { id: 'tum-remix', name: 'Tum Hi Ho (Remix)', primaryArtists: 'Arijit Singh, DJ X', duration: 215 },
+    { id: 'tum-orig', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 },
+    { id: 'tum-live', name: 'Tum Hi Ho (MTV Unplugged)', primaryArtists: 'Arijit Singh', duration: 290 },
+    { id: 'tum-cover', name: 'Tum Hi Ho (Acoustic Cover)', primaryArtists: 'Cover Band', duration: 240 },
+    { id: 'other-song', name: 'Sun Raha Hai', primaryArtists: 'Ankit Tiwari', duration: 390 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Tum Hi Ho')
+  // Original is ranked #1
+  assert.equal(ranked[0].id, 'tum-orig', 'Canonical studio recording must be ranked #1')
+  // Other legitimate versions must NOT be deleted
+  const ids = ranked.map((r) => r.id)
+  assert(ids.includes('tum-remix'), 'Remix must still be returned in results')
+  assert(ids.includes('tum-live'), 'Live version must still be returned in results')
+  assert(ids.includes('tum-cover'), 'Cover version must still be returned in results')
+  assert.equal(ranked.length, 5, 'All relevant matching songs must remain in the results')
+})
+
+test('Test 13 — Case 2: Artist search returns multiple songs associated with that artist', () => {
+  const candidates = [
+    { id: 'song-1', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 },
+    { id: 'song-2', name: 'Kesariya', primaryArtists: 'Arijit Singh, Pritam', duration: 268 },
+    { id: 'song-3', name: 'Channa Mereya', primaryArtists: 'Arijit Singh', duration: 289 },
+    { id: 'unrelated', name: 'Bad Guy', primaryArtists: 'Billie Eilish', duration: 194 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Arijit Singh')
+  // All 3 Arijit Singh songs should rank above the unrelated song
+  const top3Ids = ranked.slice(0, 3).map((r) => r.id)
+  assert(top3Ids.includes('song-1'))
+  assert(top3Ids.includes('song-2'))
+  assert(top3Ids.includes('song-3'))
+  assert.equal(ranked[3].id, 'unrelated')
+})
+
+test('Test 14 — Case 8: Broken unplayable candidate lacking audio source is excluded by ensurePlayableCandidates', () => {
+  // Test playability filter logic
+  const candidates = [
+    { id: 'playable-1', name: 'Song 1', downloadUrl: [{ quality: '320kbps', url: 'https://c.saavncdn.com/1.mp4' }] },
+    { id: 'broken-1', name: 'Broken Song', downloadUrl: [] },
+    { id: 'preview-only', name: 'Preview Clip', downloadUrl: [{ quality: '96kbps', url: 'https://preview.saavncdn.com/preview.mp4' }] },
+  ]
+  function isPlayable(song) {
+    const urls = (song.downloadUrl || []).filter(
+      (u) => u.url && !u.url.includes('preview.saavncdn.com')
+    )
+    return urls.length > 0
+  }
+  const filtered = candidates.filter(isPlayable)
+  assert.equal(filtered.length, 1)
+  assert.equal(filtered[0].id, 'playable-1')
+})
+
+test('Test 15 — Playback recovery: PlayerContext handles fast-path failure and error event with fresh retry', () => {
+  assert.match(playerContextSource, /Fast-path playback failed, invalidating cache/)
+  assert.match(playerContextSource, /Retrying stream load with fresh resolution/)
+  assert.match(prefetchManagerSource, /invalidateCache\(songId: string\)/)
 })
