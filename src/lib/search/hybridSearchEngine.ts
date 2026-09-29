@@ -20,6 +20,7 @@ import { getRecentlyPlayed } from '../../services/recentlyPlayedService'
 import { getLikedSongs } from '../../services/likedSongsService'
 import { searchPlaylistsWithTracks } from './playlistSearch'
 import { findRelatedSongs } from './relatedSongsEngine'
+import { rankSongCandidates, deduplicateInFlightRequest } from './canonicalSongMatcher'
 
 export interface HybridSearchOptions {
   query: string
@@ -175,7 +176,7 @@ function identifyTopResult(
  * Executes unified Hybrid Search (Lexical + Semantic + Personalized Re-ranking)
  * enhanced with multi-entity discovery (Artists, Albums, Playlists, Related Songs, Top Result).
  */
-export async function executeHybridSearch(
+async function executeHybridSearchInternal(
   options: HybridSearchOptions
 ): Promise<HybridSearchResponse> {
   const startMs = Date.now()
@@ -259,14 +260,17 @@ export async function executeHybridSearch(
     }
   }
 
-  // 6. Re-rank results
+  // 6. Re-rank results with canonical originality preference
   const ranked = rankSearchResults(mergedCandidates, {
     userTasteVector,
-    limit,
+    limit: Math.max(limit, 30),
+    query: trimmed,
   })
 
   const rawSongs = ranked.map((r) => r.song)
-  const songs = preferLanguageSongs(rawSongs, language)
+  // Ensure canonical ranking order and deduplicate duplicate releases of the exact same recording
+  const canonicalSongs = rankSongCandidates(rawSongs, trimmed, { language })
+  const songs = preferLanguageSongs(canonicalSongs, language).slice(0, limit)
 
   // 7. Playlist Discovery (metadata + track-matching) and Related Songs in parallel
   const [playlists, relatedSongResults] = await Promise.all([
@@ -314,4 +318,15 @@ export async function executeHybridSearch(
       durationMs: Date.now() - startMs,
     },
   }
+}
+
+export async function executeHybridSearch(
+  options: HybridSearchOptions
+): Promise<HybridSearchResponse> {
+  const query = (options.query || '').trim().toLowerCase()
+  if (!query) {
+    return executeHybridSearchInternal(options)
+  }
+  const key = `${query}::${options.language || 'all'}::${options.userId || 'anon'}::${options.limit || 20}`
+  return deduplicateInFlightRequest(key, () => executeHybridSearchInternal(options))
 }

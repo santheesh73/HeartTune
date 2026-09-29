@@ -2,6 +2,7 @@ import type { Album, Playlist, Song, ArtistDetail, Artist } from '../types'
 import { secureJsonFetch, getOriginBase } from '../lib/apiClient'
 import { auditLog, captureAppError } from '../lib/monitoring'
 import { deduplicateSongList } from '../lib/utils/queueDeduplication'
+import { rankSongCandidates } from '../lib/search/canonicalSongMatcher'
 
 function trimTrailingSlash(value: string) {
   return value.replace(/\/+$/, '')
@@ -260,9 +261,10 @@ export async function searchRelatedSongs(query: string, minimum = 20) {
 
 export async function getSongSuggestions(query: string, limit = 8, language = 'all') {
   if (!query.trim()) return []
-  const songs = await searchSongs(query.trim(), 1, limit).catch(() => ({ results: [], total: 0 }))
+  const songs = await searchSongs(query.trim(), 1, Math.max(limit * 2, 16)).catch(() => ({ results: [], total: 0 }))
   const filtered = filterFullSongs(songs.results)
-  return preferLanguageSongs(filtered, language).slice(0, limit)
+  const canonical = rankSongCandidates(filtered, query.trim(), { language })
+  return preferLanguageSongs(canonical, language).slice(0, limit)
 }
 
 export function isPreviewClip(song?: Song | null) {

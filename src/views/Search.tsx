@@ -42,6 +42,7 @@ import ArtworkImage from '../components/ArtworkImage'
 import { useAuth } from '../hooks/useAuth'
 import { addSearchHistory } from '../services/searchHistoryService'
 import { executeHybridSearch } from '../lib/search/hybridSearchEngine'
+import { rankSongCandidates } from '../lib/search/canonicalSongMatcher'
 
 type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
 const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
@@ -411,11 +412,12 @@ export default function Search() {
         const soundtrackSongs = filterFullSongs(albumSongs)
         const languagePreferred = preferLanguageSongs(primarySongs, language)
         const relatedPreferred = preferLanguageSongs(relatedSongsList, language)
-        const finalSongs = ensureMinimumSongs(
+        const rawFinalSongs = ensureMinimumSongs(
           [...soundtrackSongs, ...languagePreferred],
           relatedPreferred,
           16
         ).filter((song) => Boolean(song && (song.id || song.name)))
+        const finalSongs = rankSongCandidates(rawFinalSongs, trimmed, { language })
 
         if (requestId !== searchRequestRef.current) return
         setSongs(finalSongs)

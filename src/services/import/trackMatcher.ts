@@ -179,12 +179,12 @@ export async function matchSingleTrack(
     } else {
       // 1. Primary query: clean normalized title + primary artist
       const primaryQuery = `${normTitle} ${primaryArtist}`.trim()
-      let searchResult = await searchSongs(primaryQuery, 1, 10)
+      let searchResult = await searchSongs(primaryQuery, 1, 25)
       candidates = searchResult.results || []
 
       // 2. Fallback query if 0 candidates found
       if (candidates.length === 0 && normTitle) {
-        searchResult = await searchSongs(normTitle, 1, 10)
+        searchResult = await searchSongs(normTitle, 1, 25)
         candidates = searchResult.results || []
       }
 

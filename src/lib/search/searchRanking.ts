@@ -4,16 +4,26 @@ import { cosineSimilarity, generateTrackEmbedding } from '../recommendation/embe
 export interface SearchRankingOptions {
   userTasteVector?: number[]
   limit?: number
+  query?: string
 }
+
+import { scoreSongCandidate } from './canonicalSongMatcher'
 
 /**
  * Re-ranks hybrid search results using the formula:
+ * If query is provided:
+ * final_score = 0.50 * canonical_originality_score
+ *             + 0.25 * query_relevance
+ *             + 0.15 * collaborative_score
+ *             + 0.10 * popularity
+ * 
+ * If query is not provided (backward compatibility):
  * final_score = 0.50 * query_relevance
  *             + 0.30 * collaborative_score
  *             + 0.20 * popularity
  * 
- * Query relevance dominates (ensuring search accuracy) while collaborative personalization
- * and popularity break ties and optimize user relevance.
+ * Canonical originality dominates (ensuring original/canonical recordings beat remixes/covers)
+ * while query relevance, collaborative personalization, and popularity refine ranking.
  * Target: Top 20 results by default.
  */
 export function rankSearchResults(
@@ -22,7 +32,7 @@ export function rankSearchResults(
 ): RankedSearchResult[] {
   if (!candidates.length) return []
 
-  const { userTasteVector, limit = 20 } = options
+  const { userTasteVector, limit = 20, query } = options
 
   const scored: RankedSearchResult[] = candidates.map((cand) => {
     // 1. Query relevance: blend lexical (70%) and semantic (30%)
@@ -44,9 +54,21 @@ export function rankSearchResults(
     // 3. Popularity score: normalized [0, 1]
     const popularity = cand.popularityScore || 0.5
 
-    // 4. Multi-signal formula
-    const finalScore =
-      0.5 * queryRelevance + 0.3 * collaborativeScore + 0.2 * popularity
+    // 4. Multi-signal formula with canonical originality preference
+    let finalScore: number
+    if (query && query.trim()) {
+      const canonicalScore = scoreSongCandidate(cand.song, query).totalScore
+      finalScore =
+        0.50 * canonicalScore +
+        0.25 * queryRelevance +
+        0.15 * collaborativeScore +
+        0.10 * popularity
+    } else {
+      finalScore =
+        0.5 * queryRelevance +
+        0.3 * collaborativeScore +
+        0.2 * popularity
+    }
 
     return {
       song: cand.song,
@@ -59,8 +81,13 @@ export function rankSearchResults(
     }
   })
 
-  // Sort by final score descending
-  scored.sort((a, b) => b.finalScore - a.finalScore)
+  // Sort deterministically by final score descending, breaking ties by ID
+  scored.sort((a, b) => {
+    if (Math.abs(b.finalScore - a.finalScore) > 0.0001) {
+      return b.finalScore - a.finalScore
+    }
+    return String(a.song.id).localeCompare(String(b.song.id))
+  })
 
   return scored.slice(0, limit)
 }
