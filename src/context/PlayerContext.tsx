@@ -242,6 +242,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const loadingSongIdRef = useRef<string | null>(null)
   const switchRequestIdRef = useRef(0)
   const pendingSwitchTrackIdRef = useRef<string | null>(null)
+  const activeFetchAbortControllerRef = useRef<AbortController | null>(null)
   
   // Refs for media session callbacks and hoisted handlers
   const togglePlayRef = useRef<() => void>(() => {})
@@ -657,9 +658,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setLoadingSongId(song.id)
       loadingSongIdRef.current = song.id
 
-      // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl, transition instantly without pausing!
+      // Cancel any previous background switch fetch
+      if (activeFetchAbortControllerRef.current) {
+        activeFetchAbortControllerRef.current.abort()
+        activeFetchAbortControllerRef.current = null
+      }
+      const abortController = new AbortController()
+      activeFetchAbortControllerRef.current = abortController
+
+      // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
       const fast = getFastTrackUrl(song, streamCacheRef.current)
-      if (fast) {
+      if (fast && (!isCurrentAudioPlaying || fast.url.startsWith('blob:'))) {
         try {
           if (blobUrlRef.current) {
             URL.revokeObjectURL(blobUrlRef.current)
@@ -712,6 +721,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           setLoadingSongId(null)
           loadingSongIdRef.current = null
           pendingSwitchTrackIdRef.current = null
+          if (activeFetchAbortControllerRef.current === abortController) {
+            activeFetchAbortControllerRef.current = null
+          }
 
           setTimeout(() => {
             void preloadUpcomingTracksRef.current?.()
@@ -740,6 +752,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           setLoadingSongId(null)
           loadingSongIdRef.current = null
           pendingSwitchTrackIdRef.current = null
+          if (activeFetchAbortControllerRef.current === abortController) {
+            activeFetchAbortControllerRef.current = null
+          }
           return false
         }
       }
@@ -760,6 +775,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           resolvedSong = download.song
         } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
           throw new Error('Song not downloaded and device is offline')
+        } else if (fast) {
+          src = fast.url
+          resolvedSong = fast.resolvedSong
         } else {
           // 2. Fallback to JioSaavn API network lookup with in-flight deduplication
           const playable = await prefetchManager.resolveTrack(song)
@@ -773,6 +791,39 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         // Safety check: ensure user hasn't clicked another track while resolving
+        if (switchRequestIdRef.current !== reqId) {
+          if (resolvedBlobUrl) {
+            URL.revokeObjectURL(resolvedBlobUrl)
+          }
+          return false
+        }
+
+        // When a new song is clicked while audio is actively playing,
+        // pre-fetch the audio stream in the background while current track continues playing.
+        // Once the next completes to fetch, transition seamlessly with 0ms buffering gap!
+        if (isCurrentAudioPlaying && !src.startsWith('blob:')) {
+          try {
+            const fetchPromise = fetch(src, { signal: abortController.signal })
+            const timeoutPromise = new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), 6000)
+            )
+            const res = await Promise.race([fetchPromise, timeoutPromise])
+            if (res.ok) {
+              const blob = await res.blob()
+              if (switchRequestIdRef.current === reqId) {
+                resolvedBlobUrl = URL.createObjectURL(blob)
+                src = resolvedBlobUrl
+              }
+            }
+          } catch (fetchErr) {
+            if (abortController.signal.aborted || switchRequestIdRef.current !== reqId) {
+              return false
+            }
+            console.warn('[Player] Audio pre-fetch fallback to direct URL:', fetchErr)
+          }
+        }
+
+        // Safety check: ensure user hasn't clicked another track while fetching
         if (switchRequestIdRef.current !== reqId) {
           if (resolvedBlobUrl) {
             URL.revokeObjectURL(resolvedBlobUrl)
@@ -868,6 +919,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setLoadingSongId(null)
         loadingSongIdRef.current = null
         pendingSwitchTrackIdRef.current = null
+        if (activeFetchAbortControllerRef.current === abortController) {
+          activeFetchAbortControllerRef.current = null
+        }
 
         const isAbort = error instanceof Error && error.name === 'AbortError'
         if (!isAbort) {
@@ -1179,7 +1233,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       Boolean(currentSongRef.current?.id) &&
       currentSongRef.current?.id !== targetSong.id
 
-    if (!isCurrentPlaying || getFastTrackUrl(targetSong, streamCacheRef.current)) {
+    const fast = getFastTrackUrl(targetSong, streamCacheRef.current)
+    if (!isCurrentPlaying || (fast && fast.url.startsWith('blob:'))) {
       setQueueIndex(prevIdx)
       queueIndexRef.current = prevIdx
     }
@@ -1418,6 +1473,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         URL.revokeObjectURL(blobUrlRef.current)
         blobUrlRef.current = null
       }
+      if (activeFetchAbortControllerRef.current) {
+        activeFetchAbortControllerRef.current.abort()
+        activeFetchAbortControllerRef.current = null
+      }
     }
   }, [])
 
@@ -1442,7 +1501,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       Boolean(currentSongRef.current?.id) &&
       currentSongRef.current?.id !== song.id
 
-    if (!isCurrentPlaying || getFastTrackUrl(song, streamCacheRef.current)) {
+    const fast = getFastTrackUrl(song, streamCacheRef.current)
+    if (!isCurrentPlaying || (fast && fast.url.startsWith('blob:'))) {
       setQueue(deduplicated)
       queueRef.current = deduplicated
       setQueueIndex(newIndex)

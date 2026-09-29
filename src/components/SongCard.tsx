@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { ListPlus, Play, ListMusic, MoreVertical, Loader2 } from 'lucide-react'
+import { ListPlus, Play, Pause, ListMusic, MoreVertical, Loader2 } from 'lucide-react'
 import { getArtistNames } from '../api/saavn'
 import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
@@ -15,7 +15,7 @@ interface SongCardProps {
 }
 
 export function SongCard({ song, queue, index = 0, eager = false }: SongCardProps) {
-  const { playSong, addToQueue, currentSong, isPlaying, loadingSongId } = usePlayer()
+  const { playSong, addToQueue, currentSong, isPlaying, loadingSongId, togglePlay } = usePlayer()
   const [queueMessage, setQueueMessage] = useState('')
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -39,13 +39,21 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
       tabIndex={0}
       onClick={() => {
         setIsMenuOpen(false)
-        playSong(song, queue || [song])
+        if (isCurrent) {
+          togglePlay()
+        } else {
+          playSong(song, queue || [song])
+        }
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           setIsMenuOpen(false)
-          playSong(song, queue || [song])
+          if (isCurrent) {
+            togglePlay()
+          } else {
+            playSong(song, queue || [song])
+          }
         }
       }}
     >
@@ -54,7 +62,11 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
         onClick={(e) => {
           e.stopPropagation()
           setIsMenuOpen(false)
-          playSong(song, queue || [song])
+          if (isCurrent) {
+            togglePlay()
+          } else {
+            playSong(song, queue || [song])
+          }
         }}
       >
         <SongArtwork
@@ -70,11 +82,17 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
           whileTap={{ scale: 0.95 }}
           onClick={(event) => {
             event.stopPropagation()
-            playSong(song, queue || [song])
+            if (isCurrent) {
+              togglePlay()
+            } else {
+              playSong(song, queue || [song])
+            }
           }}
         >
           {isResolving ? (
             <Loader2 size={24} className="animate-spin text-white" />
+          ) : isCurrent && isPlaying ? (
+            <Pause size={24} fill="currentColor" />
           ) : (
             <Play size={24} fill="currentColor" />
           )}

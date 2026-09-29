@@ -200,7 +200,15 @@ test('Gapless song switching: Current song continues playing uninterrupted until
   assert.match(source, /const reqId = \+\+switchRequestIdRef\.current/)
   assert.match(source, /if \(switchRequestIdRef\.current !== reqId\)/)
 
-  // 5. SongRow, SongCard, and TopResultCard subscribe to loadingSongId for visual feedback
+  // 5. Fast-path is guarded: only swaps immediately if no audio is playing or local blob
+  assert.match(source, /if \(fast && \(!isCurrentAudioPlaying \|\| fast\.url\.startsWith\('blob:'\)\)\)/)
+
+  // 6. Background audio pre-fetch buffers the new track while current song plays uninterrupted
+  assert.match(source, /if \(isCurrentAudioPlaying && !src\.startsWith\('blob:'\)\)/)
+  assert.match(source, /const res = await Promise\.race\(\[fetchPromise,\s*timeoutPromise\]\)/)
+  assert.match(source, /activeFetchAbortControllerRef/)
+
+  // 7. SongRow, SongCard, and TopResultCard subscribe to loadingSongId for visual feedback
   const songRowSrc = fs.readFileSync(path.join(ROOT, 'src/components/SongRow.tsx'), 'utf8')
   assert.match(songRowSrc, /loadingSongId/)
   assert.match(songRowSrc, /isResolving/)
@@ -213,3 +221,4 @@ test('Gapless song switching: Current song continues playing uninterrupted until
   assert.match(topResultCardSrc, /loadingSongId/)
   assert.match(topResultCardSrc, /isResolving/)
 })
+
