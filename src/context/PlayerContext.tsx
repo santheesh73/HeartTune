@@ -34,7 +34,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
-import { getDownload, updatePlaybackPosition, type DownloadedEntry } from '../utils/downloads'
+import { getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
 import {
   prefetchManager,
