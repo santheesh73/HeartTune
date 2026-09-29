@@ -669,3 +669,6 @@ export function getSongDuration(song: Song | null, audioDuration = 0) {
   if (!audioDuration || !Number.isFinite(audioDuration)) return apiDuration
   return Math.max(apiDuration, audioDuration)
 }
+
+export { findSongByDuration } from '../lib/search/canonicalSongMatcher'
+

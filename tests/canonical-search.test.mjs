@@ -251,23 +251,27 @@ test('Test 10 — Source code integration & performance constraints', () => {
   assert.match(canonicalMatcherSource, /export function rankSongCandidates/)
   assert.match(canonicalMatcherSource, /export async function ensurePlayableCandidates/)
   assert.match(canonicalMatcherSource, /export function deduplicateInFlightRequest/)
+  assert.match(canonicalMatcherSource, /export async function findSongByDuration/)
 
   // hybridSearchEngine.ts integrates canonical ranking, playability validation, and in-flight request deduplication
   assert.match(hybridSearchSource, /rankSongCandidates/)
   assert.match(hybridSearchSource, /ensurePlayableCandidates/)
   assert.match(hybridSearchSource, /deduplicateInFlightRequest/)
+  assert.match(hybridSearchSource, /Promise\.allSettled/)
 
-  // saavn.ts integrates canonical ranking, cache invalidation, and playability check
+  // saavn.ts integrates canonical ranking, cache invalidation, and findSongByDuration
   assert.match(saavnSource, /rankSongCandidates/)
+  assert.match(saavnSource, /findSongByDuration/)
   assert.match(saavnSource, /export function isSongPlayable/)
   assert.match(saavnSource, /export function invalidateFullSongCache/)
 
   // searchRanking.ts integrates canonical originality score
   assert.match(searchRankingSource, /scoreSongCandidate/)
 
-  // Search.tsx integrates rankSongCandidates and ensurePlayableCandidates on fallback search
+  // Search.tsx integrates rankSongCandidates, ensurePlayableCandidates, and Promise.allSettled on fallback search
   assert.match(searchViewSource, /rankSongCandidates/)
   assert.match(searchViewSource, /ensurePlayableCandidates/)
+  assert.match(searchViewSource, /Promise\.allSettled/)
 
   // PlayerContext and prefetchManager integrate cache invalidation and recovery
   assert.match(prefetchManagerSource, /invalidateCache\s*\(/)
@@ -388,4 +392,30 @@ test('Test 19 — Duration tolerance: candidate closest to canonical duration wi
   const ranked = rankSongCandidates(candidates, 'Channa Mereya', { sourceMetadata: { duration: 290 } })
   assert.equal(ranked[0].id, 'dur-close', 'Candidate with closest duration to expected recording must win')
 })
+
+test('Test 20 — Upstream sourceRank tie-breaker: gives small boost to upstream relevance but never overpowers wrong versions', () => {
+  const candidates = [
+    { id: 'remix-upstream-0', name: 'Tum Hi Ho Remix', primaryArtists: 'Arijit Singh', duration: 215 }, // sourceRank 0
+    { id: 'orig-upstream-1', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 }, // sourceRank 1
+  ]
+  const ranked = rankSongCandidates(candidates, 'Tum Hi Ho')
+  assert.equal(ranked[0].id, 'orig-upstream-1', 'Canonical original at sourceRank 1 must still beat remix at sourceRank 0')
+})
+
+test('Test 21 — Deduplication: Legitimate alternate versions (Original, Remix, Live, Acoustic) are NOT collapsed together', () => {
+  const candidates = [
+    { id: 'tum-orig', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 },
+    { id: 'tum-remix', name: 'Tum Hi Ho (Remix)', primaryArtists: 'Arijit Singh', duration: 210 },
+    { id: 'tum-live', name: 'Tum Hi Ho (Live)', primaryArtists: 'Arijit Singh', duration: 295 },
+    { id: 'tum-acoustic', name: 'Tum Hi Ho (Acoustic)', primaryArtists: 'Arijit Singh', duration: 250 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Tum Hi Ho')
+  assert.equal(ranked.length, 4, 'All four distinct versions must be retained in the search results')
+  assert.equal(ranked[0].id, 'tum-orig', 'Original is ranked #1')
+  const versionIds = ranked.map((r) => r.id)
+  assert(versionIds.includes('tum-remix'))
+  assert(versionIds.includes('tum-live'))
+  assert(versionIds.includes('tum-acoustic'))
+})
+
 

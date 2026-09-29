@@ -205,14 +205,20 @@ async function executeHybridSearchInternal(
     }
   }
 
-  // 1. Fetch catalog candidate pools, albums, and artists in parallel
-  const [songRes, relatedRes, albumRes, albumSongsRes, artistRes] = await Promise.all([
-    searchSongs(trimmed, 1, 30).catch(() => ({ results: [], total: 0 })),
-    searchRelatedSongs(trimmed, 20).catch(() => ({ results: [], total: 0 })),
-    searchAlbums(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
-    searchAlbumSongs(trimmed, language, 24).catch(() => []),
-    searchArtists(trimmed, 1, 12).catch(() => ({ results: [], total: 0 })),
+  // 1. Fetch catalog candidate pools, albums, and artists in parallel (Musify-style resilient category retrieval)
+  const settledCategories = await Promise.allSettled([
+    searchSongs(trimmed, 1, 24),
+    searchRelatedSongs(trimmed, 16),
+    searchAlbums(trimmed, 1, 12),
+    searchAlbumSongs(trimmed, language, 20),
+    searchArtists(trimmed, 1, 12),
   ])
+
+  const songRes = settledCategories[0].status === 'fulfilled' ? settledCategories[0].value : { results: [], total: 0 }
+  const relatedRes = settledCategories[1].status === 'fulfilled' ? settledCategories[1].value : { results: [], total: 0 }
+  const albumRes = settledCategories[2].status === 'fulfilled' ? settledCategories[2].value : { results: [], total: 0 }
+  const albumSongsRes = settledCategories[3].status === 'fulfilled' ? settledCategories[3].value : []
+  const artistRes = settledCategories[4].status === 'fulfilled' ? settledCategories[4].value : { results: [], total: 0 }
 
   const primarySongs = filterFullSongs(songRes.results)
   const relatedSongs = filterFullSongs(relatedRes.results)
@@ -280,22 +286,25 @@ async function executeHybridSearchInternal(
   }
   songs = songs.slice(0, limit)
 
-  // 7. Playlist Discovery (metadata + track-matching) and Related Songs in parallel
-  const [playlists, relatedSongResults] = await Promise.all([
+  // 7. Playlist Discovery (metadata + track-matching) and Related Songs in parallel (Musify-style allSettled)
+  const settledExtras = await Promise.allSettled([
     searchPlaylistsWithTracks({
       query: trimmed,
       userId,
       matchingSongs: songs.slice(0, 10),
       limit: 12,
-    }).catch(() => [] as (Playlist | UserPlaylist)[]),
+    }),
     findRelatedSongs({
       referenceSong: songs[0] || null,
       query: trimmed,
       existingSongIds: new Set(songs.map((s) => s.id)),
       candidatePool,
       limit: 12,
-    }).catch(() => [] as Song[]),
+    }),
   ])
+
+  const playlists = settledExtras[0].status === 'fulfilled' ? settledExtras[0].value : []
+  const relatedSongResults = settledExtras[1].status === 'fulfilled' ? settledExtras[1].value : []
 
   // 8. Top Result Identification
   const topResult = identifyTopResult(

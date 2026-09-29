@@ -37,6 +37,7 @@ export interface MatcherOptions {
   knownArtist?: string
   knownYear?: number
   language?: string
+  sourceRank?: number
 }
 
 /**
@@ -573,14 +574,24 @@ export function scoreSongCandidate(
     }
   }
 
-  // Multi-signal weighted composite formula (100% total)
+  // Upstream position tie-breaker (Sections 7 & 22)
+  let sourceRankScore = 0
+  if (typeof options.sourceRank === 'number' && options.sourceRank >= 0) {
+    sourceRankScore = Math.max(0, 0.03 - options.sourceRank * 0.005)
+    if (options.sourceRank === 0) {
+      reasons.push('Upstream primary position')
+    }
+  }
+
+  // Multi-signal weighted composite formula (100% total + sourceRank tie-breaker)
   let totalScore =
     0.35 * titleScore +
     0.30 * artistScore +
     0.20 * versionScore +
     0.08 * durationScore +
     0.05 * albumScore +
-    0.02 * yearScore
+    0.02 * yearScore +
+    sourceRankScore
 
   // Sanity Caps:
   // When user did NOT ask for a version, covers, slowed, instrumental, or remixes
@@ -650,10 +661,16 @@ export function rankSongCandidates(
 ): Song[] {
   if (!candidates.length) return []
 
-  // 1. Score each candidate
-  const scored = candidates.map((candidate) =>
-    scoreSongCandidate(candidate, query, options)
+  // 1. Score each candidate preserving upstream source rank
+  const scored = candidates.map((candidate, idx) =>
+    scoreSongCandidate(candidate, query, {
+      ...options,
+      sourceRank: typeof options.sourceRank === 'number' ? options.sourceRank : idx,
+    })
   )
+
+  // Development debugging log (Section 36)
+  logSearchDecision(query, scored)
 
   // 2. Sort deterministically by totalScore descending
   scored.sort((a, b) => {
@@ -793,3 +810,73 @@ export function deduplicateInFlightRequest<T>(
   inFlightSearchPromises.set(key, promise)
   return promise
 }
+
+/**
+ * Musify-style findSongByDuration enhanced with HeartTune's canonical ranking layer.
+ * Matches external tracks by retrieving candidates, filtering by duration tolerance,
+ * matching artist tokens, and scoring canonical originality (Sections 26 & 27).
+ */
+export async function findSongByDuration(
+  query: string,
+  expectedDurationSec: number,
+  artist?: string,
+  options: MatcherOptions = {}
+): Promise<Song | null> {
+  const trimmed = (query || '').trim()
+  if (!trimmed) return null
+
+  // Search candidate songs (Musify baseline limit: 10)
+  const { searchSongs: fetchSongs, filterFullSongs: cleanSongs } = await import('../../api/saavn')
+  const res = await fetchSongs(trimmed, 1, 10).catch(() => ({ results: [], total: 0 }))
+  const candidates = cleanSongs(res.results || [])
+  if (candidates.length === 0) return null
+
+  const scored = candidates.map((cand, sourceRank) => {
+    const scoreResult = scoreSongCandidate(cand, trimmed, {
+      ...options,
+      knownArtist: artist || options.knownArtist,
+      knownDurationSec: expectedDurationSec,
+      sourceRank,
+    })
+    return { cand, scoreResult }
+  })
+
+  // Sort by totalScore descending, breaking ties by duration closeness
+  scored.sort((a, b) => {
+    if (Math.abs(b.scoreResult.totalScore - a.scoreResult.totalScore) > 0.05) {
+      return b.scoreResult.totalScore - a.scoreResult.totalScore
+    }
+    const diffA = Math.abs((Number(a.cand.duration) || 0) - expectedDurationSec)
+    const diffB = Math.abs((Number(b.cand.duration) || 0) - expectedDurationSec)
+    return diffA - diffB
+  })
+
+  const best = scored[0]
+  if (best && best.scoreResult.totalScore >= 0.45) {
+    return best.cand
+  }
+  return candidates[0] || null
+}
+
+/**
+ * Development debugging helper (Section 36).
+ * Enabled only when __HEARTTUNE_SEARCH_DEBUG__ is active in window to avoid production log spam.
+ */
+export function logSearchDecision(query: string, scored: CandidateScoreResult[]): void {
+  if (
+    typeof window !== 'undefined' &&
+    (window as unknown as { __HEARTTUNE_SEARCH_DEBUG__?: boolean }).__HEARTTUNE_SEARCH_DEBUG__
+  ) {
+    console.groupCollapsed(`[HeartTune Search] Query: "${query}" (${scored.length} candidates)`)
+    scored.slice(0, 5).forEach((item, idx) => {
+      console.log(
+        `#${idx + 1} | "${item.song.name}" | Artist: ${item.song.artists?.primary?.[0]?.name || 'Unknown'} | ` +
+        `Version: ${item.detectedVersion} | Total: ${(item.totalScore * 100).toFixed(1)} | ` +
+        `Title: ${(item.titleScore * 100).toFixed(0)} | Artist: ${(item.artistScore * 100).toFixed(0)} | ` +
+        `Version: ${(item.versionScore * 100).toFixed(0)} | Dur: ${(item.durationScore * 100).toFixed(0)} | Playable: ${isSongPlayable(item.song)}`
+      )
+    })
+    console.groupEnd()
+  }
+}
+
