@@ -74,9 +74,9 @@ export default function Home() {
       </motion.header>
 
       <HomeDeduplicationProvider>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-7 sm:gap-8">
           {configs.map((config, i) => (
-            <div key={config.id || `section-${i}`}>
+            <div key={config.id || `section-${i}`} className="flex flex-col gap-7 sm:gap-8">
               <motion.div 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
