@@ -5,7 +5,7 @@ import {
   normalizeArtistName,
   type AlternateVersionType,
 } from '../recommendation/deduplication/songIdentity'
-import { getAllArtistTokens, haveOverlappingArtists } from '../utils/queueDeduplication'
+import { getAllArtistTokens } from '../utils/queueDeduplication'
 import { isSongPlayable, getSongs, resolvePlayableSong } from '../../api/saavn'
 
 export type VersionIntentType = AlternateVersionType | 'original'
@@ -178,7 +178,7 @@ export function scoreSongCandidate(
   const normCandRawTitle = normalizeSearchText(rawTitle)
 
   // 1. Title Similarity (0.35 weight)
-  let titleScore = 0
+  let titleScore: number
   if (normCandCoreTitle === normQuery || normCandRawTitle === normQuery) {
     titleScore = 1.0
     reasons.push('Exact title match')
@@ -260,7 +260,7 @@ export function scoreSongCandidate(
   // 3. Version & Originality Analysis (0.20 weight)
   const versionAnalysis = analyzeTrackVersion(candidate)
   const isCover = isCoverRecording(candidate)
-  let versionScore = 1.0
+  let versionScore: number
   const isCanonicalOriginal = !versionAnalysis.isAlternate && !isCover
 
   if (versionIntent === 'original') {
