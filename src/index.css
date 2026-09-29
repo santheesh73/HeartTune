@@ -846,11 +846,49 @@ input {
   padding: 8px;
   border-radius: 14px;
   text-align: left;
-  transition: background var(--transition);
+  transition: background var(--transition), box-shadow var(--transition);
+  cursor: pointer;
+  position: relative;
+  user-select: none;
 }
 
 .player-queue-item:hover {
   background: rgba(255, 255, 255, 0.05);
+}
+
+.player-queue-item.is-dragging {
+  cursor: grabbing !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.15) !important;
+  z-index: 100 !important;
+}
+
+.player-queue-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+  border-radius: 6px;
+  transition: color var(--transition), background var(--transition);
+  opacity: 0.6;
+}
+
+.player-queue-item:hover .player-queue-drag-handle,
+.player-queue-drag-handle:hover {
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.player-queue-drag-handle:active {
+  cursor: grabbing;
 }
 
 .player-queue-thumb {
@@ -1311,6 +1349,12 @@ input {
 .fullscreen-queue-list .player-queue-item:hover {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.1);
+}
+
+.fullscreen-queue-list .player-queue-item.is-dragging {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.15) !important;
 }
 
 .queue-item-index {
