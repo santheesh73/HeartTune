@@ -51,6 +51,7 @@ export default function SongRow({
     useLibrary()
   const [swipeEnabled, setSwipeEnabled] = useState(false)
   const [isOverThreshold, setIsOverThreshold] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
 
   const isCurrent = currentSong?.id === song.id
@@ -119,7 +120,8 @@ export default function SongRow({
   return (
     <div className="song-row-swipe-wrapper">
       <div
-        className={`song-row-swipe-bg ${isOverThreshold ? 'over-threshold' : ''}`}
+        className={`song-row-swipe-bg ${isDragging ? 'is-dragging' : ''} ${isOverThreshold ? 'over-threshold' : ''}`}
+        style={{ display: isDragging ? 'flex' : 'none' }}
         aria-hidden="true"
       >
         <div className="song-row-swipe-icon-box">
@@ -138,7 +140,11 @@ export default function SongRow({
         dragElastic={0.08}
         dragDirectionLock
         dragSnapToOrigin
+        onDragStart={() => setIsDragging(true)}
         onDrag={(_event, info) => {
+          if (info.offset.x > 5 && !isDragging) {
+            setIsDragging(true)
+          }
           if (info.offset.x >= 70 && !isOverThreshold) {
             setIsOverThreshold(true)
             if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -151,6 +157,7 @@ export default function SongRow({
           }
         }}
         onDragEnd={(_event, info) => {
+          setIsDragging(false)
           setIsOverThreshold(false)
           if (swipeEnabled && info.offset.x >= 70) {
             handleQueueGesture()
