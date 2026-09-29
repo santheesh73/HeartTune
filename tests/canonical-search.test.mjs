@@ -347,3 +347,45 @@ test('Test 15 — Playback recovery: PlayerContext handles fast-path failure and
   assert.match(playerContextSource, /Retrying stream load with fresh resolution/)
   assert.match(prefetchManagerSource, /invalidateCache\(songId: string\)/)
 })
+
+test('Test 16 — Remastered recording: Remastered track is treated as canonical and beats remix/cover', () => {
+  const candidates = [
+    { id: 'remix-id', name: 'Hotel California (Remix)', primaryArtists: 'Eagles', duration: 380 },
+    { id: 'remaster-id', name: 'Hotel California (2013 Remaster)', primaryArtists: 'Eagles', duration: 391 },
+    { id: 'cover-id', name: 'Hotel California (Acoustic Cover)', primaryArtists: 'Cover Artist', duration: 350 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Hotel California')
+  assert.equal(ranked[0].id, 'remaster-id', 'Remastered canonical recording must rank above remix and cover')
+})
+
+test('Test 17 — Artist initials normalization: "A.R. Rahman", "AR Rahman", "A R Rahman" match consistently', () => {
+  const candidates = [
+    { id: 'rahman-1', name: 'Jai Ho', primaryArtists: 'A.R. Rahman, Sukhwinder Singh', duration: 230 },
+    { id: 'other-1', name: 'Jai Ho', primaryArtists: 'DJ Shadow', duration: 200 },
+  ]
+  const ranked1 = rankSongCandidates(candidates, 'Jai Ho AR Rahman')
+  const ranked2 = rankSongCandidates(candidates, 'Jai Ho A R Rahman')
+  const ranked3 = rankSongCandidates(candidates, 'Jai Ho A.R. Rahman')
+  assert.equal(ranked1[0].id, 'rahman-1')
+  assert.equal(ranked2[0].id, 'rahman-1')
+  assert.equal(ranked3[0].id, 'rahman-1')
+})
+
+test('Test 18 — Absence of word "Original" must never penalize the song', () => {
+  const candidates = [
+    { id: 'no-orig-word', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 },
+    { id: 'cover-word', name: 'Tum Hi Ho Cover', primaryArtists: 'Cover Band', duration: 260 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Tum Hi Ho')
+  assert.equal(ranked[0].id, 'no-orig-word', 'Song without literal word "Original" must rank #1 as canonical')
+})
+
+test('Test 19 — Duration tolerance: candidate closest to canonical duration wins', () => {
+  const candidates = [
+    { id: 'dur-far', name: 'Channa Mereya', primaryArtists: 'Arijit Singh', duration: 360 }, // 70s diff
+    { id: 'dur-close', name: 'Channa Mereya', primaryArtists: 'Arijit Singh', duration: 289 }, // exact
+  ]
+  const ranked = rankSongCandidates(candidates, 'Channa Mereya', { sourceMetadata: { duration: 290 } })
+  assert.equal(ranked[0].id, 'dur-close', 'Candidate with closest duration to expected recording must win')
+})
+

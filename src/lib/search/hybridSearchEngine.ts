@@ -272,7 +272,13 @@ async function executeHybridSearchInternal(
   const canonicalSongs = rankSongCandidates(rawSongs, trimmed, { language })
   // Verify and ensure every candidate has a valid playable audio stream
   const playableSongs = await ensurePlayableCandidates(canonicalSongs, Math.max(limit, 30))
-  const songs = preferLanguageSongs(playableSongs, language).slice(0, limit)
+  const topCanonicalSong = playableSongs[0]
+  const languageFiltered = preferLanguageSongs(playableSongs, language)
+  let songs = languageFiltered
+  if (topCanonicalSong && (!languageFiltered[0] || languageFiltered[0].id !== topCanonicalSong.id)) {
+    songs = [topCanonicalSong, ...languageFiltered.filter((s) => s.id !== topCanonicalSong.id)]
+  }
+  songs = songs.slice(0, limit)
 
   // 7. Playlist Discovery (metadata + track-matching) and Related Songs in parallel
   const [playlists, relatedSongResults] = await Promise.all([

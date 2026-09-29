@@ -264,7 +264,12 @@ export async function getSongSuggestions(query: string, limit = 8, language = 'a
   const songs = await searchSongs(query.trim(), 1, Math.max(limit * 2, 16)).catch(() => ({ results: [], total: 0 }))
   const filtered = filterFullSongs(songs.results)
   const canonical = rankSongCandidates(filtered, query.trim(), { language })
-  return preferLanguageSongs(canonical, language).slice(0, limit)
+  const topSong = canonical[0]
+  const langSorted = preferLanguageSongs(canonical, language)
+  const finalSuggestions = topSong && (!langSorted[0] || langSorted[0].id !== topSong.id)
+    ? [topSong, ...langSorted.filter((s) => s.id !== topSong.id)]
+    : langSorted
+  return finalSuggestions.slice(0, limit)
 }
 
 export function isPreviewClip(song?: Song | null) {
