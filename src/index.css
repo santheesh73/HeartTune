@@ -2799,6 +2799,10 @@ input {
 
 .song-row:hover .song-row-actions { opacity: 1; }
 
+.song-row-mobile-like {
+  display: none;
+}
+
 .song-row-mobile-download {
   display: none;
 }
@@ -2810,7 +2814,7 @@ input {
 @media (min-width: 901px) {
   .liked-page .song-list-header,
   .liked-page .song-row {
-    grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) 72px 216px;
+    grid-template-columns: 40px minmax(0, 1.8fr) minmax(0, 1fr) 72px 224px;
   }
 
   .liked-page .song-row-actions {
@@ -4689,6 +4693,10 @@ input {
     touch-action: pan-y;
   }
 
+  .song-row.mobile-like-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+  }
+
   .song-row.mobile-download-row {
     grid-template-columns: 28px minmax(0, 1fr) auto;
   }
@@ -4697,8 +4705,20 @@ input {
     grid-template-columns: 28px minmax(0, 1fr) auto;
   }
 
+  .song-row.mobile-like-row.mobile-download-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  }
+
+  .song-row.mobile-like-row.mobile-remove-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  }
+
   .song-row.mobile-download-row.mobile-remove-row {
     grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  }
+
+  .song-row.mobile-like-row.mobile-download-row.mobile-remove-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto auto auto;
   }
 
   .song-row-duration,
@@ -4709,6 +4729,27 @@ input {
 
   .song-row.mobile-download-row .song-row-duration {
     display: none;
+  }
+
+  .song-row-mobile-like {
+    display: inline-flex;
+    justify-self: end;
+    align-self: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .song-row-mobile-like svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .song-row-mobile-like.liked {
+    color: var(--song-accent, var(--red-primary));
   }
 
   .song-row-mobile-download {
