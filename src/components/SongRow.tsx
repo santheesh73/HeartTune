@@ -92,7 +92,9 @@ export default function SongRow({
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate(22)
-      } catch {}
+      } catch {
+        // Ignore vibration errors or unsupported platforms
+      }
     }
     triggerQueueToast({
       song,
@@ -150,7 +152,9 @@ export default function SongRow({
             if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
               try {
                 navigator.vibrate(12)
-              } catch {}
+              } catch {
+                // Ignore vibration errors or unsupported platforms
+              }
             }
           } else if (info.offset.x < 70 && isOverThreshold) {
             setIsOverThreshold(false)

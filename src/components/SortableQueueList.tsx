@@ -67,7 +67,7 @@ export default function SortableQueueList({
   const draggedInitialTop = useRef(0)
   const draggedHeight = useRef(50)
   const maxAllowedTop = useRef(0)
-  const slotHeight = useRef(58)
+  const [slotHeight, setSlotHeight] = useState(58)
   const rowMids = useRef<number[]>([])
   const rowTops = useRef<number[]>([])
 
@@ -78,9 +78,12 @@ export default function SortableQueueList({
 
   // Keep items and onReorder in refs for event listeners
   const itemsRef = useRef(items)
-  itemsRef.current = items
   const onReorderRef = useRef(onReorder)
-  onReorderRef.current = onReorder
+
+  useEffect(() => {
+    itemsRef.current = items
+    onReorderRef.current = onReorder
+  })
 
   const stopAutoScroll = useCallback(() => {
     autoScrollVelocity.current = 0
@@ -126,27 +129,6 @@ export default function SortableQueueList({
     })
   }, [])
 
-  const checkAutoScroll = useCallback((clientY: number) => {
-    const scrollEl = scrollContainerRef.current
-    if (!scrollEl) return
-
-    const rect = scrollEl.getBoundingClientRect()
-    const topDist = clientY - rect.top
-    const botDist = rect.bottom - clientY
-
-    if (topDist < AUTO_SCROLL_EDGE && topDist >= -30) {
-      const intensity = 1 - Math.max(0, topDist) / AUTO_SCROLL_EDGE
-      autoScrollVelocity.current = -Math.max(2, Math.round(intensity * AUTO_SCROLL_SPEED))
-      startAutoScrollLoop()
-    } else if (botDist < AUTO_SCROLL_EDGE && botDist >= -30) {
-      const intensity = 1 - Math.max(0, botDist) / AUTO_SCROLL_EDGE
-      autoScrollVelocity.current = Math.max(2, Math.round(intensity * AUTO_SCROLL_SPEED))
-      startAutoScrollLoop()
-    } else {
-      stopAutoScroll()
-    }
-  }, [stopAutoScroll])
-
   const startAutoScrollLoop = useCallback(() => {
     if (animFrameId.current !== null) return
 
@@ -167,6 +149,27 @@ export default function SortableQueueList({
     }
     animFrameId.current = requestAnimationFrame(step)
   }, [updateDrag])
+
+  const checkAutoScroll = useCallback((clientY: number) => {
+    const scrollEl = scrollContainerRef.current
+    if (!scrollEl) return
+
+    const rect = scrollEl.getBoundingClientRect()
+    const topDist = clientY - rect.top
+    const botDist = rect.bottom - clientY
+
+    if (topDist < AUTO_SCROLL_EDGE && topDist >= -30) {
+      const intensity = 1 - Math.max(0, topDist) / AUTO_SCROLL_EDGE
+      autoScrollVelocity.current = -Math.max(2, Math.round(intensity * AUTO_SCROLL_SPEED))
+      startAutoScrollLoop()
+    } else if (botDist < AUTO_SCROLL_EDGE && botDist >= -30) {
+      const intensity = 1 - Math.max(0, botDist) / AUTO_SCROLL_EDGE
+      autoScrollVelocity.current = Math.max(2, Math.round(intensity * AUTO_SCROLL_SPEED))
+      startAutoScrollLoop()
+    } else {
+      stopAutoScroll()
+    }
+  }, [stopAutoScroll, startAutoScrollLoop])
 
   const finishDrag = useCallback(() => {
     stopAutoScroll()
@@ -268,7 +271,9 @@ export default function SortableQueueList({
     const handleEl = e.currentTarget
     try {
       handleEl.setPointerCapture(e.pointerId)
-    } catch {}
+    } catch {
+      // Pointer capture may fail on unsupported elements or touch cancellations
+    }
 
     activePointerId.current = e.pointerId
     isDraggingRef.current = false
@@ -296,7 +301,7 @@ export default function SortableQueueList({
 
     // Calculate natural slot shift height including gap
     const naturalGap = tops.length > 1 ? tops[1] - (heights[0] || 50) : 8
-    slotHeight.current = draggedHeight.current + Math.max(0, naturalGap)
+    setSlotHeight(draggedHeight.current + Math.max(0, naturalGap))
 
     // Pointer offset inside dragged row
     initialPointerOffset.current = e.clientY - listRect.top - draggedInitialTop.current
@@ -322,11 +327,11 @@ export default function SortableQueueList({
         } else if (isDragging && dragIndex !== null && overIndex !== null) {
           if (dragIndex < overIndex) {
             if (index > dragIndex && index <= overIndex) {
-              rowTransform = `translate3d(0, -${slotHeight.current}px, 0)`
+              rowTransform = `translate3d(0, -${slotHeight}px, 0)`
             }
           } else if (dragIndex > overIndex) {
             if (index >= overIndex && index < dragIndex) {
-              rowTransform = `translate3d(0, ${slotHeight.current}px, 0)`
+              rowTransform = `translate3d(0, ${slotHeight}px, 0)`
             }
           }
         }
