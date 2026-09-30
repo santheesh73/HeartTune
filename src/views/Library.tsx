@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Heart, Download, Clock, ChevronRight, ListMusic, Plus, DownloadCloud } from 'lucide-react'

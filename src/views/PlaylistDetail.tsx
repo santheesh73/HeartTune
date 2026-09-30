@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { getCuratedPlaylist, getGenericSections } from '../services/recommendationService'
 import { getPlaylist } from '../api/saavn'
@@ -38,12 +38,12 @@ export default function PlaylistDetail() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
 
-  const setAndCachePlaylist = (data: UserPlaylist | null) => {
+  const setAndCachePlaylist = useCallback((data: UserPlaylist | null) => {
     setPlaylist(data)
     if (data && cacheKey) {
       playlistDetailCache.set(cacheKey, data)
     }
-  }
+  }, [cacheKey])
 
   useEffect(() => {
     let active = true
@@ -175,7 +175,7 @@ export default function PlaylistDetail() {
     return () => {
       active = false
     }
-  }, [id, loadPlaylist, language])
+  }, [id, loadPlaylist, language, cacheKey, setAndCachePlaylist])
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
 

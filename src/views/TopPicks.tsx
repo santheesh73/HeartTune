@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Sparkles, TrendingUp, Play } from 'lucide-react'
