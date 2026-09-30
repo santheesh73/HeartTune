@@ -1233,10 +1233,11 @@ input {
 .player-fullscreen-queue-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.58);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  z-index: 60;
+  z-index: 1250;
+  touch-action: none;
 }
 
 .player-fullscreen-queue-drawer {
@@ -1252,17 +1253,66 @@ input {
   box-shadow: -16px 0 48px rgba(0, 0, 0, 0.7);
   display: flex;
   flex-direction: column;
-  z-index: 70;
+  z-index: 1300;
   padding-top: max(16px, env(safe-area-inset-top));
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 
+.fullscreen-queue-sheet-handle-zone {
+  display: none;
+}
+
 .fullscreen-queue-drawer-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.fullscreen-queue-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  width: 100%;
+}
+
+.fullscreen-queue-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fullscreen-queue-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.fullscreen-queue-header-icon {
+  color: var(--song-accent, var(--color-primary, #ff2d55));
+}
+
+.fullscreen-queue-playing-context {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 250px;
+}
+
+.fullscreen-queue-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -1317,6 +1367,8 @@ input {
 .fullscreen-queue-drawer-content {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
@@ -5395,9 +5447,86 @@ input {
     color: var(--song-accent-contrast, white);
   }
 
-  .player-fullscreen-queue-drawer {
+  .fullscreen-queue-sheet-handle-zone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
+    padding: 10px 0 6px 0;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+  }
+
+  .fullscreen-queue-sheet-handle-zone:active {
+    cursor: grabbing;
+  }
+
+  .fullscreen-queue-sheet-pill {
+    width: 44px;
+    height: 4.5px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.38);
+    transition: all 0.2s ease;
+  }
+
+  .fullscreen-queue-sheet-handle-zone:hover .fullscreen-queue-sheet-pill,
+  .fullscreen-queue-sheet-handle-zone:active .fullscreen-queue-sheet-pill {
+    background: rgba(255, 255, 255, 0.72);
+    width: 50px;
+  }
+
+  .player-fullscreen-queue-drawer {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    height: min(78dvh, 760px);
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+    border-top-left-radius: 26px;
+    border-top-right-radius: 26px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
     border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.9), 0 -2px 12px rgba(0, 0, 0, 0.5);
+    background: rgba(16, 16, 22, 0.96);
+    backdrop-filter: blur(36px) saturate(1.8);
+    -webkit-backdrop-filter: blur(36px) saturate(1.8);
+    padding-top: 4px;
+    padding-bottom: max(18px, env(safe-area-inset-bottom, 18px));
+    transition: height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  .player-fullscreen-queue-drawer.is-expanded {
+    height: min(90dvh, 900px);
+  }
+
+  .fullscreen-queue-drawer-header {
+    padding: 10px 18px 12px 18px;
+    touch-action: none;
+  }
+
+  .fullscreen-queue-playing-context {
+    max-width: calc(100vw - 140px);
+  }
+
+  .fullscreen-queue-drawer-content {
+    padding: 14px 18px max(20px, env(safe-area-inset-bottom, 20px)) 18px;
+  }
+
+  .player-queue-drag-handle {
+    opacity: 0.85;
+    width: 28px;
+    height: 36px;
   }
 
   .player-queue-list.fullscreen {

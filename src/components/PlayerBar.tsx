@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useDragControls } from 'framer-motion'
 import {
   Play,
   Pause,
@@ -73,6 +73,8 @@ export default function PlayerBar() {
   const [theme, setTheme] = useState<SongTheme>(DEFAULT_THEME)
   const [showQueue, setShowQueue] = useState(false)
   const [showFullscreenQueue, setShowFullscreenQueue] = useState(false)
+  const [sheetExpanded, setSheetExpanded] = useState(false)
+  const sheetDragControls = useDragControls()
 
   const image = currentSong ? getArtworkUrl(currentSong.image, '150x150') : ''
   const fullscreenImage = currentSong ? getArtworkUrl(currentSong.image, '500x500') : image
@@ -98,6 +100,7 @@ export default function PlayerBar() {
       if (event.key === 'Escape') {
         if (showFullscreenQueue) {
           setShowFullscreenQueue(false)
+          setSheetExpanded(false)
         } else {
           setExpanded(false)
         }
@@ -422,6 +425,7 @@ export default function PlayerBar() {
                     onClick={() => {
                       setExpanded(false)
                       setShowFullscreenQueue(false)
+                      setSheetExpanded(false)
                     }}
                     title="Minimize player"
                     aria-label="Minimize player"
@@ -430,7 +434,7 @@ export default function PlayerBar() {
                   </button>
                   <div className="player-fullscreen-header-text">
                     <p className="kicker">Playing From:</p>
-                    <p className="context">HeartTune</p>
+                    <p className="context">{currentSong.album?.name || 'HeartTune'}</p>
                   </div>
                   <button
                     className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
@@ -542,44 +546,105 @@ export default function PlayerBar() {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      onClick={() => setShowFullscreenQueue(false)}
+                      transition={{ duration: 0.22, ease: 'easeOut' }}
+                      onClick={() => {
+                        setShowFullscreenQueue(false)
+                        setSheetExpanded(false)
+                      }}
                     />
                     <motion.aside
-                      className="player-fullscreen-queue-drawer"
-                      initial={{ x: '100%' }}
-                      animate={{ x: 0 }}
-                      exit={{ x: '100%' }}
-                      transition={{ type: 'spring', damping: 28, stiffness: 240 }}
+                      className={`player-fullscreen-queue-drawer ${isMobile ? 'is-bottom-sheet' : ''} ${sheetExpanded ? 'is-expanded' : ''}`}
+                      drag={isMobile ? 'y' : false}
+                      dragControls={sheetDragControls}
+                      dragListener={false}
+                      dragConstraints={{ top: 0, bottom: 0 }}
+                      dragElastic={{ top: 0.04, bottom: 0.7 }}
+                      onDragEnd={(_e, info) => {
+                        if (!isMobile) return
+
+                        // Dragging down or swiping down to dismiss/shrink
+                        if (info.offset.y > 90 || info.velocity.y > 320) {
+                          if (sheetExpanded && info.offset.y < 160 && info.velocity.y < 500) {
+                            setSheetExpanded(false)
+                          } else {
+                            setShowFullscreenQueue(false)
+                            setSheetExpanded(false)
+                          }
+                        } else if (info.offset.y < -40 || info.velocity.y < -280) {
+                          // Dragging up or swiping up to expand
+                          setSheetExpanded(true)
+                        }
+                      }}
+                      initial={isMobile ? { y: '100%' } : { x: '100%' }}
+                      animate={isMobile ? { y: 0 } : { x: 0 }}
+                      exit={isMobile ? { y: '100%' } : { x: '100%' }}
+                      transition={{
+                        type: 'spring',
+                        damping: 28,
+                        stiffness: 260,
+                        mass: 0.8,
+                      }}
                     >
-                      <div className="fullscreen-queue-drawer-header">
-                        <div className="flex items-center gap-2">
-                          <ListMusic size={20} className="text-[var(--color-primary)]" />
-                          <h3 className="text-base font-bold text-white">Queue</h3>
-                          <span className="fullscreen-queue-pill-count">
-                            {upcomingQueue.length} {upcomingQueue.length === 1 ? 'song' : 'songs'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {upcomingQueue.length > 0 && (
+                      {/* Mobile drag handle zone */}
+                      <div
+                        className="fullscreen-queue-sheet-handle-zone"
+                        onPointerDown={(e) => {
+                          if (isMobile) sheetDragControls.start(e)
+                        }}
+                        onClick={() => {
+                          if (isMobile) setSheetExpanded((v) => !v)
+                        }}
+                        title="Drag down to dismiss, tap to resize"
+                        aria-label="Drag handle"
+                      >
+                        <div className="fullscreen-queue-sheet-pill" />
+                      </div>
+
+                      <div
+                        className="fullscreen-queue-drawer-header"
+                        onPointerDown={(e) => {
+                          if ((e.target as HTMLElement).closest('button')) return
+                          if (isMobile) sheetDragControls.start(e)
+                        }}
+                      >
+                        <div className="fullscreen-queue-header-row">
+                          <div className="fullscreen-queue-header-left">
+                            <div className="flex items-center gap-2">
+                              <ListMusic size={20} className="fullscreen-queue-header-icon" />
+                              <h3 className="fullscreen-queue-title">Queue</h3>
+                              <span className="fullscreen-queue-pill-count">
+                                {upcomingQueue.length} {upcomingQueue.length === 1 ? 'song' : 'songs'}
+                              </span>
+                            </div>
+                            <p className="fullscreen-queue-playing-context">
+                              Playing {currentSong.album?.name || 'HeartTune'}
+                            </p>
+                          </div>
+                          <div className="fullscreen-queue-header-actions">
+                            {upcomingQueue.length > 0 && (
+                              <button
+                                type="button"
+                                className="fullscreen-queue-clear-btn"
+                                onClick={clearQueue}
+                                title="Clear queue"
+                              >
+                                <Trash2 size={14} />
+                                <span>Clear</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="fullscreen-queue-clear-btn"
-                              onClick={clearQueue}
-                              title="Clear queue"
+                              className="icon-btn fullscreen-queue-close-btn"
+                              onClick={() => {
+                                setShowFullscreenQueue(false)
+                                setSheetExpanded(false)
+                              }}
+                              title="Close queue"
+                              aria-label="Close queue"
                             >
-                              <Trash2 size={14} />
-                              <span>Clear</span>
+                              <X size={18} color="white" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="icon-btn fullscreen-queue-close-btn"
-                            onClick={() => setShowFullscreenQueue(false)}
-                            title="Close queue"
-                            aria-label="Close queue"
-                          >
-                            <X size={18} color="white" />
-                          </button>
+                          </div>
                         </div>
                       </div>
 
@@ -595,7 +660,7 @@ export default function PlayerBar() {
                               size="150x150"
                             />
                             <span className="player-queue-meta">
-                              <strong className="text-[var(--color-primary)]">{currentSong.name}</strong>
+                              <strong className="text-[var(--song-accent,var(--color-primary))]">{currentSong.name}</strong>
                               <small>{getArtistNames(currentSong)}</small>
                             </span>
                             <div className="equalizer small">
