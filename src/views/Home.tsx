@@ -8,15 +8,17 @@ import { generateHomeFeedConfigs, clearRecommendationsCache, type HomeFeedConfig
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
 import LazySection from '../components/LazySection'
 import LanguageChanger from '../components/LanguageChanger'
-import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
 import YourPlaylistsSection from '../components/YourPlaylistsSection'
+import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
 
 export default function Home() {
   const { user } = useAuth()
   const { language } = useLanguage()
   const isMobile = useIsMobile()
   
-  const [configs, setConfigs] = useState<HomeFeedConfig[]>([])
+  const [configs, setConfigs] = useState<HomeFeedConfig[]>(() =>
+    generateHomeFeedConfigs(user?.id || null, language)
+  )
 
   useEffect(() => {
     const fetchFeeds = () => {
@@ -51,39 +53,35 @@ export default function Home() {
   const greetingLine = firstName ? `${greeting}, ${firstName}` : greeting
 
   return (
-    <div className="page home-page pb-20">
-      <motion.header
-        className="page-header hero-header flex items-center justify-between gap-4"
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        <div className="min-w-0 flex-1">
-          <h1>
-            {greetingLine}{' '}
-            <span role="img" aria-label="waving hand">
-              {'\u{1F44B}'}
-            </span>
-          </h1>
-          <p>Discover music that moves your heart</p>
-        </div>
-        {!isMobile && (
-          <div className="shrink-0 hero-desktop-language-selector">
-            <LanguageChanger />
+    <HomeDeduplicationProvider>
+      <div className="page home-page pb-20">
+        <motion.header
+          className="page-header hero-header flex items-center justify-between gap-4"
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="min-w-0 flex-1">
+            <h1>
+              {greetingLine}{' '}
+              <span role="img" aria-label="waving hand">
+                {'\u{1F44B}'}
+              </span>
+            </h1>
+            <p>Discover music that moves your heart</p>
           </div>
-        )}
-      </motion.header>
+          {!isMobile && (
+            <div className="shrink-0 hero-desktop-language-selector">
+              <LanguageChanger />
+            </div>
+          )}
+        </motion.header>
 
-      <HomeDeduplicationProvider>
         <div className="flex flex-col gap-7 sm:gap-8">
           {configs.map((config, i) => (
             <div key={config.id || `section-${i}`} className="flex flex-col gap-7 sm:gap-8">
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
-              >
-                <LazySection config={config} index={i} eager={i < 4} />
-              </motion.div>
+              <div>
+                <LazySection config={config} index={i} eager={i < 6} />
+              </div>
 
               {/* 'Your Playlists' placed right after the Trending Songs playlist */}
               {(config.id === 'trending' || config.id === 'trending_songs') && (
@@ -95,7 +93,7 @@ export default function Home() {
           {/* Preserve original language-specific album blocks */}
           {language === 'tamil' ? <TamilArtistAlbums /> : null}
         </div>
-      </HomeDeduplicationProvider>
-    </div>
+      </div>
+    </HomeDeduplicationProvider>
   )
 }

@@ -17,6 +17,7 @@ import { usePlayer } from '../context/PlayerContext'
 import { useLanguage } from '../context/LanguageContext'
 import { useRecentlyPlayed } from '../hooks/useRecentlyPlayed'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
+import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
 import { useIsMobile } from '../hooks/useIsMobile'
 
@@ -26,19 +27,10 @@ export default function TopPicks() {
   const { playSong } = usePlayer()
   const { language } = useLanguage()
   const { recentlyPlayed, loading: recentLoading } = useRecentlyPlayed(8)
-  const [trending, setTrending] = useState<Song[]>([])
-  const [albums, setAlbums] = useState<Album[]>([])
-  const [loading, setLoading] = useState(true)
-  const [offlineRecommendationsOnly, setOfflineRecommendationsOnly] = useState(false)
 
-  useEffect(() => {
-    if (!isMobile) {
-      setLoading(false)
-      return
-    }
-
-    async function load() {
-      setLoading(true)
+  const { data: topPicksData, isLoading: loading } = useQuery({
+    queryKey: ['top-picks-data', language],
+    queryFn: async () => {
       try {
         const [songsData, albumsData] = await Promise.all([
           searchSongs(getHomeQuery(language), 1, 30),
@@ -46,28 +38,33 @@ export default function TopPicks() {
         ])
         const fullSongs = filterFullSongs(songsData.results)
         const filtered = preferLanguageSongs(fullSongs, language).slice(0, 24)
-        setTrending(filtered)
-        setAlbums(albumsData.results)
-        writeOfflineCache(`hearttune-home:${language}`, {
+        const result = {
           trending: filtered,
-          albums: albumsData.results,
-        })
-        setOfflineRecommendationsOnly(false)
+          albums: albumsData.results || [],
+        }
+        writeOfflineCache(`hearttune-home:${language}`, result)
+        return result
       } catch {
-        const cached = readOfflineCache<{ trending: Song[]; albums: Album[] }>(
+        return readOfflineCache<{ trending: Song[]; albums: Album[] }>(
           `hearttune-home:${language}`,
           { trending: [], albums: [] }
         )
-        setTrending(cached.trending)
-        setAlbums(cached.albums)
-        setOfflineRecommendationsOnly(cached.trending.length === 0 && cached.albums.length === 0)
-      } finally {
-        setLoading(false)
       }
-    }
+    },
+    initialData: () =>
+      readOfflineCache<{ trending: Song[]; albums: Album[] }>(
+        `hearttune-home:${language}`,
+        { trending: [], albums: [] }
+      ),
+    staleTime: 10 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    enabled: isMobile,
+  })
 
-    void load()
-  }, [isMobile, language])
+  const trending = topPicksData?.trending || []
+  const albums = topPicksData?.albums || []
+  const offlineRecommendationsOnly = !loading && trending.length === 0 && albums.length === 0
 
   if (!isMobile) return <Navigate to="/" replace />
 

@@ -1,21 +1,99 @@
-import { useEffect, useState } from 'react'
-import { Outlet, Link } from 'react-router-dom'
+import { useEffect, useState, useRef, useLayoutEffect } from 'react'
+import { Outlet, Link, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import Sidebar from './Sidebar'
 import PlayerBar from './PlayerBar'
 import InstallButton from './InstallButton'
 import MobileBottomNav from './MobileBottomNav'
 import { useAuth } from '../hooks/useAuth'
 import { usePlayer } from '../context/PlayerContext'
+import { useLanguage } from '../context/LanguageContext'
 import { useIsMobile } from '../hooks/useIsMobile'
 import LanguageChanger from './LanguageChanger'
 import ErrorBoundary from './ErrorBoundary'
 import QueueConfirmationToast from './QueueConfirmationToast'
+import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
+import { getGenericSections } from '../services/recommendationService'
+
+import Home from '../views/Home'
+import Search from '../views/Search'
+import Library from '../views/Library'
+import LikedSongs from '../views/LikedSongs'
+import Downloads from '../views/Downloads'
+import TopPicks from '../views/TopPicks'
+
+const CORE_ROUTES = new Set(['/', '/search', '/library', '/liked', '/downloads', '/top-picks'])
 
 export default function Layout() {
   const isMobile = useIsMobile()
+  const location = useLocation()
   const { user } = useAuth()
   const { currentSong } = usePlayer()
+  const { language } = useLanguage()
+  const queryClient = useQueryClient()
   const [navOpen, setNavOpen] = useState(false)
+
+  const isCoreRoute = CORE_ROUTES.has(location.pathname)
+
+  // Track visited core tabs so we only mount them once when first accessed
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => {
+    return new Set(CORE_ROUTES.has(location.pathname) ? [location.pathname] : ['/'])
+  })
+
+  useEffect(() => {
+    if (CORE_ROUTES.has(location.pathname)) {
+      setVisitedTabs((prev) => {
+        if (prev.has(location.pathname)) return prev
+        const next = new Set(prev)
+        next.add(location.pathname)
+        return next
+      })
+    }
+  }, [location.pathname])
+
+  // Scroll position tracking & restoration per route
+  const mainContentRef = useRef<HTMLElement>(null)
+  const scrollPositions = useRef<Map<string, number>>(new Map())
+
+  useEffect(() => {
+    const mainEl = mainContentRef.current
+    if (!mainEl) return
+
+    const onScroll = () => {
+      scrollPositions.current.set(location.pathname, mainEl.scrollTop)
+    }
+
+    mainEl.addEventListener('scroll', onScroll, { passive: true })
+    return () => mainEl.removeEventListener('scroll', onScroll)
+  }, [location.pathname])
+
+  useLayoutEffect(() => {
+    const mainEl = mainContentRef.current
+    if (!mainEl) return
+
+    const savedScroll = scrollPositions.current.get(location.pathname) ?? 0
+    mainEl.scrollTop = savedScroll
+
+    const rafId = requestAnimationFrame(() => {
+      if (mainContentRef.current) {
+        mainContentRef.current.scrollTop = savedScroll
+      }
+    })
+    return () => cancelAnimationFrame(rafId)
+  }, [location.pathname])
+
+  // Background prefetching of likely-needed subsequent data after initial startup
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void queryClient.prefetchQuery({
+        queryKey: ['generic-sections', language],
+        queryFn: () => getGenericSections(language),
+        staleTime: 15 * 60 * 1000,
+      })
+    }, 2000)
+
+    return () => clearTimeout(timer)
+  }, [queryClient, language])
 
   useEffect(() => {
     const closeOnDesktop = () => {
@@ -73,10 +151,70 @@ export default function Layout() {
       {!isMobile ? <Sidebar navOpen={navOpen} onNavigate={() => setNavOpen(false)} /> : null}
       {!isMobile && navOpen ? <button className="sidebar-backdrop" onClick={() => setNavOpen(false)} /> : null}
 
-      <main className="main-content">
-        <ErrorBoundary name="MainContent">
-          <Outlet />
-        </ErrorBoundary>
+      <main className="main-content" ref={mainContentRef}>
+        <HomeDeduplicationProvider>
+          {/* Persistent Core Views */}
+          {visitedTabs.has('/') && (
+            <div
+              className="persistent-tab-pane"
+              style={{ display: location.pathname === '/' ? 'block' : 'none' }}
+            >
+              <Home />
+            </div>
+          )}
+
+          {visitedTabs.has('/search') && (
+            <div
+              className="persistent-tab-pane"
+              style={{ display: location.pathname === '/search' ? 'block' : 'none' }}
+            >
+              <Search />
+            </div>
+          )}
+
+          {visitedTabs.has('/library') && (
+            <div
+              className="persistent-tab-pane"
+              style={{ display: location.pathname === '/library' ? 'block' : 'none' }}
+            >
+              <Library />
+            </div>
+          )}
+
+          {visitedTabs.has('/liked') && (
+            <div
+              className="persistent-tab-pane"
+              style={{ display: location.pathname === '/liked' ? 'block' : 'none' }}
+            >
+              <LikedSongs />
+            </div>
+          )}
+
+          {visitedTabs.has('/downloads') && (
+            <div
+              className="persistent-tab-pane"
+              style={{ display: location.pathname === '/downloads' ? 'block' : 'none' }}
+            >
+              <Downloads />
+            </div>
+          )}
+
+          {visitedTabs.has('/top-picks') && (
+            <div
+              className="persistent-tab-pane"
+              style={{ display: location.pathname === '/top-picks' ? 'block' : 'none' }}
+            >
+              <TopPicks />
+            </div>
+          )}
+
+          {/* Dynamic / Detail routes */}
+          {!isCoreRoute && (
+            <ErrorBoundary name="MainContent">
+              <Outlet />
+            </ErrorBoundary>
+          )}
+        </HomeDeduplicationProvider>
       </main>
       <PlayerBar />
       {isMobile ? <MobileBottomNav /> : null}

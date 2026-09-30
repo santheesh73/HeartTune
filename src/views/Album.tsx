@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Play, Shuffle, Heart, Share2, Download, Loader2, ListPlus } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { getAlbum } from '../api/saavn'
 import { useLibrary } from '../context/LibraryContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
@@ -17,21 +18,20 @@ import AddToPlaylistModal from '../components/AddToPlaylistModal'
 
 export default function AlbumPage() {
   const { id } = useParams<{ id: string }>()
-  const [album, setAlbum] = useState<Album | null>(null)
-  const [loading, setLoading] = useState(true)
   const [downloading, setDownloading] = useState(false)
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
 
   const { playSong } = usePlayer()
   const { isAlbumLiked, toggleLikedAlbum } = useLibrary()
 
-  useEffect(() => {
-    if (!id) return
-    getAlbum(id)
-      .then((data) => setAlbum(data || null))
-      .catch(() => setAlbum(null))
-      .finally(() => setLoading(false))
-  }, [id])
+  const { data: album = null, isLoading: loading } = useQuery<Album | null>({
+    queryKey: ['album', id],
+    queryFn: () => (id ? getAlbum(id) : null),
+    enabled: Boolean(id),
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  })
 
   if (loading) {
     return (

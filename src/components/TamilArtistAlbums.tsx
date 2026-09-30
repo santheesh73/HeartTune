@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Disc3 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { searchAlbums } from '../api/saavn'
 import type { Album } from '../types'
 import AlbumCard from './AlbumCard'
@@ -15,31 +16,27 @@ const TAMIL_ARTISTS = [
 
 export default function TamilArtistAlbums() {
   const [selectedId, setSelectedId] = useState(TAMIL_ARTISTS[0].id)
-  const [albums, setAlbums] = useState<Album[]>([])
-  const [loading, setLoading] = useState(true)
-  const [offlineOnly, setOfflineOnly] = useState(false)
   const selected = TAMIL_ARTISTS.find((artist) => artist.id === selectedId) ?? TAMIL_ARTISTS[0]
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true)
+  const { data: albums = [], isLoading: loading } = useQuery<Album[]>({
+    queryKey: ['tamil-artist-albums', selected.id],
+    queryFn: async () => {
       try {
         const data = await searchAlbums(selected.query, 1, 8)
         const nextAlbums = data.results || []
-        setAlbums(nextAlbums)
         writeOfflineCache(`hearttune-tamil-artist-albums:${selected.id}`, nextAlbums)
-        setOfflineOnly(false)
+        return nextAlbums
       } catch {
-        const cached = readOfflineCache<Album[]>(`hearttune-tamil-artist-albums:${selected.id}`, [])
-        setAlbums(cached)
-        setOfflineOnly(cached.length === 0)
-      } finally {
-        setLoading(false)
+        return readOfflineCache<Album[]>(`hearttune-tamil-artist-albums:${selected.id}`, [])
       }
-    }
+    },
+    initialData: () => readOfflineCache<Album[]>(`hearttune-tamil-artist-albums:${selected.id}`, []),
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  })
 
-    void load()
-  }, [selected])
+  const offlineOnly = !loading && albums.length === 0
 
   return (
     <section className="section">

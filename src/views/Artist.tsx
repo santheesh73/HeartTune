@@ -7,16 +7,12 @@ import type { ArtistDetail, Song, Album } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import AlbumCard from '../components/AlbumCard'
+import { useQuery } from '@tanstack/react-query'
 import ArtworkImage from '../components/ArtworkImage'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 
 export default function ArtistPage() {
   const { id } = useParams<{ id: string }>()
-  const [artist, setArtist] = useState<ArtistDetail | null>(null)
-  const [topSongs, setTopSongs] = useState<Song[]>([])
-  const [albums, setAlbums] = useState<Album[]>([])
-  const [singles, setSingles] = useState<Album[]>([])
-  const [loading, setLoading] = useState(true)
   const [scrollY, setScrollY] = useState(0)
   
   const { playSong } = usePlayer()
@@ -31,27 +27,32 @@ export default function ArtistPage() {
     return () => mainContent.removeEventListener('scroll', handleScroll)
   }, [])
 
-  useEffect(() => {
-    if (!id) return
-    setLoading(true)
-    
-    Promise.all([
-      getArtist(id).catch(() => null),
-      getArtistSongs(id, 1, 10).catch(() => ({ songs: [] })),
-      getArtistAlbums(id, 1, 12).catch(() => ({ albums: [] }))
-    ]).then(([artistData, songsData, albumsData]) => {
-      setArtist(artistData || null)
-      setTopSongs(artistData?.topSongs || songsData?.songs || [])
-      
-      const allAlbums = artistData?.topAlbums || albumsData?.albums || []
-      const allSingles = artistData?.singles || []
-      
-      setAlbums(allAlbums)
-      setSingles(allSingles)
-      
-      setLoading(false)
-    })
-  }, [id])
+  const { data: artistFull, isLoading: loading } = useQuery({
+    queryKey: ['artist-full', id],
+    queryFn: async () => {
+      if (!id) return null
+      const [artistData, songsData, albumsData] = await Promise.all([
+        getArtist(id).catch(() => null),
+        getArtistSongs(id, 1, 10).catch(() => ({ songs: [] })),
+        getArtistAlbums(id, 1, 12).catch(() => ({ albums: [] })),
+      ])
+      return {
+        artist: artistData || null,
+        topSongs: artistData?.topSongs || songsData?.songs || [],
+        albums: artistData?.topAlbums || albumsData?.albums || [],
+        singles: artistData?.singles || [],
+      }
+    },
+    enabled: Boolean(id),
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  })
+
+  const artist = artistFull?.artist ?? null
+  const topSongs = artistFull?.topSongs ?? []
+  const albums = artistFull?.albums ?? []
+  const singles = artistFull?.singles ?? []
 
   if (loading) {
     return (

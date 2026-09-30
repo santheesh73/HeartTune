@@ -19,6 +19,8 @@ import ArtworkImage from '../components/ArtworkImage'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import { deduplicateSongList } from '../lib/utils/queueDeduplication'
 
+const playlistDetailCache = new Map<string, UserPlaylist>()
+
 export default function PlaylistDetail() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
@@ -26,18 +28,34 @@ export default function PlaylistDetail() {
   const { language } = useLanguage()
   const { playSong } = usePlayer()
   const { loadPlaylist, removeSongFromPlaylist, deletePlaylist } = usePlaylists()
-  const [playlist, setPlaylist] = useState<UserPlaylist | null>(null)
-  const [loading, setLoading] = useState(true)
+
+  const cacheKey = `${id}:${language}`
+  const initialCached = playlistDetailCache.get(cacheKey) || null
+  const [playlist, setPlaylist] = useState<UserPlaylist | null>(initialCached)
+  const [loading, setLoading] = useState(!initialCached)
   const [error, setError] = useState<string | null>(null)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
 
+  const setAndCachePlaylist = (data: UserPlaylist | null) => {
+    setPlaylist(data)
+    if (data && cacheKey) {
+      playlistDetailCache.set(cacheKey, data)
+    }
+  }
+
   useEffect(() => {
     let active = true
 
     const load = async () => {
-      setLoading(true)
+      const cached = playlistDetailCache.get(cacheKey)
+      if (cached) {
+        setPlaylist(cached)
+        setLoading(false)
+      } else {
+        setLoading(true)
+      }
       setError(null)
 
       try {
@@ -47,7 +65,7 @@ export default function PlaylistDetail() {
           if (!active) return
           if (curated && curated.songs && curated.songs.length > 0) {
             const uniqueSongs = deduplicateSongList(curated.songs, { allowUserAddedDuplicates: false }).queue
-            setPlaylist({
+            setAndCachePlaylist({
               ...curated,
               songs: uniqueSongs,
               songCount: uniqueSongs.length,
@@ -63,7 +81,7 @@ export default function PlaylistDetail() {
           const section = sections.find((s) => s.id === id.replace('curated-', ''))
           if (section && section.items.length > 0) {
             const uniqueItems = deduplicateSongList(section.items, { allowUserAddedDuplicates: false }).queue
-            setPlaylist({
+            setAndCachePlaylist({
               id: section.id,
               name: section.title.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').trim(),
               description: 'Curated by HeartTune',
@@ -89,7 +107,7 @@ export default function PlaylistDetail() {
         if (!active) return
         if (userData && userData.name) {
           const uniqueSongs = deduplicateSongList(userData.songs || [], { allowUserAddedDuplicates: true }).queue
-          setPlaylist({
+          setAndCachePlaylist({
             ...userData,
             songs: uniqueSongs,
             songCount: uniqueSongs.length,
@@ -111,7 +129,7 @@ export default function PlaylistDetail() {
               saavnPl.image?.[0]?.url ||
               ''
 
-            setPlaylist({
+            setAndCachePlaylist({
               id: saavnPl.id,
               name: saavnPl.name,
               description: saavnPl.description || 'Curated Playlist on HeartTune',

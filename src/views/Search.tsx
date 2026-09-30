@@ -52,6 +52,18 @@ interface SearchResultPayload extends Partial<HybridSearchResponse> {
   results?: Song[]
 }
 
+interface CachedSearchResults {
+  topResult: TopResult | null
+  songs: Song[]
+  artists: Artist[]
+  albums: Album[]
+  playlists: (Playlist | UserPlaylist)[]
+  relatedSongs: Song[]
+  timestamp: number
+}
+
+const searchMemoryCache = new Map<string, CachedSearchResults>()
+
 interface RecentSearchItem {
   id: string
   kind: 'song' | 'album' | 'query'
@@ -272,13 +284,31 @@ export default function Search() {
     searchRequestRef.current = requestId
     lastSearchQueryRef.current = trimmed
     lastSearchLanguageRef.current = language
-    setLoading(true)
     setSearched(true)
     if (hideSuggestions) {
       setShowSuggestions(false)
     }
     if (updateUrl) {
       setParams({ q: trimmed }, { replace: true })
+    }
+
+    // Check in-memory search cache for instant return
+    const cacheKey = `${trimmed.toLowerCase()}:${language}`
+    const cached = searchMemoryCache.get(cacheKey)
+    if (cached) {
+      setTopResult(cached.topResult)
+      setSongs(cached.songs)
+      setArtists(cached.artists)
+      setAlbums(cached.albums)
+      setPlaylists(cached.playlists)
+      setRelatedSongs(cached.relatedSongs)
+      setLoading(false)
+      // If cached less than 2 minutes ago, return early
+      if (Date.now() - cached.timestamp < 2 * 60 * 1000) {
+        return
+      }
+    } else {
+      setLoading(true)
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -384,6 +414,16 @@ export default function Search() {
       setPlaylists(safePlaylists)
       setRelatedSongs(safeRelated)
 
+      searchMemoryCache.set(cacheKey, {
+        topResult: searchRes.top_result || null,
+        songs: safeSongs,
+        artists: safeArtists,
+        albums: safeAlbums,
+        playlists: safePlaylists,
+        relatedSongs: safeRelated,
+        timestamp: Date.now(),
+      })
+
       if (searchRes.top_result) {
         const top = searchRes.top_result
         if (top.type === 'song' && (top.song || top.item)) {
@@ -473,6 +513,26 @@ export default function Search() {
         } else {
           setTopResult(null)
         }
+
+        searchMemoryCache.set(cacheKey, {
+          topResult: finalSongs[0] ? {
+            type: 'song',
+            id: finalSongs[0].id,
+            title: decodeHtmlEntities(finalSongs[0].name),
+            subtitle: `Song • ${getArtistNames(finalSongs[0])}`,
+            imageUrl: getArtworkUrl(finalSongs[0].image, '500x500'),
+            item: finalSongs[0],
+            song: finalSongs[0],
+            confidence: 0.85,
+            reason: 'Primary song match',
+          } : null,
+          songs: finalSongs,
+          artists: (art.results || []).filter((item) => Boolean(item && (item.id || item.name))),
+          albums: (a.results || []).filter((item) => Boolean(item && (item.id || item.name))),
+          playlists: [],
+          relatedSongs: relatedSongsList.slice(0, 8).filter((song) => Boolean(song && (song.id || song.name))),
+          timestamp: Date.now(),
+        })
       } catch {
         if (requestId !== searchRequestRef.current) return
         setSongs([])

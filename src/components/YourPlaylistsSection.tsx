@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, ListMusic, Plus } from 'lucide-react'
-import { getGenericSections, type HomeSection } from '../services/recommendationService'
+import { useGenericSections } from '../hooks/useGenericSections'
 import { usePlaylists } from '../hooks/usePlaylists'
 import { useLanguage } from '../context/LanguageContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
@@ -19,31 +19,9 @@ function cleanPlaylistTitle(rawTitle: string): string {
 export default function YourPlaylistsSection() {
   const { language } = useLanguage()
   const { playlists } = usePlaylists()
-  const [genericSections, setGenericSections] = useState<HomeSection[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: genericSections = [], isLoading: loading } = useGenericSections(language)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const sliderRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let active = true
-    setLoading(true)
-
-    void getGenericSections(language)
-      .then((sections) => {
-        if (active) {
-          setGenericSections(sections)
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [language])
 
   const scroll = (dir: 'left' | 'right') => {
     if (sliderRef.current) {

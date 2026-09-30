@@ -11,13 +11,7 @@ import { NetworkProvider } from './context/NetworkContext'
 import { QueryClient, QueryClientProvider, dehydrate, hydrate } from '@tanstack/react-query'
 import Layout from './components/Layout'
 import Login from './views/Login'
-import Home from './views/Home'
-import Search from './views/Search'
-import Library from './views/Library'
-import LikedSongs from './views/LikedSongs'
-import Downloads from './views/Downloads'
 import AlbumPage from './views/Album'
-import TopPicks from './views/TopPicks'
 import Profile from './views/Profile'
 import Settings from './views/Settings'
 import ForgotPassword from './views/ForgotPassword'
@@ -102,27 +96,12 @@ function AppRoutes() {
           </ProtectedPage>
         }
       >
-        <Route path="/" element={<Home />} />
-        <Route path="/top-picks" element={<TopPicks />} />
-        <Route path="/search" element={<Search />} />
-        <Route
-          path="/library"
-          element={
-            <Library />
-          }
-        />
-        <Route
-          path="/liked"
-          element={
-            <LikedSongs />
-          }
-        />
-        <Route
-          path="/downloads"
-          element={
-            <Downloads />
-          }
-        />
+        <Route path="/" element={null} />
+        <Route path="/top-picks" element={null} />
+        <Route path="/search" element={null} />
+        <Route path="/library" element={null} />
+        <Route path="/liked" element={null} />
+        <Route path="/downloads" element={null} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/playlists" element={<Navigate to="/library" replace />} />

@@ -9,7 +9,7 @@ import { getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from '../components/ArtworkImage'
 import PlaylistCover from '../components/PlaylistCover'
 import PlaylistModal from '../components/PlaylistModal'
-import { getGenericSections, type HomeSection } from '../services/recommendationService'
+import { useGenericSections } from '../hooks/useGenericSections'
 import { useLanguage } from '../context/LanguageContext'
 
 const FILTER_TABS = [
@@ -27,21 +27,9 @@ export default function Library() {
   const { user } = useAuth()
   const { language } = useLanguage()
   const [isModalOpen, setIsModalOpen] = useState(false)
-  const [genericSections, setGenericSections] = useState<HomeSection[]>([])
+  const { data: genericSections = [], isLoading: genericSectionsLoading } = useGenericSections(language)
   
   const [activeFilter, setActiveFilter] = useState<FilterType>('all')
-  const [genericSectionsLoading, setGenericSectionsLoading] = useState(true)
-
-  useEffect(() => {
-    setGenericSectionsLoading(true)
-    void getGenericSections(language)
-      .then((sections) => {
-        setGenericSections(sections)
-      })
-      .finally(() => {
-        setGenericSectionsLoading(false)
-      })
-  }, [language])
 
   const ARTIST_SECTION_IDS = new Set(['anirudh', 'arr', 'sai', 'hiphop', 'gv_prakash', 'ilaiyaraaja'])
   const GENRE_SECTION_IDS = new Set(['trending', 'mass_kuthu', 'melody', 'love', 'chill', 'workout', 'party'])

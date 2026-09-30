@@ -178,6 +178,11 @@ input {
   background: linear-gradient(180deg, #121212 0%, var(--bg-primary) 300px);
 }
 
+.persistent-tab-pane {
+  width: 100%;
+  min-height: 100%;
+}
+
 /* Sidebar */
 .sidebar {
   grid-row: 1 / 3;
