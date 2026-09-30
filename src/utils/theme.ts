@@ -1,113 +1,280 @@
+import { proxyArtworkUrl, mirrorArtworkUrl } from '../lib/utils/artwork'
+
 export interface SongTheme {
   accent: string
+  accentLight: string
+  accentDark: string
   accentSoft: string
   accentGlow: string
+  accentContrast: string
+  secondary: string
+  secondaryGlow: string
   surface: string
   surfaceStrong: string
+  surfaceSoft: string
 }
 
-function clamp(value: number, min: number, max: number) {
+const themeCache = new Map<string, SongTheme>()
+
+function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-function toRgbString(r: number, g: number, b: number) {
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255
+  g /= 255
+  b /= 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  let h = 0
+  let s = 0
+  const l = (max + min) / 2
+
+  if (max !== min) {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0)
+        break
+      case g:
+        h = (b - r) / d + 2
+        break
+      case b:
+        h = (r - g) / d + 4
+        break
+    }
+    h /= 6
+  }
+
+  return [h * 360, s, l]
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  h = ((h % 360) + 360) % 360
+  s = clamp(s, 0, 1)
+  l = clamp(l, 0, 1)
+
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let r: number
+  let g: number
+  let b: number
+
+  if (h < 60) {
+    r = c
+    g = x
+    b = 0
+  } else if (h < 120) {
+    r = x
+    g = c
+    b = 0
+  } else if (h < 180) {
+    r = 0
+    g = c
+    b = x
+  } else if (h < 240) {
+    r = 0
+    g = x
+    b = c
+  } else if (h < 300) {
+    r = x
+    g = 0
+    b = c
+  } else {
+    r = c
+    g = 0
+    b = x
+  }
+
+  return [
+    Math.round((r + m) * 255),
+    Math.round((g + m) * 255),
+    Math.round((b + m) * 255),
+  ]
+}
+
+function toRgbString(r: number, g: number, b: number): string {
   return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`
 }
 
-function toRgbaString(r: number, g: number, b: number, a: number) {
+function toRgbaString(r: number, g: number, b: number, a: number): string {
   return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`
 }
 
-function brightenChannel(value: number, amount: number) {
-  return clamp(value + amount, 0, 255)
-}
+export function buildThemeFromHsl(
+  h: number,
+  s: number,
+  l: number,
+  secondaryH?: number
+): SongTheme {
+  const targetS = clamp(s * 1.25, 0.65, 0.98)
+  const targetL = clamp(l, 0.48, 0.62)
 
-function darkenChannel(value: number, amount: number) {
-  return clamp(value - amount, 0, 255)
-}
+  const [accR, accG, accB] = hslToRgb(h, targetS, targetL)
+  const [lightR, lightG, lightB] = hslToRgb(h, targetS, clamp(targetL + 0.1, 0, 0.82))
+  const [darkR, darkG, darkB] = hslToRgb(h, targetS, clamp(targetL - 0.12, 0.18, 1))
 
-function buildTheme(r: number, g: number, b: number): SongTheme {
-  const boostedR = brightenChannel(r, 20)
-  const boostedG = brightenChannel(g, 12)
-  const boostedB = brightenChannel(b, 12)
+  const secHue = secondaryH !== undefined ? secondaryH : (h + 32) % 360
+  const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.9, 0.55, 0.95), targetL)
+
+  // Surface dark colors: deep tinted dark tones rather than washed-out black
+  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.4, 0.09)
+  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.28, 0.05)
+  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.45, 0.14)
 
   return {
-    accent: toRgbString(boostedR, boostedG, boostedB),
-    accentSoft: toRgbaString(boostedR, boostedG, boostedB, 0.16),
-    accentGlow: toRgbaString(boostedR, boostedG, boostedB, 0.34),
-    surface: toRgbString(
-      darkenChannel(boostedR, 150),
-      darkenChannel(boostedG, 150),
-      darkenChannel(boostedB, 150)
-    ),
-    surfaceStrong: toRgbString(
-      darkenChannel(boostedR, 205),
-      darkenChannel(boostedG, 205),
-      darkenChannel(boostedB, 205)
-    ),
+    accent: toRgbString(accR, accG, accB),
+    accentLight: toRgbString(lightR, lightG, lightB),
+    accentDark: toRgbString(darkR, darkG, darkB),
+    accentSoft: toRgbaString(accR, accG, accB, 0.18),
+    accentGlow: toRgbaString(accR, accG, accB, 0.44),
+    accentContrast: targetL > 0.72 ? '#0b0b0e' : '#ffffff',
+    secondary: toRgbString(secR, secG, secB),
+    secondaryGlow: toRgbaString(secR, secG, secB, 0.35),
+    surface: toRgbString(surfR, surfG, surfB),
+    surfaceStrong: toRgbString(surfStrongR, surfStrongG, surfStrongB),
+    surfaceSoft: toRgbaString(surfSoftR, surfSoftG, surfSoftB, 0.55),
   }
 }
 
-function fallbackTheme(seed: string) {
+export function fallbackTheme(seed: string): SongTheme {
   let hash = 0
   for (let i = 0; i < seed.length; i += 1) {
     hash = seed.charCodeAt(i) + ((hash << 5) - hash)
   }
 
-  const r = 120 + ((hash >> 0) & 0x3f)
-  const g = 40 + ((hash >> 8) & 0x4f)
-  const b = 60 + ((hash >> 16) & 0x6f)
-  return buildTheme(r, g, b)
+  const h = Math.abs(hash % 360)
+  const s = 0.75
+  const l = 0.54
+  return buildThemeFromHsl(h, s, l, (h + 35) % 360)
 }
 
-export async function extractSongTheme(imageUrl: string, seed: string) {
+async function tryLoadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error(`Failed to load ${src}`))
+    img.src = src
+  })
+}
+
+export async function extractSongTheme(imageUrl: string, seed: string): Promise<SongTheme> {
   if (typeof window === 'undefined') return fallbackTheme(seed)
 
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image()
-      img.crossOrigin = 'anonymous'
-      img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error('Failed to load image'))
-      img.src = imageUrl
-    })
+  const cacheKey = `${imageUrl}|${seed}`
+  const cached = themeCache.get(cacheKey)
+  if (cached) return cached
 
+  let loadedImg: HTMLImageElement | null = null
+
+  // Candidate sources in order of preference
+  const candidates: string[] = []
+  if (imageUrl) candidates.push(imageUrl)
+  const proxy = proxyArtworkUrl(imageUrl)
+  if (proxy && proxy !== imageUrl) candidates.push(proxy)
+  const mirror = mirrorArtworkUrl(imageUrl, '150x150')
+  if (mirror && mirror !== imageUrl) candidates.push(mirror)
+
+  for (const candidate of candidates) {
+    try {
+      loadedImg = await tryLoadImage(candidate)
+      if (loadedImg) break
+    } catch {
+      continue
+    }
+  }
+
+  if (!loadedImg) {
+    const fallback = fallbackTheme(seed)
+    themeCache.set(cacheKey, fallback)
+    return fallback
+  }
+
+  try {
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) return fallbackTheme(seed)
+    if (!context) {
+      const fallback = fallbackTheme(seed)
+      themeCache.set(cacheKey, fallback)
+      return fallback
+    }
 
-    const size = 24
+    const size = 48
     canvas.width = size
     canvas.height = size
-    context.drawImage(image, 0, 0, size, size)
+    context.drawImage(loadedImg, 0, 0, size, size)
 
     const { data } = context.getImageData(0, 0, size, size)
-    let r = 0
-    let g = 0
-    let b = 0
-    let samples = 0
+    const buckets = new Map<
+      number,
+      { weight: number; r: number; g: number; b: number; h: number; s: number; l: number }
+    >()
+
+    let totalWeight = 0
 
     for (let i = 0; i < data.length; i += 16) {
       const alpha = data[i + 3]
       if (alpha < 120) continue
 
-      const pixelR = data[i]
-      const pixelG = data[i + 1]
-      const pixelB = data[i + 2]
-      const brightness = (pixelR + pixelG + pixelB) / 3
+      const r = data[i]
+      const g = data[i + 1]
+      const b = data[i + 2]
 
-      if (brightness < 28) continue
+      const [h, s, l] = rgbToHsl(r, g, b)
+      if (l < 0.1 || l > 0.92) continue
 
-      r += pixelR
-      g += pixelG
-      b += pixelB
-      samples += 1
+      // Weight vibrant, medium-lightness colors highest
+      const score = Math.pow(s, 1.2) * (1 - Math.abs(l - 0.52) * 1.35) + 0.05
+      if (score <= 0) continue
+
+      totalWeight += score
+
+      const bucketIdx = Math.floor(h / 20) // 18 hue sectors
+      if (!buckets.has(bucketIdx)) {
+        buckets.set(bucketIdx, { weight: 0, r: 0, g: 0, b: 0, h: 0, s: 0, l: 0 })
+      }
+      const bEntry = buckets.get(bucketIdx)!
+      bEntry.weight += score
+      bEntry.r += r * score
+      bEntry.g += g * score
+      bEntry.b += b * score
+      bEntry.h += h * score
+      bEntry.s += s * score
+      bEntry.l += l * score
     }
 
-    if (!samples) return fallbackTheme(seed)
+    const sorted = Array.from(buckets.values()).sort((a, b) => b.weight - a.weight)
+    if (!sorted.length || totalWeight === 0) {
+      const fallback = fallbackTheme(seed)
+      themeCache.set(cacheKey, fallback)
+      return fallback
+    }
 
-    return buildTheme(r / samples, g / samples, b / samples)
+    const top = sorted[0]
+    const dominantH = top.h / top.weight
+    const dominantS = top.s / top.weight
+    const dominantL = top.l / top.weight
+
+    let secondaryH: number | undefined
+    if (sorted.length > 1) {
+      const secondCandidate = sorted.find(
+        (b) => Math.abs(b.h / b.weight - dominantH) >= 30
+      )
+      if (secondCandidate) {
+        secondaryH = secondCandidate.h / secondCandidate.weight
+      }
+    }
+
+    const theme = buildThemeFromHsl(dominantH, dominantS, dominantL, secondaryH)
+    themeCache.set(cacheKey, theme)
+    return theme
   } catch {
-    return fallbackTheme(seed)
+    const fallback = fallbackTheme(seed)
+    themeCache.set(cacheKey, fallback)
+    return fallback
   }
 }
+

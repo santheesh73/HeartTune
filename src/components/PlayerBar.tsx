@@ -30,10 +30,16 @@ import SortableQueueList from './SortableQueueList'
 
 const DEFAULT_THEME: SongTheme = {
   accent: 'rgb(225, 29, 72)',
-  accentSoft: 'rgba(225, 29, 72, 0.16)',
-  accentGlow: 'rgba(225, 29, 72, 0.34)',
-  surface: 'rgb(54, 16, 24)',
-  surfaceStrong: 'rgb(16, 10, 12)',
+  accentLight: 'rgb(255, 68, 108)',
+  accentDark: 'rgb(180, 18, 55)',
+  accentSoft: 'rgba(225, 29, 72, 0.18)',
+  accentGlow: 'rgba(225, 29, 72, 0.42)',
+  accentContrast: '#ffffff',
+  secondary: 'rgb(244, 63, 94)',
+  secondaryGlow: 'rgba(244, 63, 94, 0.35)',
+  surface: 'rgb(32, 14, 20)',
+  surfaceStrong: 'rgb(14, 8, 11)',
+  surfaceSoft: 'rgba(54, 20, 30, 0.55)',
 }
 
 export default function PlayerBar() {
@@ -155,12 +161,19 @@ export default function PlayerBar() {
     }
   }
 
+  const activeTheme = currentSong ? theme : DEFAULT_THEME
   const themedStyle = {
-    '--song-accent': (currentSong ? theme : DEFAULT_THEME).accent,
-    '--song-accent-soft': (currentSong ? theme : DEFAULT_THEME).accentSoft,
-    '--song-accent-glow': (currentSong ? theme : DEFAULT_THEME).accentGlow,
-    '--song-surface': (currentSong ? theme : DEFAULT_THEME).surface,
-    '--song-surface-strong': (currentSong ? theme : DEFAULT_THEME).surfaceStrong,
+    '--song-accent': activeTheme.accent,
+    '--song-accent-light': activeTheme.accentLight || activeTheme.accent,
+    '--song-accent-dark': activeTheme.accentDark || activeTheme.accent,
+    '--song-accent-soft': activeTheme.accentSoft,
+    '--song-accent-glow': activeTheme.accentGlow,
+    '--song-accent-contrast': activeTheme.accentContrast || '#ffffff',
+    '--song-secondary': activeTheme.secondary || activeTheme.accent,
+    '--song-secondary-glow': activeTheme.secondaryGlow || activeTheme.accentGlow,
+    '--song-surface': activeTheme.surface,
+    '--song-surface-strong': activeTheme.surfaceStrong,
+    '--song-surface-soft': activeTheme.surfaceSoft || activeTheme.surface,
   } as CSSProperties
 
   return (
@@ -387,9 +400,19 @@ export default function PlayerBar() {
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             >
-              <div className="player-fullscreen-bg">
-                <SongArtwork images={currentSong.image} alt="" className="player-fullscreen-bg-image" size="500x500" loading="eager" songId={currentSong.id} />
-                <div className="player-fullscreen-overlay"></div>
+              <div className="player-fullscreen-bg" aria-hidden="true">
+                <div className="player-fullscreen-backdrop-mesh" />
+                <div className="player-fullscreen-ambient-orb player-fullscreen-orb-1" />
+                <div className="player-fullscreen-ambient-orb player-fullscreen-orb-2" />
+                <SongArtwork
+                  images={currentSong.image}
+                  alt=""
+                  className="player-fullscreen-bg-image"
+                  size="500x500"
+                  loading="eager"
+                  songId={currentSong.id}
+                />
+                <div className="player-fullscreen-overlay" />
               </div>
 
               <div className="player-fullscreen-content-wrapper w-full flex flex-col justify-between">
@@ -491,13 +514,13 @@ export default function PlayerBar() {
                       <motion.button
                         className="play-btn-circle"
                         onClick={togglePlay}
-                        whileHover={{ scale: 1.05, boxShadow: '0 0 32px rgba(255, 45, 85, 0.45)' }}
+                        whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.96 }}
                       >
                         {isPlaying ? (
-                          <Pause size={34} fill="white" color="white" />
+                          <Pause size={34} fill="currentColor" color="currentColor" />
                         ) : (
-                          <Play size={34} fill="white" color="white" />
+                          <Play size={34} fill="currentColor" color="currentColor" />
                         )}
                       </motion.button>
                       <button className="icon-btn control-btn" onClick={playNext}>
