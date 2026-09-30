@@ -1,5 +1,5 @@
 import { motion, Reorder, AnimatePresence } from 'framer-motion'
-import { X, Trash2, GripVertical, ListMusic, ChevronUp, ChevronDown } from 'lucide-react'
+import { X, Trash2, GripVertical, ListMusic, ChevronUp, ChevronDown, Shuffle } from 'lucide-react'
 import { usePlayer } from '../context/PlayerContext'
 import SongArtwork from './SongArtwork'
 
@@ -9,7 +9,24 @@ interface QueuePanelProps {
 }
 
 export default function QueuePanel({ isOpen, onClose }: QueuePanelProps) {
-  const { queue, queueIndex, playQueueAt, removeFromQueue, moveInQueue, clearQueue, reorderQueue } = usePlayer()
+  const { queue, queueIndex, playQueueAt, removeFromQueue, moveInQueue, clearQueue, reorderQueue, shuffle, toggleShuffle } = usePlayer()
+
+  const handleShuffleUpcoming = () => {
+    if (queue.length - queueIndex <= 2) {
+      toggleShuffle()
+      return
+    }
+    const previousAndCurrent = queue.slice(0, queueIndex + 1)
+    const upcoming = queue.slice(queueIndex + 1)
+    for (let i = upcoming.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const temp = upcoming[i]
+      upcoming[i] = upcoming[j]
+      upcoming[j] = temp
+    }
+    reorderQueue([...previousAndCurrent, ...upcoming])
+    if (!shuffle) toggleShuffle()
+  }
 
   return (
     <AnimatePresence>
@@ -35,6 +52,15 @@ export default function QueuePanel({ isOpen, onClose }: QueuePanelProps) {
                 <h2 className="text-lg font-bold">Queue ({queue.length})</h2>
               </div>
               <div className="flex items-center gap-2">
+                {queue.length > 1 && (
+                  <button
+                    onClick={handleShuffleUpcoming}
+                    className={`p-2 text-white/50 hover:text-white transition rounded-full hover:bg-white/10 ${shuffle ? 'text-rose-500' : ''}`}
+                    title="Shuffle Queue"
+                  >
+                    <Shuffle size={18} />
+                  </button>
+                )}
                 <button
                   onClick={clearQueue}
                   className="p-2 text-white/50 hover:text-white transition"

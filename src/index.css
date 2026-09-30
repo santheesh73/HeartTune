@@ -1331,6 +1331,63 @@ input {
   margin-left: 6px;
 }
 
+.fullscreen-queue-shuffle-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 6px 10px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fullscreen-queue-shuffle-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.fullscreen-queue-shuffle-btn.active {
+  color: var(--song-accent, var(--red-primary, #ff2d55));
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--song-accent, var(--red-primary, #ff2d55));
+}
+
+.fullscreen-queue-shuffle-btn.active:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.player-queue-header-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.player-queue-header-action-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.player-queue-header-action-btn.active {
+  color: var(--song-accent, var(--red-primary, #ff2d55));
+  border-color: var(--song-accent, var(--red-primary, #ff2d55));
+}
+
 .fullscreen-queue-clear-btn {
   display: flex;
   align-items: center;

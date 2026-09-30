@@ -93,6 +93,22 @@ export default function PlayerBar() {
     reorderQueue([...previousAndCurrent, ...newUpcoming])
   }
 
+  const handleShuffleQueue = () => {
+    if (upcomingQueue.length > 1) {
+      const shuffled = [...upcomingQueue]
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        const temp = shuffled[i]
+        shuffled[i] = shuffled[j]
+        shuffled[j] = temp
+      }
+      handleReorderQueue(shuffled)
+    }
+    if (!shuffle) {
+      toggleShuffle()
+    }
+  }
+
   useEffect(() => {
     if (!expanded) return
 
@@ -375,7 +391,29 @@ export default function PlayerBar() {
             <div className="player-queue-panel">
               <div className="player-queue-header">
                 <span>Up Next</span>
-                <span>{upcomingQueue.length} songs</span>
+                <div className="flex items-center gap-2">
+                  <span>{upcomingQueue.length} songs</span>
+                  {upcomingQueue.length > 0 && (
+                    <button
+                      type="button"
+                      className={`player-queue-header-action-btn ${shuffle ? 'active' : ''}`}
+                      onClick={handleShuffleQueue}
+                      title="Shuffle queue"
+                    >
+                      <Shuffle size={13} />
+                    </button>
+                  )}
+                  {upcomingQueue.length > 0 && (
+                    <button
+                      type="button"
+                      className="player-queue-header-action-btn"
+                      onClick={clearQueue}
+                      title="Clear queue"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
               </div>
               {upcomingQueue.length ? (
                 <SortableQueueList
@@ -621,6 +659,17 @@ export default function PlayerBar() {
                             </p>
                           </div>
                           <div className="fullscreen-queue-header-actions">
+                            {upcomingQueue.length > 0 && (
+                              <button
+                                type="button"
+                                className={`fullscreen-queue-shuffle-btn ${shuffle ? 'active' : ''}`}
+                                onClick={handleShuffleQueue}
+                                title="Shuffle queue"
+                              >
+                                <Shuffle size={14} />
+                                <span>Shuffle</span>
+                              </button>
+                            )}
                             {upcomingQueue.length > 0 && (
                               <button
                                 type="button"
