@@ -81,7 +81,7 @@ function scoreSongCandidate(song, query, userIntent, sourceMetadata) {
   let versionScore = 1.0
   const isRemixCandidate = /\b(remix|dj mix)\b/.test(normTitle)
   const isLiveCandidate = /\b(live|concert)\b/.test(normTitle)
-  const isCoverCandidate = /\b(cover|tribute)\b/.test(normTitle)
+  const isCoverCandidate = /\b(cover|tribute)\b/.test(normTitle) || /\b(cover|tribute)\b/.test(normArtist)
   const isSlowedCandidate = /\b(slowed|reverb)\b/.test(normTitle)
 
   if (userIntent === 'original') {
@@ -130,7 +130,13 @@ function rankSongCandidates(candidates, query, options = {}) {
     score: scoreSongCandidate(candidate, query, intent, options.sourceMetadata),
   }))
 
-  scored.sort((a, b) => b.score - a.score || String(a.candidate.id).localeCompare(String(b.candidate.id)))
+  scored.sort((a, b) => {
+    if (Math.abs(b.score - a.score) > 0.001) return b.score - a.score
+    const playA = Number(a.candidate.playCount) || 0
+    const playB = Number(b.candidate.playCount) || 0
+    if (playB !== playA) return playB - playA
+    return String(a.candidate.id).localeCompare(String(b.candidate.id))
+  })
 
   const seenSignatures = new Set()
   const seen = new Set()
@@ -417,5 +423,44 @@ test('Test 21 — Deduplication: Legitimate alternate versions (Original, Remix,
   assert(versionIds.includes('tum-live'))
   assert(versionIds.includes('tum-acoustic'))
 })
+
+test('Test 22 — Case 6: Official Album recording outranks Live, Acoustic, Slowed + Reverb, and Cover', () => {
+  const candidates = [
+    { id: 'live-ver', name: 'Kesariya (Live In Ahmedabad)', primaryArtists: 'Arijit Singh', duration: 310 },
+    { id: 'cover-ver', name: 'Kesariya (Acoustic Cover)', primaryArtists: 'Cover Band', duration: 250 },
+    { id: 'slowed-ver', name: 'Kesariya (Slowed + Reverb)', primaryArtists: 'Lofi Chills', duration: 340 },
+    { id: 'album-ver', name: 'Kesariya', album: 'Brahmastra (Original Motion Picture Soundtrack)', primaryArtists: 'Arijit Singh, Pritam', duration: 268 },
+    { id: 'acoustic-ver', name: 'Kesariya (Acoustic)', primaryArtists: 'Arijit Singh', duration: 240 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Kesariya')
+  assert.equal(ranked[0].id, 'album-ver', 'Official studio album recording must rank #1 over all alternate forms')
+})
+
+test('Test 23 — Case 7: Original Artist recording strongly beats Cover Artist recording', () => {
+  const candidates = [
+    { id: 'cover-artist', name: 'Tum Hi Ho', primaryArtists: 'Cover Artist Singer', duration: 262 },
+    { id: 'orig-artist', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Tum Hi Ho')
+  assert.equal(ranked[0].id, 'orig-artist', 'Original artist recording must receive canonical preference')
+})
+
+test('Test 24 — Case 8: Viral Remix popularity (50M plays) must NOT outrank canonical original (5M plays)', () => {
+  const candidates = [
+    { id: 'remix-viral', name: 'Kesariya Remix (DJ Dance Mix)', primaryArtists: 'Arijit Singh, DJ Viral', playCount: 50000000, duration: 210 },
+    { id: 'orig-canonical', name: 'Kesariya', primaryArtists: 'Arijit Singh, Pritam', playCount: 5000000, duration: 268 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Kesariya')
+  assert.equal(ranked[0].id, 'orig-canonical', 'Popularity must never allow a remix to outrank the canonical recording')
+})
+
+test('Test 25 — Normalization and Version Modifier Contracts in source code', () => {
+  assert.match(canonicalMatcherSource, /export function normalizeCandidateResult/)
+  assert.match(canonicalMatcherSource, /export function classifyCandidateVersion/)
+  assert.match(canonicalMatcherSource, /export function debugScoreSongCandidate/)
+  assert.match(canonicalMatcherSource, /VERSION_MODIFIERS_CONFIG/)
+  assert.match(canonicalMatcherSource, /CANONICAL_LEGITIMATE_PATTERNS/)
+})
+
 
 

@@ -54,15 +54,16 @@ export function rankSearchResults(
     // 3. Popularity score: normalized [0, 1]
     const popularity = cand.popularityScore || 0.5
 
-    // 4. Multi-signal formula with canonical originality preference
+    // 4. Multi-signal formula with canonical originality preference (Sections 20 & 22)
     let finalScore: number
     if (query && query.trim()) {
-      const canonicalScore = scoreSongCandidate(cand.song, query).totalScore
+      const canonicalResult = scoreSongCandidate(cand.song, query)
+      const canonicalScore = canonicalResult.totalScore
       finalScore =
-        0.50 * canonicalScore +
+        0.55 * canonicalScore +
         0.25 * queryRelevance +
-        0.15 * collaborativeScore +
-        0.10 * popularity
+        0.12 * collaborativeScore +
+        0.08 * popularity
     } else {
       finalScore =
         0.5 * queryRelevance +
