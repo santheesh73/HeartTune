@@ -58,6 +58,9 @@ export default function SortableQueueList({
   // Mutable refs to track active drag session without stale closures
   const activePointerId = useRef<number | null>(null)
   const isDraggingRef = useRef(false)
+  const justDraggedRef = useRef(false)
+  const lastDragEndTime = useRef(0)
+  const dragCleanupTimer = useRef<number | null>(null)
   const dragIndexRef = useRef<number | null>(null)
   const overIndexRef = useRef<number | null>(null)
   const startPointerY = useRef(0)
@@ -182,6 +185,18 @@ export default function SortableQueueList({
     dragIndexRef.current = null
     overIndexRef.current = null
 
+    if (didDrag) {
+      justDraggedRef.current = true
+      lastDragEndTime.current = Date.now()
+      if (dragCleanupTimer.current !== null) {
+        window.clearTimeout(dragCleanupTimer.current)
+      }
+      dragCleanupTimer.current = window.setTimeout(() => {
+        justDraggedRef.current = false
+        dragCleanupTimer.current = null
+      }, 500)
+    }
+
     setDragState({
       isDragging: false,
       dragIndex: null,
@@ -202,10 +217,23 @@ export default function SortableQueueList({
 
   const cancelDrag = useCallback(() => {
     stopAutoScroll()
+    const didDrag = isDraggingRef.current
     activePointerId.current = null
     isDraggingRef.current = false
     dragIndexRef.current = null
     overIndexRef.current = null
+
+    if (didDrag) {
+      justDraggedRef.current = true
+      lastDragEndTime.current = Date.now()
+      if (dragCleanupTimer.current !== null) {
+        window.clearTimeout(dragCleanupTimer.current)
+      }
+      dragCleanupTimer.current = window.setTimeout(() => {
+        justDraggedRef.current = false
+        dragCleanupTimer.current = null
+      }, 500)
+    }
 
     setDragState({
       isDragging: false,
@@ -248,15 +276,32 @@ export default function SortableQueueList({
       }
     }
 
+    const handleWindowClickCapture = (e: MouseEvent) => {
+      if (
+        isDraggingRef.current ||
+        justDraggedRef.current ||
+        Date.now() - lastDragEndTime.current < 500
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+      }
+    }
+
     window.addEventListener('pointermove', handleWindowPointerMove, { passive: false })
     window.addEventListener('pointerup', handleWindowPointerUp)
     window.addEventListener('pointercancel', handleWindowPointerCancel)
+    window.addEventListener('click', handleWindowClickCapture, { capture: true })
 
     return () => {
       window.removeEventListener('pointermove', handleWindowPointerMove)
       window.removeEventListener('pointerup', handleWindowPointerUp)
       window.removeEventListener('pointercancel', handleWindowPointerCancel)
+      window.removeEventListener('click', handleWindowClickCapture, { capture: true })
       stopAutoScroll()
+      if (dragCleanupTimer.current !== null) {
+        window.clearTimeout(dragCleanupTimer.current)
+      }
     }
   }, [updateDrag, checkAutoScroll, finishDrag, cancelDrag, stopAutoScroll])
 
@@ -349,10 +394,27 @@ export default function SortableQueueList({
             }}
             role="button"
             tabIndex={0}
-            onClick={() => {
-              if (!isDraggingRef.current) {
-                onPlaySong(actualIndex)
+            onClickCapture={(e) => {
+              if (
+                isDraggingRef.current ||
+                justDraggedRef.current ||
+                Date.now() - lastDragEndTime.current < 500
+              ) {
+                e.preventDefault()
+                e.stopPropagation()
               }
+            }}
+            onClick={(e) => {
+              if (
+                isDraggingRef.current ||
+                justDraggedRef.current ||
+                Date.now() - lastDragEndTime.current < 500
+              ) {
+                e.preventDefault()
+                e.stopPropagation()
+                return
+              }
+              onPlaySong(actualIndex)
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
@@ -364,6 +426,10 @@ export default function SortableQueueList({
             <div
               className="player-queue-drag-handle"
               onPointerDown={(event) => handlePointerDown(event, index)}
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
               title="Drag to reorder"
               aria-label={`Drag to reorder ${song.name}`}
             >

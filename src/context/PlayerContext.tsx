@@ -1836,15 +1836,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [queueIndex])
 
   const reorderQueue = useCallback((newQueue: Song[]) => {
+    // CRITICAL: Reordering must NEVER change active playback, never call play(), and never interrupt the currently playing song
     setQueue(newQueue)
     queueRef.current = newQueue
-    const currentId = currentSongRef.current?.id
-    if (currentId) {
-      const newIndex = newQueue.findIndex((s) => s.id === currentId)
+    const currentSong = currentSongRef.current
+    if (currentSong?.id) {
+      const currentUid = currentSong._queueUid
+      let newIndex = currentUid ? newQueue.findIndex((s) => s._queueUid === currentUid) : -1
+      if (newIndex === -1) {
+        newIndex = newQueue.findIndex((s) => s.id === currentSong.id)
+      }
       if (newIndex !== -1 && newIndex !== queueIndexRef.current) {
         setQueueIndex(newIndex)
+        queueIndexRef.current = newIndex
       }
     }
+    nextShuffleIndexRef.current = null
   }, [])
 
   const memoizedValue = useMemo(() => ({
