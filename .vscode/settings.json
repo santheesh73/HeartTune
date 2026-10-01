@@ -1,19 +1,29 @@
 {
   "css.lint.unknownAtRules": "ignore",
   "files.associations": {
+    "**/.github/workflows/**/*.yml": "yaml",
+    "**/.github/workflows/**/*.yaml": "yaml",
     "**/.github/workflows/*.yml": "yaml",
     "**/.github/workflows/*.yaml": "yaml",
+    "**/workflows/**/*.yml": "yaml",
+    "**/workflows/**/*.yaml": "yaml",
     "**/workflows/*.yml": "yaml",
     "**/workflows/*.yaml": "yaml",
-    "**/security-ci.yml": "yaml"
+    "**/security-ci.yml": "yaml",
+    "security-ci.yml": "yaml"
   },
   "yaml.schemas": {
     "https://json.schemastore.org/github-workflow.json": [
+      "**/.github/workflows/**/*.yml",
+      "**/.github/workflows/**/*.yaml",
       "**/.github/workflows/*.yml",
       "**/.github/workflows/*.yaml",
+      "**/workflows/**/*.yml",
+      "**/workflows/**/*.yaml",
       "**/workflows/*.yml",
       "**/workflows/*.yaml",
-      "**/security-ci.yml"
+      "**/security-ci.yml",
+      "security-ci.yml"
     ]
   }
 }
