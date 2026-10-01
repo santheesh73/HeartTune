@@ -201,7 +201,13 @@ function getFastTrackUrl(
     return { url: cached.url, resolvedSong: cached.song }
   }
 
-  // 2. Check if the song itself already has valid downloadUrl and is not a preview clip
+  // 2. Check prefetchManager cache for pre-resolved playable stream
+  const prefetched = prefetchManager.getCache(song.id)
+  if (prefetched && prefetched.url && !prefetched.url.includes('preview.saavncdn.com')) {
+    return { url: prefetched.url, resolvedSong: prefetched.song }
+  }
+
+  // 3. Check if the song itself already has valid downloadUrl and is not a preview clip
   if (!isPreviewClip(song) && song.downloadUrl && song.downloadUrl.length > 0) {
     const url = getBestAudioUrl(song)
     if (url && !url.includes('preview.saavncdn.com')) {
@@ -241,6 +247,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const currentSongRef = useRef<Song | null>(currentSong)
   const progressRef = useRef(progress)
   const isPlayingRef = useRef(isPlaying)
+  const isExplicitlyPausedRef = useRef(false)
   const userRef = useRef(user)
   const loadingSongIdRef = useRef<string | null>(null)
   const switchRequestIdRef = useRef(0)
@@ -757,6 +764,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             navigator.mediaSession.playbackState = 'playing'
           }
 
+          isExplicitlyPausedRef.current = false
           const playPromise = audio.play()
           if (playPromise) {
             await playPromise
@@ -856,6 +864,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // When a new song is clicked while audio is actively playing,
         // pre-fetch the audio stream in the background while current track continues playing.
         // Once the next completes to fetch, transition seamlessly with 0ms buffering gap!
+        // NOTE: We do NOT convert audio to a temporary Blob URL as that breaks Android background/lock-screen
+        // streaming (OS cannot byte-range request blob URLs). The direct stable streaming URL is preserved!
         if (isCurrentAudioPlaying && !src.startsWith('blob:')) {
           try {
             const fetchPromise = fetch(src, { signal: abortController.signal })
@@ -863,12 +873,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), 6000)
             )
             const res = await Promise.race([fetchPromise, timeoutPromise])
-            if (res.ok) {
-              const blob = await res.blob()
-              if (switchRequestIdRef.current === reqId) {
-                resolvedBlobUrl = URL.createObjectURL(blob)
-                src = resolvedBlobUrl
-              }
+            if (res && !res.ok) {
+              console.warn('[Player] Audio pre-warm returned non-200 status:', res.status)
             }
           } catch (fetchErr) {
             if (abortController.signal.aborted || switchRequestIdRef.current !== reqId) {
@@ -928,6 +934,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           navigator.mediaSession.playbackState = 'playing'
         }
 
+        isExplicitlyPausedRef.current = false
         const playPromise = audio.play()
         if (playPromise) {
           await playPromise
@@ -1181,6 +1188,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             setDuration(fast.resolvedSong.duration || 0)
             setIsPlaying(true)
             isPlayingRef.current = true
+            isExplicitlyPausedRef.current = false
             updateMediaSession(fast.resolvedSong)
 
             if (audio.src !== fast.url) {
@@ -1269,8 +1277,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!currentSong) return
     
     if (!audio.paused) {
+      isExplicitlyPausedRef.current = true
       audio.pause()
     } else {
+      isExplicitlyPausedRef.current = false
       if (!audio.src || audio.src === window.location.href) {
         void loadAndPlay(currentSong, true)
       } else {
@@ -1305,6 +1315,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       queueIndexRef.current = prevIdx
     }
 
+    isExplicitlyPausedRef.current = false
     void loadAndPlay(targetSong, false, { queue: q, index: prevIdx })
   }, [loadAndPlay])
 
@@ -1350,8 +1361,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setHandler('play', () => togglePlayRef.current())
-      setHandler('pause', () => togglePlayRef.current())
+      setHandler('play', () => {
+        isExplicitlyPausedRef.current = false
+        const audio = audioRef.current
+        if (audio && audio.paused) {
+          void audio.play().catch(() => {})
+        } else {
+          togglePlayRef.current()
+        }
+        setIsPlaying(true)
+        isPlayingRef.current = true
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'playing'
+        }
+      })
+      setHandler('pause', () => {
+        isExplicitlyPausedRef.current = true
+        const audio = audioRef.current
+        if (audio && !audio.paused) {
+          audio.pause()
+        } else {
+          togglePlayRef.current()
+        }
+        setIsPlaying(false)
+        isPlayingRef.current = false
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'paused'
+        }
+      })
       setHandler('previoustrack', () => playPrevRef.current())
       setHandler('nexttrack', () => { void playNextRef.current?.(false) })
       setHandler('seekto', (details) => {
@@ -1403,6 +1440,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore unsupported attribute errors on legacy environments
     }
+    try {
+      audio.style.position = 'fixed'
+      audio.style.bottom = '0'
+      audio.style.left = '0'
+      audio.style.width = '1px'
+      audio.style.height = '1px'
+      audio.style.opacity = '0.001'
+      audio.style.pointerEvents = 'none'
+      audio.style.zIndex = '-100'
+    } catch {
+      // Ignore style assignment errors on legacy environments
+    }
 
     const updateMediaPositionState = () => {
       if (
@@ -1425,6 +1474,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const onPlayEvent = () => {
+      isExplicitlyPausedRef.current = false
       setIsPlaying(true)
       isPlayingRef.current = true
       if ('mediaSession' in navigator) {
@@ -1434,12 +1484,37 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const onPauseEvent = () => {
-      setIsPlaying(false)
-      isPlayingRef.current = false
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = 'paused'
+      // If the user intentionally commanded a pause (via UI or lock screen):
+      if (isExplicitlyPausedRef.current) {
+        setIsPlaying(false)
+        isPlayingRef.current = false
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'paused'
+        }
+        updateMediaPositionState()
+        return
       }
-      updateMediaPositionState()
+
+      // If the pause was NOT initiated by the user (e.g. Android screen lock transient focus loss,
+      // lock screen click sound, or phone call / notification interrupt):
+      // Keep isPlayingRef.current = true and mediaSession.playbackState = 'playing'
+      // so Android OS knows this is an active media session and does NOT kill the process.
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing'
+      }
+
+      // Schedule transient pause recovery (e.g. after lock sound or system audio duck)
+      setTimeout(() => {
+        if (!isExplicitlyPausedRef.current && audio.paused && !audio.ended && isPlayingRef.current) {
+          const resumePromise = audio.play()
+          if (resumePromise) {
+            resumePromise.catch((err) => {
+              // Browser may defer playback if focus not yet returned
+              console.log('[HeartTune Audio] Transient pause recovery deferred:', err?.name)
+            })
+          }
+        }
+      }, 150)
     }
 
     let lastSavedTime = 0
@@ -1541,6 +1616,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       } else {
         setIsPlaying(false)
         isPlayingRef.current = false
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'paused'
+        }
       }
     }
 
