@@ -28,7 +28,7 @@
     "@upstash/redis": "^1.38.0",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.18.0",
-    "next": "^16.2.9",
+    "next": "^16.3.8",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-intersection-observer": "^10.0.3",
@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@next/swc-wasm-nodejs": "^16.2.9",
+    "@next/swc-wasm-nodejs": "^16.3.8",
     "@tailwindcss/postcss": "^4.3.2",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
