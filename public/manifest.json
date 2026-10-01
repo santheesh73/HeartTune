@@ -19,8 +19,12 @@
     "audio"
   ],
   "launch_handler": {
-    "client_mode": "focus-existing"
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
   },
+  "capture_links": "existing-client-navigate",
   "handle_links": "preferred",
   "prefer_related_applications": false,
   "share_target": {

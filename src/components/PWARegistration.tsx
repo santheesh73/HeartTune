@@ -13,7 +13,13 @@ export default function PWARegistration() {
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
 
-    if (isLocalhostDev) {
+    const isStandalone =
+      (typeof window !== 'undefined' &&
+        (window.matchMedia('(display-mode: standalone)').matches ||
+          Boolean((window.navigator as unknown as { standalone?: boolean }).standalone))) ??
+      false
+
+    if (isLocalhostDev && !isStandalone) {
       // Production service workers can keep controlling localhost during desktop dev.
       // Remove them and their old image fallbacks only when on localhost dev.
       void (async () => {

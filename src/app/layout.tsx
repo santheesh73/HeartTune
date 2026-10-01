@@ -7,8 +7,7 @@ export const metadata: Metadata = {
   applicationName: 'HeartTune',
   title: 'HeartTune - Next-Generation Music Streaming',
   description: 'Feel the beat. Love the music. Stream high-fidelity music, curated playlists, and personalized recommendations with zero-latency playback.',
-  // The static manifest lives in /public so browsers can discover install metadata.
-  manifest: '/manifest.json',
+
   icons: {
     icon: [
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -60,6 +59,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+      </head>
       <body>{children}</body>
     </html>
   )

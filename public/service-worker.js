@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'hearttune-static-v4'
+const STATIC_CACHE = 'hearttune-static-v5'
 const PAGE_CACHE = 'hearttune-pages-v1'
 const IMAGE_CACHE = 'hearttune-images-v3'
 const OFFLINE_URL = '/offline.html'

@@ -146,6 +146,25 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
+    // Modern Chromium PWA Launch Handler: Handle launch params without interrupting audio
+    if ('launchQueue' in window && 'setConsumer' in (window as unknown as { launchQueue: { setConsumer: (cb: (params: { targetURL?: string }) => void) => void } }).launchQueue) {
+      try {
+        (window as unknown as { launchQueue: { setConsumer: (cb: (params: { targetURL?: string }) => void) => void } }).launchQueue.setConsumer((launchParams) => {
+          if (!launchParams?.targetURL) return
+          try {
+            const target = new URL(launchParams.targetURL, window.location.origin)
+            if (target.pathname === '/player') {
+              window.postMessage({ type: 'OPEN_PLAYER' }, '*')
+            }
+          } catch {
+            // Ignore parse errors
+          }
+        })
+      } catch {
+        // Ignore launchQueue setup errors
+      }
+    }
+
     // Hydrate cache on startup (prune oversized cache if present to recover quota)
     try {
       const savedCache = localStorage.getItem('hearttune-query-cache')
