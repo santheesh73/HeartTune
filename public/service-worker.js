@@ -163,17 +163,29 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification?.close()
+  const targetUrl = event.notification?.data?.url || '/player'
+
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url && client.url.includes(self.location.origin) && 'focus' in client) {
-          return client.focus()
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList) => {
+        // 1. Look for an existing client that belongs to this origin
+        for (const client of clientList) {
+          try {
+            const clientUrl = new URL(client.url)
+            if (clientUrl.origin === self.location.origin && 'focus' in client) {
+              client.postMessage({ type: 'OPEN_PLAYER' })
+              return client.focus()
+            }
+          } catch {
+            // Ignore URL parse failure
+          }
         }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow('/')
-      }
-    })
+        // 2. If no existing client window is found, open a new window within PWA scope
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl)
+        }
+      })
   )
 })
 

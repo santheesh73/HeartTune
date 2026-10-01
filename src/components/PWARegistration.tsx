@@ -8,9 +8,14 @@ export default function PWARegistration() {
       return
     }
 
-    if (process.env.NODE_ENV !== 'production') {
-      // Production service workers can keep controlling localhost after a PWA
-      // test. Remove them and their old image fallbacks during development.
+    const isLocalhostDev =
+      process.env.NODE_ENV !== 'production' &&
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+
+    if (isLocalhostDev) {
+      // Production service workers can keep controlling localhost during desktop dev.
+      // Remove them and their old image fallbacks only when on localhost dev.
       void (async () => {
         const registrations = await navigator.serviceWorker.getRegistrations()
         const removedWorkers = registrations.length > 0

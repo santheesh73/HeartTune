@@ -3,7 +3,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useEffect } from 'react'
 import { AuthProvider } from './context/AuthContext'
-import { PlayerProvider } from './context/PlayerContext'
+import { PlayerProvider, usePlayer } from './context/PlayerContext'
 import { LibraryProvider } from './context/LibraryContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { ThemeProvider } from './context/ThemeContext'
@@ -22,6 +22,14 @@ import ArtistPage from './views/Artist'
 import ImportPlaylist from './views/ImportPlaylist'
 import { useAuth } from './hooks/useAuth'
 import AppLogoLoader from './components/AppLogoLoader'
+
+function PlayerRouteRedirect() {
+  const { setIsPlayerExpanded } = usePlayer()
+  useEffect(() => {
+    setIsPlayerExpanded(true)
+  }, [setIsPlayerExpanded])
+  return <Navigate to="/" replace />
+}
 
 function ProtectedPage({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth()
@@ -110,6 +118,7 @@ function AppRoutes() {
         <Route path="/artist/:id" element={<ArtistPage />} />
         <Route path="/import" element={<ImportPlaylist />} />
         <Route path="/share" element={<ImportPlaylist />} />
+        <Route path="/player" element={<PlayerRouteRedirect />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

@@ -63,13 +63,28 @@ export default function PlayerBar() {
     setVolume,
     toggleShuffle,
     toggleRepeat,
+    isPlayerExpanded: expanded,
+    setIsPlayerExpanded: setExpanded,
   } = usePlayer()
   const { progress, duration } = usePlayerProgress()
 
   const { isLiked, toggleLike } = useLibrary()
-  const [expanded, setExpanded] = useState(false)
   const [muted, setMuted] = useState(false)
   const [prevVolume, setPrevVolume] = useState(volume)
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'OPEN_PLAYER') {
+        setExpanded(true)
+      }
+    }
+    navigator.serviceWorker?.addEventListener('message', handleMessage)
+    window.addEventListener('message', handleMessage)
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', handleMessage)
+      window.removeEventListener('message', handleMessage)
+    }
+  }, [setExpanded])
   const [theme, setTheme] = useState<SongTheme>(DEFAULT_THEME)
   const [showQueue, setShowQueue] = useState(false)
   const [showFullscreenQueue, setShowFullscreenQueue] = useState(false)
@@ -130,7 +145,7 @@ export default function PlayerBar() {
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = ''
     }
-  }, [expanded, showFullscreenQueue])
+  }, [expanded, showFullscreenQueue, setExpanded])
 
   useEffect(() => {
     return subscribeOpenQueue(() => {
@@ -141,7 +156,7 @@ export default function PlayerBar() {
         setShowQueue(true)
       }
     })
-  }, [isMobile])
+  }, [isMobile, setExpanded])
 
   useEffect(() => {
     if (!currentSong) return

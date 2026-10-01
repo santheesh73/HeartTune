@@ -175,6 +175,8 @@ interface PlayerContextType {
   playSongLater: (song: Song) => void
   clearQueue: () => void
   reorderQueue: (newQueue: Song[]) => void
+  isPlayerExpanded: boolean
+  setIsPlayerExpanded: React.Dispatch<React.SetStateAction<boolean>>
 }
 
 interface PlayerProgressContextType {
@@ -197,11 +199,6 @@ function getFastTrackUrl(
   const cached = cache.get(song.id)
   if (cached && cached.expiresAt > Date.now() && cached.url && !cached.url.includes('preview.saavncdn.com')) {
     return { url: cached.url, resolvedSong: cached.song }
-  }
-
-  // When offline, do NOT return remote CDN URLs
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return null
   }
 
   // 2. Check if the song itself already has valid downloadUrl and is not a preview clip
@@ -230,6 +227,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [volume, setVolumeState] = useState(0.8)
   const [shuffle, setShuffle] = useState(initialState?.shuffle || false)
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>(initialState?.repeat || 'off')
+  const [isPlayerExpanded, setIsPlayerExpanded] = useState(false)
   
   const [loadingSongId, setLoadingSongId] = useState<string | null>(null)
   
@@ -342,12 +340,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }
       )
 
+      const toAbsoluteUrl = (url: string): string => {
+        if (!url) return ''
+        if (typeof window === 'undefined') return url
+        try {
+          return new URL(url, window.location.origin).href
+        } catch {
+          return url
+        }
+      }
+
+      const resolvedArtwork: MediaImage[] = artwork.map((item) => ({
+        ...item,
+        src: toAbsoluteUrl(item.src),
+      })).filter((item) => Boolean(item.src))
+
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: song.name,
           artist: artistName,
           album: song.album?.name || 'HeartTune',
-          artwork,
+          artwork: resolvedArtwork,
         })
       } catch (e) {
         console.warn('Unable to set mediaSession metadata:', e)
@@ -697,11 +710,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           song: downloaded.song || song,
           expiresAt: Date.now() + CACHE_EXPIRY,
         })
-      } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setLoadingSongId(null)
-        loadingSongIdRef.current = null
-        pendingSwitchTrackIdRef.current = null
-        return false
       }
 
       // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
@@ -821,8 +829,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             song: download.song || song,
             expiresAt: Date.now() + CACHE_EXPIRY,
           })
-        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          throw new Error('Song not downloaded and device is offline')
         } else if (fast) {
           src = fast.url
           resolvedSong = fast.resolvedSong
@@ -1142,8 +1148,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             song: downloaded.song || nextSong,
             expiresAt: Date.now() + CACHE_EXPIRY,
           })
-        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          continue
         }
 
         const prefetched = prefetchManager.getCache(nextSong.id)
@@ -1399,12 +1403,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       // Ignore unsupported attribute errors on legacy environments
     }
 
+    const updateMediaPositionState = () => {
+      if (
+        'mediaSession' in navigator &&
+        navigator.mediaSession.setPositionState &&
+        audio &&
+        Number.isFinite(audio.duration) &&
+        audio.duration > 0
+      ) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: audio.duration,
+            playbackRate: audio.playbackRate || 1,
+            position: Math.min(audio.currentTime, audio.duration),
+          })
+        } catch {
+          // Ignore media session position state errors
+        }
+      }
+    }
+
     const onPlayEvent = () => {
       setIsPlaying(true)
       isPlayingRef.current = true
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing'
       }
+      updateMediaPositionState()
     }
 
     const onPauseEvent = () => {
@@ -1413,9 +1438,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'paused'
       }
+      updateMediaPositionState()
     }
 
     let lastSavedTime = 0
+    let lastPositionUpdateTime = 0
     const onTime = () => {
       setProgress(audio.currentTime)
       progressRef.current = audio.currentTime
@@ -1436,23 +1463,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           void updatePlaybackPosition(currentSongRef.current.id, now)
         }
       }
+
+      if (Math.abs(now - lastPositionUpdateTime) >= 2) {
+        lastPositionUpdateTime = now
+        updateMediaPositionState()
+      }
     }
     
     const onDuration = () => {
-       if (audio && currentSongRef.current) {
-         setDuration(getSongDuration(currentSongRef.current, audio.duration))
-         if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && Number.isFinite(audio.duration) && audio.duration > 0) {
-           try {
-             navigator.mediaSession.setPositionState({
-               duration: audio.duration,
-               playbackRate: audio.playbackRate || 1,
-               position: audio.currentTime
-             })
-           } catch {
-             // Ignore media session position state errors
-           }
-         }
-       }
+      if (audio && currentSongRef.current) {
+        setDuration(getSongDuration(currentSongRef.current, audio.duration))
+        updateMediaPositionState()
+      }
+    }
+
+    const onWaiting = () => {
+      // Audio buffering. Keep mediaSession.playbackState playing so OS does not discard session.
+      if ('mediaSession' in navigator && isPlayingRef.current) {
+        navigator.mediaSession.playbackState = 'playing'
+      }
+    }
+
+    const onStalled = () => {
+      // Media stream data stalled temporarily. Keep mediaSession.playbackState playing.
+      if ('mediaSession' in navigator && isPlayingRef.current) {
+        navigator.mediaSession.playbackState = 'playing'
+      }
     }
     
     const onEnd = () => {
@@ -1507,18 +1543,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const onOffline = () => {
-      // If currently playing a local downloaded track, do not pause!
-      if (blobUrlRef.current || audio.src?.startsWith('blob:')) {
-        return
-      }
-      if (isPlayingRef.current) {
-        audio.pause()
-        setIsPlaying(false)
-        isPlayingRef.current = false
-      }
-    }
-
     // Restore progress on first boot if present
     if (restoreProgressRef.current > 0 && audio.currentTime === 0 && !audio.src) {
       setProgress(restoreProgressRef.current)
@@ -1529,9 +1553,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener('timeupdate', onTime)
     audio.addEventListener('loadedmetadata', onDuration)
     audio.addEventListener('durationchange', onDuration)
+    audio.addEventListener('waiting', onWaiting)
+    audio.addEventListener('stalled', onStalled)
     audio.addEventListener('ended', onEnd)
     audio.addEventListener('error', onError)
-    window.addEventListener('offline', onOffline)
 
     return () => {
       audio.removeEventListener('play', onPlayEvent)
@@ -1539,9 +1564,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener('timeupdate', onTime)
       audio.removeEventListener('loadedmetadata', onDuration)
       audio.removeEventListener('durationchange', onDuration)
+      audio.removeEventListener('waiting', onWaiting)
+      audio.removeEventListener('stalled', onStalled)
       audio.removeEventListener('ended', onEnd)
       audio.removeEventListener('error', onError)
-      window.removeEventListener('offline', onOffline)
       audio.pause()
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current)
@@ -1880,8 +1906,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playSongLater,
     clearQueue,
     reorderQueue,
+    isPlayerExpanded,
+    setIsPlayerExpanded,
   }), [
-    currentSong, queue, queueIndex, isPlaying, loadingSongId, volume, shuffle, repeat,
+    currentSong, queue, queueIndex, isPlaying, loadingSongId, volume, shuffle, repeat, isPlayerExpanded,
     playSong, playSongFromSearch, addToQueue, playQueueAt, removeFromQueue, togglePlay, playPrev, seek, setVolume,
     toggleShuffle, toggleRepeat, moveInQueue, playSongNext, playSongLater, clearQueue, reorderQueue
   ])
