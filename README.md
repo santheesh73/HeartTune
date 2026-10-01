@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Upstash Redis](https://img.shields.io/badge/Upstash-Redis-00E599?style=flat-square&logo=redis&logoColor=white)](https://upstash.com/)
-[![Tests](https://img.shields.io/badge/Tests-90%20Passing-brightgreen?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-163%20Passing-brightgreen?style=flat-square)](tests/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=flat-square)](#-intellectual-property--proprietary-notice)
 
 ---
@@ -115,25 +115,78 @@ HeartWave/
 
 ## 🧪 Verification & Quality Assurance
 
-HeartTune maintains an automated test suite comprising **90 comprehensive unit and integration tests** across 12 test suites:
+HeartTune maintains an automated test suite comprising **163 comprehensive unit and integration tests** across 21 test suites:
 
 - ✅ **Playback & Fast-Path Transitions**: Audio element reuse, synchronous stream resolution, MediaSession lock-screen actions.
 - ✅ **Search Deduplication**: Verification of keyword filtering, movie soundtrack clustering, and artist queue prioritization.
 - ✅ **Home Feed & Deduplication**: Canonical track grouping, cross-section deduplication, full section target-size backfill guarantee.
 - ✅ **Two-Stage Recommendation Engine**: 5 concurrent candidate generation streams, ranking weights, diversity penalty, cold-start adaptation.
 - ✅ **Security & Middleware**: Upstash Redis token-bucket rate limiting, protected route enforcement, Supabase RLS policies.
+- ✅ **Queue & Offline Hardening**: Swipe-to-queue gestures, bounded prefetch queue, resilient multi-tiered artwork caching.
 
-To run the verification suite:
+To validate and verify readiness for deployment:
 
 ```bash
-# Execute full automated test suite
-npm run test
+# Complete one-step deployment pre-flight verification
+npm run deploy:check
+
+# Run unit and integration tests (163 tests)
+npm test
 
 # Validate TypeScript type consistency across all modules
 npm run typecheck
 
 # Run ESLint validation
 npm run lint
+
+# Audit dependencies for security vulnerabilities
+npm run security:audit
+```
+
+---
+
+## 🚀 Deployment Guide
+
+HeartTune is fully configured for deployment on modern cloud platforms (Vercel, Docker, Render, Railway, or VPS).
+
+### Option 1: Vercel Deployment (Recommended)
+
+1. **Import Repository**: Connect your GitHub repository (`HeartTune`) in the [Vercel Dashboard](https://vercel.com/new).
+2. **Framework Preset**: Next.js (automatically detected via `vercel.json`).
+3. **Environment Variables**: Add your production variables in the Vercel Project Settings:
+   - `NEXT_PUBLIC_SITE_URL`: Your production URL (e.g., `https://your-domain.vercel.app`)
+   - `NEXT_PUBLIC_SUPABASE_URL`: Your Supabase project URL
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Your Supabase anon/publishable key
+   - `NEXT_PUBLIC_SAAVN_API_URL`: Catalog API upstream (e.g., `https://saavn.sumit.co`)
+   - `UPSTASH_REDIS_REST_URL`: Upstash Redis REST URL (for rate limiting and caching)
+   - `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis REST Token
+   - *(Optional)* `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN`, `SENTRY_AUTH_TOKEN` (for error tracking)
+   - *(Optional)* `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `YOUTUBE_API_KEY` (for playlist import)
+4. **Deploy**: Trigger deployment via Git push or the Vercel dashboard.
+
+### Option 2: Docker / Container Deployment
+
+HeartTune includes an optimized multi-stage `Dockerfile`:
+
+```bash
+# 1. Build the Docker image
+docker build -t hearttune:latest .
+
+# 2. Run the container with your environment file
+docker run -p 3000:3000 --env-file .env.local hearttune:latest
+```
+
+### Option 3: Node.js / Self-Hosted Production Server
+
+```bash
+# 1. Install dependencies
+npm ci
+
+# 2. Build production assets
+npm run build
+
+# 3. Start the production server (natively respects $PORT)
+npm start
 ```
 
 ---

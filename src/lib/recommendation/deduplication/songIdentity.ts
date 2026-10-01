@@ -20,6 +20,7 @@ export type AlternateVersionType =
   | 'dub'
   | 'reprise'
   | 'remaster'
+  | 're_recorded'
   | 'other_alternate'
 
 export interface VersionAnalysis {

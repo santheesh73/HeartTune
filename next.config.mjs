@@ -6,7 +6,8 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url))
 const rawApiUrl = process.env.NEXT_PUBLIC_SAAVN_API_URL?.trim()
 const isValidApiUrl = Boolean(rawApiUrl && (rawApiUrl.startsWith('http://') || rawApiUrl.startsWith('https://')) && !rawApiUrl.includes('your-saavn-api-url'))
 const saavnApiOrigin = (isValidApiUrl ? rawApiUrl : 'https://saavn.sumit.co').replace(/\/+$/, '')
-const hasSentryAuth = Boolean(process.env.SENTRY_AUTH_TOKEN)
+const isCIOrDeploy = Boolean(process.env.CI || process.env.VERCEL)
+const hasSentryAuth = Boolean(process.env.SENTRY_AUTH_TOKEN) && (isCIOrDeploy || process.env.UPLOAD_SOURCEMAPS === 'true')
 const sentryTunnelRoute = process.env.SENTRY_TUNNEL_ROUTE?.trim() || undefined
 
 const securityHeaders = [
@@ -21,6 +22,7 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.BUILD_STANDALONE === 'true' ? { output: 'standalone' } : {}),
   compress: true,
   poweredByHeader: false,
   typedRoutes: false,
@@ -91,6 +93,7 @@ const nextConfig = {
 export default withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG || 'santheesh',
   project: process.env.SENTRY_PROJECT || 'hearttune',
+  authToken: hasSentryAuth ? process.env.SENTRY_AUTH_TOKEN : '',
   silent: !process.env.CI,
   widenClientFileUpload: true,
   // Keep local/self-hosted servers from becoming an outbound Sentry proxy.

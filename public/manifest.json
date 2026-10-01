@@ -8,7 +8,6 @@
   "display": "standalone",
   "display_override": [
     "standalone",
-    "window-controls-overlay",
     "minimal-ui"
   ],
   "orientation": "portrait",
@@ -20,8 +19,10 @@
     "audio"
   ],
   "launch_handler": {
-    "client_mode": "navigate-existing"
+    "client_mode": "focus-existing"
   },
+  "handle_links": "preferred",
+  "prefer_related_applications": false,
   "share_target": {
     "action": "/share",
     "method": "GET",
@@ -31,6 +32,47 @@
       "url": "url"
     }
   },
+  "shortcuts": [
+    {
+      "name": "Now Playing",
+      "short_name": "Player",
+      "description": "Open now playing music player",
+      "url": "/player",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Search Music",
+      "short_name": "Search",
+      "description": "Search songs, albums, and artists",
+      "url": "/search",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Your Library",
+      "short_name": "Library",
+      "description": "View playlists and saved songs",
+      "url": "/library",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

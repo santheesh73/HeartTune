@@ -22,7 +22,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install --no-audit
+        run: npm ci
 
       - name: Lint
         run: npm run lint
@@ -38,6 +38,8 @@ jobs:
         env:
           NEXT_PUBLIC_SITE_URL: http://localhost:3000
           NEXT_PUBLIC_SAAVN_API_URL: https://saavn.sumit.co
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: placeholder-key
 
       - name: Audit high and critical vulnerabilities
         run: npm audit --audit-level=high

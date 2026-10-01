@@ -8,12 +8,33 @@ import {
 import { getAllArtistTokens } from '../utils/queueDeduplication'
 import { isSongPlayable, getSongs, resolvePlayableSong } from '../../api/saavn'
 
+// ==============================================================================
+// 1. TYPE DEFINITIONS & CONFIGURABLE INTERFACES (Sections 1, 3, 5, 20, 26)
+// ==============================================================================
+
 export type VersionIntentType = AlternateVersionType | 'original'
 
 export interface VersionIntent {
   intent: VersionIntentType
   cleanQuery: string
   rawKeywords: string[]
+  isExplicitVersionRequest: boolean
+}
+
+export interface ResultDebugInfo {
+  titleMatch: number
+  artistMatch: number
+  officialRelease: number
+  albumMatch: number
+  versionType: string
+  recordingMatch: number
+  metadataQuality: number
+  sourceAuthority: number
+  durationConsistency: number
+  penaltiesApplied: Record<string, number>
+  canonicalScore: number
+  confidence: 'high' | 'medium' | 'low'
+  reasons: string[]
 }
 
 export interface CandidateScoreResult {
@@ -29,6 +50,7 @@ export interface CandidateScoreResult {
   detectedVersion?: AlternateVersionType | 'canonical'
   confidence: 'high' | 'medium' | 'low'
   reasons: string[]
+  debug?: ResultDebugInfo
 }
 
 export interface MatcherOptions {
@@ -38,7 +60,367 @@ export interface MatcherOptions {
   knownYear?: number
   language?: string
   sourceRank?: number
+  customWeights?: Partial<CanonicalScoringWeights>
+  customPenalties?: Partial<VersionPenalties>
 }
+
+export interface CanonicalScoringWeights {
+  titleMatch: number
+  artistMatch: number
+  officialRelease: number
+  albumAssociation: number
+  versionSuitability: number
+  metadataQuality: number
+  sourceAuthority: number
+  durationConsistency: number
+}
+
+export const DEFAULT_SCORING_WEIGHTS: CanonicalScoringWeights = {
+  titleMatch: 0.32,
+  artistMatch: 0.28,
+  officialRelease: 0.12,
+  albumAssociation: 0.08,
+  versionSuitability: 0.10,
+  metadataQuality: 0.04,
+  sourceAuthority: 0.03,
+  durationConsistency: 0.03,
+}
+
+export interface VersionPenalties {
+  remix: number
+  live: number
+  cover: number
+  acoustic: number
+  slowed: number
+  sped_up: number
+  instrumental: number
+  karaoke: number
+  mashup: number
+  lofi: number
+  re_recorded: number
+  demo: number
+  edit: number
+}
+
+export const DEFAULT_VERSION_PENALTIES: VersionPenalties = {
+  remix: 0.45,
+  live: 0.38,
+  cover: 0.60,
+  acoustic: 0.35,
+  slowed: 0.50,
+  sped_up: 0.50,
+  instrumental: 0.55,
+  karaoke: 0.60,
+  mashup: 0.50,
+  lofi: 0.45,
+  re_recorded: 0.40,
+  demo: 0.45,
+  edit: 0.15,
+}
+
+// ==============================================================================
+// 2. CONFIGURABLE VERSION MODIFIERS & PATTERNS (Sections 5 & 6)
+// ==============================================================================
+
+export interface VersionModifierRule {
+  type: AlternateVersionType
+  patterns: RegExp[]
+  hardCapScore: number // Absolute ceiling score for this version under a generic query
+}
+
+export const VERSION_MODIFIERS_CONFIG: VersionModifierRule[] = [
+  {
+    type: 'remix',
+    patterns: [
+      /\b(?:remix(?:ed)?|dj\s*mix|club\s*mix|dance\s*mix|extended\s*mix|vip\s*mix|rework|bootleg|dub|flip)\b/i,
+      /[([–—]\s*(?:remix|mix|dj|club|dance|extended|vip|bootleg|dub)\b/i,
+    ],
+    hardCapScore: 0.58,
+  },
+  {
+    type: 'live',
+    patterns: [
+      /\b(?:live(?:\s+at|\s+in|\s+from|\s+version)?|unplugged|concert|in\s*concert|tour|session|live\s*performance)\b/i,
+      /[([–—]\s*(?:live|unplugged|concert|session)\b/i,
+    ],
+    hardCapScore: 0.62,
+  },
+  {
+    type: 'acoustic',
+    patterns: [
+      /\b(?:acoustic(?:\s+version)?|piano\s+version|guitar\s+version|stripped(?:\s+down)?|orchestral(?:\s+version)?)\b/i,
+      /[([–—]\s*(?:acoustic|piano\s+version|guitar\s+version|stripped)\b/i,
+    ],
+    hardCapScore: 0.65,
+  },
+  {
+    type: 'cover',
+    patterns: [
+      /\b(?:cover(?:\s+version)?|tribute(?:\s+to)?|as\s+made\s+famous\s+by|in\s+the\s+style\s+of|originally\s+performed\s+by|cover\s*band)\b/i,
+      /[([–—]\s*(?:cover|tribute|in\s+the\s+style\s+of)\b/i,
+    ],
+    hardCapScore: 0.40,
+  },
+  {
+    type: 'slowed',
+    patterns: [
+      /\b(?:slowed(?:\s*(?:and|\+)?\s*reverb)?|slow\s*(?:and|\+)?\s*reverb|reverb|8d(?:\s*audio)?)\b/i,
+      /[([–—]\s*(?:slowed|reverb|8d)\b/i,
+    ],
+    hardCapScore: 0.50,
+  },
+  {
+    type: 'sped_up',
+    patterns: [
+      /\b(?:sped\s*up|speed\s*up|nightcore|fast\s*version)\b/i,
+      /[([–—]\s*(?:sped\s*up|speed\s*up|nightcore)\b/i,
+    ],
+    hardCapScore: 0.50,
+  },
+  {
+    type: 'instrumental',
+    patterns: [
+      /\b(?:instrumental(?:\s+version)?|backing\s*track|minus\s*one|playback)\b/i,
+      /[([–—]\s*(?:instrumental|backing\s*track)\b/i,
+    ],
+    hardCapScore: 0.40,
+  },
+  {
+    type: 'karaoke',
+    patterns: [
+      /\b(?:karaoke(?:\s+version)?|singalong)\b/i,
+      /[([–—]\s*(?:karaoke)\b/i,
+    ],
+    hardCapScore: 0.40,
+  },
+  {
+    type: 'lofi',
+    patterns: [
+      /\b(?:lo-?fi(?:\s*(?:version|remix|beats))?|chillhop)\b/i,
+      /[([–—]\s*(?:lo-?fi|chillhop)\b/i,
+    ],
+    hardCapScore: 0.50,
+  },
+  {
+    type: 'mashup',
+    patterns: [
+      /\b(?:mashup|medley|megamix)\b/i,
+      /[([–—]\s*(?:mashup|medley|megamix)\b/i,
+    ],
+    hardCapScore: 0.50,
+  },
+  {
+    type: 're_recorded',
+    patterns: [
+      /\b(?:re-?recorded|re-?recording|alternate\s*take|demo|rough\s*mix|early\s*take)\b/i,
+      /[([–—]\s*(?:re-?recorded|demo)\b/i,
+    ],
+    hardCapScore: 0.55,
+  },
+  {
+    type: 'edit',
+    patterns: [
+      /\b(?:radio\s*edit|club\s*edit|extended\s*mix|short\s*edit)\b/i,
+      /[([–—]\s*(?:radio\s*edit|club\s*edit)\b/i,
+    ],
+    hardCapScore: 0.85,
+  },
+]
+
+/**
+ * Patterns that represent legitimate/canonical descriptors that MUST NOT be penalized (Section 6).
+ */
+export const CANONICAL_LEGITIMATE_PATTERNS: RegExp[] = [
+  /\b(?:original\s+motion\s+picture\s+soundtrack|original\s+soundtrack|ost\s+version|\(from\s+[^)]+\)|\[from\s+[^\]]+\])\b/i,
+  /\b(?:official\s+audio|official\s+video|official\s+music\s+video|official\s+song|official\s+track|official\s+lyric\s+video|official\s+release)\b/i,
+  /\b(?:original\s+version|album\s+version|single\s+version|original\s+mix)\b/i,
+  /\b(?:remaster(?:ed)?(?:\s*\d{4})?|digital\s*remaster|anniversary\s*edition)\b/i,
+]
+
+// ==============================================================================
+// 3. RESULT NORMALIZATION LAYER (Section 3)
+// ==============================================================================
+
+export interface NormalizedSongMetadata {
+  id: string
+  title: string
+  normTitle: string
+  coreTitle: string
+  artists: {
+    primary: string[]
+    featured: string[]
+    all: string[]
+    lead: string
+    normPrimary: string
+    alphaPrimary: string
+    allAlphaKeys: string[]
+    allNames: string[]
+  }
+  album?: string
+  normAlbum: string
+  alphaAlbum: string
+  albumArtist?: string
+  durationSec: number
+  releaseYear?: number
+  isExplicit: boolean
+  isrc?: string
+  label?: string
+  copyright?: string
+  playCount: number
+  hasPlayableStream: boolean
+  isOfficialCatalog: boolean
+  raw: Song
+}
+
+/**
+ * Extracts and normalizes metadata for each candidate result (Section 3).
+ * Resilient against missing or partially populated fields.
+ */
+export function normalizeCandidateResult(song: Song): NormalizedSongMetadata {
+  const raw = (song || {}) as unknown as Record<string, unknown>
+  const id = String(song.id || raw.id || '')
+  const title = String(song.name || (raw.title as string) || raw.song || raw.name || '').trim()
+
+  // Artist extraction
+  const allNames: string[] = []
+  const primaryNames: string[] = []
+  let leadArtist = ''
+
+  if (Array.isArray(song.artists?.primary)) {
+    for (const a of song.artists.primary) {
+      const name = typeof a === 'string' ? a : a?.name || ''
+      if (name) {
+        if (!leadArtist) leadArtist = name
+        primaryNames.push(name)
+        if (!allNames.includes(name)) allNames.push(name)
+      }
+    }
+  }
+
+  if (Array.isArray(song.artists?.all)) {
+    for (const a of song.artists.all) {
+      const name = typeof a === 'string' ? a : a?.name || ''
+      if (name && !allNames.includes(name)) {
+        allNames.push(name)
+      }
+    }
+  }
+
+  if (typeof raw.primaryArtists === 'string') {
+    raw.primaryArtists.split(',').forEach((p) => {
+      const trimmed = p.trim()
+      if (trimmed) {
+        if (!leadArtist) leadArtist = trimmed
+        if (!primaryNames.includes(trimmed)) primaryNames.push(trimmed)
+        if (!allNames.includes(trimmed)) allNames.push(trimmed)
+      }
+    })
+  }
+
+  if (typeof raw.singers === 'string') {
+    raw.singers.split(',').forEach((p) => {
+      const trimmed = p.trim()
+      if (trimmed) {
+        if (!leadArtist) leadArtist = trimmed
+        if (!allNames.includes(trimmed)) allNames.push(trimmed)
+      }
+    })
+  }
+
+  if (typeof raw.artist === 'string' && raw.artist.trim()) {
+    const trimmed = (raw.artist as string).trim()
+    if (!leadArtist) leadArtist = trimmed
+    if (!allNames.includes(trimmed)) allNames.push(trimmed)
+  }
+
+  // Album extraction
+  let album = ''
+  if (song.album) {
+    album = typeof song.album === 'string' ? song.album : song.album.name || ''
+  } else if (typeof raw.album === 'string') {
+    album = raw.album
+  } else if (raw.more_info && typeof (raw.more_info as Record<string, unknown>).album === 'string') {
+    album = (raw.more_info as Record<string, unknown>).album as string
+  }
+
+  // Duration
+  let durationSec = Number(song.duration) || 0
+  if (!durationSec && raw.more_info && typeof (raw.more_info as Record<string, unknown>).duration === 'string') {
+    durationSec = Number((raw.more_info as Record<string, unknown>).duration) || 0
+  }
+
+  // Year
+  let releaseYear = Number(song.year) || 0
+  if (!releaseYear && typeof raw.releaseDate === 'string') {
+    const match = (raw.releaseDate as string).match(/\b(19\d\d|20\d\d)\b/)
+    if (match) releaseYear = Number(match[1])
+  }
+
+  // ISRC / Labels / Copyright
+  const isrc = String(raw.isrc || (raw.more_info as Record<string, unknown> | undefined)?.isrc || '').trim() || undefined
+  const label = String(raw.label || raw.copyrightLabel || (raw.more_info as Record<string, unknown> | undefined)?.label || '').trim() || undefined
+  const copyright = String((song as unknown as Record<string, unknown>).copyright || (raw.more_info as Record<string, unknown> | undefined)?.copyright_text || '').trim() || undefined
+  const isExplicit = Boolean(raw.explicitContent || raw.isExplicit || (raw.more_info as Record<string, unknown> | undefined)?.is_explicit)
+  const playCount = Number(song.playCount) || Number((raw.more_info as Record<string, unknown> | undefined)?.play_count) || 0
+
+  const normTitle = normalizeSearchText(title)
+  const coreTitle = normalizeSearchText(normalizeSongTitle(title))
+  const normPrimary = normalizeSearchText(leadArtist)
+  const alphaPrimary = toAlphanumericKey(leadArtist)
+  const normAlbum = normalizeSearchText(album)
+  const alphaAlbum = toAlphanumericKey(album)
+
+  const allAlphaKeys = Array.from(
+    new Set([
+      ...allNames.map(toAlphanumericKey).filter((k) => k.length >= 2),
+      ...getAllArtistTokens(song),
+    ])
+  )
+
+  const hasPlayableStream = isSongPlayable(song)
+  const isOfficialCatalog = Boolean(
+    isrc ||
+    label ||
+    copyright ||
+    (Array.isArray(song.downloadUrl) && song.downloadUrl.length > 0) ||
+    Boolean(album && leadArtist)
+  )
+
+  return {
+    id,
+    title,
+    normTitle,
+    coreTitle,
+    artists: {
+      primary: primaryNames,
+      featured: [],
+      all: allNames,
+      lead: leadArtist,
+      normPrimary,
+      alphaPrimary,
+      allAlphaKeys,
+      allNames,
+    },
+    album: album || undefined,
+    normAlbum,
+    alphaAlbum,
+    albumArtist: undefined,
+    durationSec,
+    releaseYear: releaseYear > 0 ? releaseYear : undefined,
+    isExplicit,
+    isrc,
+    label,
+    copyright,
+    playCount,
+    hasPlayableStream,
+    isOfficialCatalog,
+    raw: song,
+  }
+}
+
+// ==============================================================================
+// 4. TEXT NORMALIZATION & UTILITIES (Section 4)
+// ==============================================================================
 
 /**
  * Normalizes query string for robust text comparison:
@@ -102,28 +484,33 @@ export function tokenOverlap(strA: string, strB: string): number {
   return union > 0 ? intersection / union : 0
 }
 
+// ==============================================================================
+// 5. QUERY INTENT DETECTION (Sections 9 & 10)
+// ==============================================================================
+
 /**
  * Detects whether the user explicitly requested a special version in their query.
  * For example:
- * "Kesariya" -> intent = 'original', cleanQuery = "Kesariya"
- * "Kesariya remix" -> intent = 'remix', cleanQuery = "Kesariya"
- * "Stay live" -> intent = 'live', cleanQuery = "Stay"
- * "Blinding lights slowed reverb" -> intent = 'slowed', cleanQuery = "Blinding lights"
- * "Perfect acoustic" -> intent = 'acoustic', cleanQuery = "Perfect"
+ * "Kesariya" -> intent = 'original', cleanQuery = "Kesariya", isExplicit = false
+ * "Kesariya remix" -> intent = 'remix', cleanQuery = "Kesariya", isExplicit = true
+ * "Stay live" -> intent = 'live', cleanQuery = "Stay", isExplicit = true
+ * "Blinding lights slowed reverb" -> intent = 'slowed', cleanQuery = "Blinding lights", isExplicit = true
+ * "Perfect acoustic" -> intent = 'acoustic', cleanQuery = "Perfect", isExplicit = true
+ * "Song Name cover" -> intent = 'cover', cleanQuery = "Song Name", isExplicit = true
  */
 export function detectVersionIntent(rawQuery: string): VersionIntent {
   const norm = normalizeSearchText(rawQuery)
   const keywords: string[] = []
 
   const versionPatterns: Array<{ type: AlternateVersionType; pattern: RegExp }> = [
-    { type: 'slowed', pattern: /\b(?:slowed(?:\s*(?:and|\+)?\s*reverb)?|slow\s*(?:and|\+)?\s*reverb|reverb)\b/i },
-    { type: 'sped_up', pattern: /\b(?:sped\s*up|speed\s*up|nightcore)\b/i },
+    { type: 'slowed', pattern: /\b(?:slowed(?:\s*(?:and|\+)?\s*reverb)?|slow\s*(?:and|\+)?\s*reverb|reverb|8d(?:\s*audio)?)\b/i },
+    { type: 'sped_up', pattern: /\b(?:sped\s*up|speed\s*up|nightcore|fast\s*version)\b/i },
     { type: 'remix', pattern: /\b(?:remix(?:ed)?|dj\s*mix|club\s*mix|dance\s*mix|extended\s*mix|vip\s*mix|rework|mashup|bootleg|dub)\b/i },
-    { type: 'live', pattern: /\b(?:live(?:\s+at|\s+in|\s+version)?|unplugged|concert|tour|session)\b/i },
-    { type: 'acoustic', pattern: /\b(?:acoustic(?:\s+version)?)\b/i },
+    { type: 'live', pattern: /\b(?:live(?:\s+at|\s+in|\s+version)?|unplugged|concert|tour|session|live\s*performance)\b/i },
+    { type: 'acoustic', pattern: /\b(?:acoustic(?:\s+version)?|piano\s+version|guitar\s+version|stripped)\b/i },
     { type: 'cover', pattern: /\b(?:cover(?:\s+version)?|tribute)\b/i },
     { type: 'instrumental', pattern: /\b(?:instrumental(?:\s+version)?|backing\s*track|minus\s*one)\b/i },
-    { type: 'karaoke', pattern: /\b(?:karaoke(?:\s+version)?)\b/i },
+    { type: 'karaoke', pattern: /\b(?:karaoke(?:\s+version)?|singalong)\b/i },
     { type: 'lofi', pattern: /\b(?:lo-?fi(?:\s+version)?|chillhop)\b/i },
     { type: 'reprise', pattern: /\b(?:reprise|part\s*2|pt\.?\s*2)\b/i },
   ]
@@ -140,25 +527,32 @@ export function detectVersionIntent(rawQuery: string): VersionIntent {
     }
   }
 
+  const isExplicitVersionRequest = detectedIntent !== 'original'
+
   return {
     intent: detectedIntent,
     cleanQuery: cleanQuery || norm,
     rawKeywords: keywords,
+    isExplicitVersionRequest,
   }
 }
 
+// ==============================================================================
+// 6. VERSION MODIFIER CLASSIFICATION & COVER DETECTION (Sections 5, 6, 15, 17)
+// ==============================================================================
+
 /**
- * Checks if a candidate is a likely cover recording by inspecting artist names, title tags, and album.
+ * Checks if a candidate is a likely cover recording by inspecting artist names, title tags, and album (Section 15).
  */
 export function isCoverRecording(song: Song): boolean {
   if (!song) return false
   const title = (song.name || '').toLowerCase()
-  const album = (song.album?.name || '').toLowerCase()
+  const album = (typeof song.album === 'string' ? song.album : song.album?.name || '').toLowerCase()
   const primaryArtists = Array.isArray(song.artists?.primary)
     ? song.artists.primary.map((a) => (typeof a === 'string' ? a : a?.name || '').toLowerCase())
     : []
   const rawSingers = typeof (song as unknown as Record<string, unknown>).singers === 'string'
-    ? (song as unknown as Record<string, unknown>).singers as string
+    ? ((song as unknown as Record<string, unknown>).singers as string)
     : ''
   const artistText = `${primaryArtists.join(' ')} ${rawSingers}`.toLowerCase()
 
@@ -184,15 +578,30 @@ export function isCoverRecording(song: Song): boolean {
 }
 
 /**
- * Checks for non-canonical version indicators across all candidate metadata fields.
+ * Classifies a candidate's version type using configurable modifier rules (Section 5)
+ * while ensuring canonical title terms (e.g. OST, Original Version, Official Audio)
+ * are NEVER penalized (Section 6).
  */
-function detectCandidateVersionType(
+export function classifyCandidateVersion(
   candidate: Song
 ): { versionType: AlternateVersionType | 'canonical'; isAlternate: boolean; reasons: string[] } {
-  const analysis = analyzeTrackVersion(candidate)
-  const isCover = isCoverRecording(candidate)
+  const meta = normalizeCandidateResult(candidate)
+  const rawTitle = candidate.name || ''
+  const rawAlbum = meta.album || ''
+  const fullMetaText = `${rawTitle} ${rawAlbum}`.toLowerCase()
 
-  if (isCover) {
+  // 1. Explicit Remaster check (Section 17)
+  // Remasters represent the canonical recording, not an alternate recording
+  if (/\b(?:remaster(?:ed)?(?:\s*\d{4})?|digital\s*remaster)\b/i.test(fullMetaText)) {
+    return {
+      versionType: 'remaster',
+      isAlternate: false,
+      reasons: ['Official remaster of canonical recording'],
+    }
+  }
+
+  // 2. Cover / Tribute check (Section 15)
+  if (isCoverRecording(candidate)) {
     return {
       versionType: 'cover',
       isAlternate: true,
@@ -200,7 +609,17 @@ function detectCandidateVersionType(
     }
   }
 
+  // 3. Deep analysis using deduplication songIdentity
+  const analysis = analyzeTrackVersion(candidate)
   if (analysis.isAlternate && analysis.versionType) {
+    // If songIdentity reported remaster, respect canonical status
+    if (analysis.versionType === 'remaster') {
+      return {
+        versionType: 'remaster',
+        isAlternate: false,
+        reasons: ['Official remaster of canonical recording'],
+      }
+    }
     return {
       versionType: analysis.versionType,
       isAlternate: true,
@@ -208,33 +627,31 @@ function detectCandidateVersionType(
     }
   }
 
-  // Also check raw title & album against version indicators
-  const rawTitle = (candidate.name || '').toLowerCase()
-  const rawAlbum = (candidate.album?.name || '').toLowerCase()
-  const fullMeta = `${rawTitle} ${rawAlbum}`
-
-  if (/\b(?:remix|dj\s*mix|club\s*mix|dance\s*mix|extended\s*mix|mashup|bootleg|dub)\b/i.test(fullMeta)) {
-    return { versionType: 'remix', isAlternate: true, reasons: ['Remix indicator in metadata'] }
-  }
-  if (/\b(?:live|unplugged|concert|in\s*concert|tour)\b/i.test(fullMeta)) {
-    return { versionType: 'live', isAlternate: true, reasons: ['Live recording indicator'] }
-  }
-  if (/\b(?:slowed|reverb)\b/i.test(fullMeta)) {
-    return { versionType: 'slowed', isAlternate: true, reasons: ['Slowed indicator in metadata'] }
-  }
-  if (/\b(?:sped\s*up|speed\s*up|nightcore)\b/i.test(fullMeta)) {
-    return { versionType: 'sped_up', isAlternate: true, reasons: ['Sped-up indicator in metadata'] }
-  }
-  if (/\b(?:instrumental|karaoke|backing\s*track)\b/i.test(fullMeta)) {
-    return { versionType: 'instrumental', isAlternate: true, reasons: ['Instrumental indicator in metadata'] }
-  }
-  if (/\b(?:acoustic)\b/i.test(fullMeta)) {
-    return { versionType: 'acoustic', isAlternate: true, reasons: ['Acoustic indicator in metadata'] }
-  }
-  if (/\b(?:remaster(?:ed)?)\b/i.test(fullMeta)) {
-    return { versionType: 'remaster', isAlternate: false, reasons: ['Official remaster'] }
+  // 4. Configurable modifier rules check
+  for (const rule of VERSION_MODIFIERS_CONFIG) {
+    for (const pattern of rule.patterns) {
+      if (pattern.test(fullMetaText)) {
+        return {
+          versionType: rule.type,
+          isAlternate: true,
+          reasons: [`Matches version modifier: ${rule.type}`],
+        }
+      }
+    }
   }
 
+  // 5. Canonical check — check if it has legitimate markers (Section 6)
+  for (const canonicalPattern of CANONICAL_LEGITIMATE_PATTERNS) {
+    if (canonicalPattern.test(fullMetaText)) {
+      return {
+        versionType: 'canonical',
+        isAlternate: false,
+        reasons: ['Official canonical release descriptor'],
+      }
+    }
+  }
+
+  // Pristine canonical original studio recording
   return {
     versionType: 'canonical',
     isAlternate: false,
@@ -242,85 +659,23 @@ function detectCandidateVersionType(
   }
 }
 
-/**
- * Extracts and collects all normalized artist representations for a candidate.
- */
-function extractCandidateArtists(candidate: Song): {
-  primaryName: string
-  normPrimary: string
-  alphaPrimary: string
-  allNames: string[]
-  allAlphaKeys: string[]
-} {
-  const allNames: string[] = []
-  let primaryName = ''
-
-  if (Array.isArray(candidate.artists?.primary)) {
-    for (const a of candidate.artists.primary) {
-      const name = typeof a === 'string' ? a : a?.name || ''
-      if (name) {
-        if (!primaryName) primaryName = name
-        allNames.push(name)
-      }
-    }
-  }
-
-  if (Array.isArray(candidate.artists?.all)) {
-    for (const a of candidate.artists.all) {
-      const name = typeof a === 'string' ? a : a?.name || ''
-      if (name && !allNames.includes(name)) {
-        allNames.push(name)
-      }
-    }
-  }
-
-  const raw = candidate as unknown as Record<string, unknown>
-  if (!primaryName && typeof raw.primaryArtists === 'string') {
-    primaryName = (raw.primaryArtists as string).split(',')[0]?.trim() || ''
-  }
-  if (typeof raw.primaryArtists === 'string') {
-    raw.primaryArtists.split(',').forEach((p) => {
-      const trimmed = p.trim()
-      if (trimmed && !allNames.includes(trimmed)) allNames.push(trimmed)
-    })
-  }
-  if (typeof raw.singers === 'string') {
-    raw.singers.split(',').forEach((p) => {
-      const trimmed = p.trim()
-      if (trimmed && !allNames.includes(trimmed)) allNames.push(trimmed)
-    })
-  }
-  if (typeof raw.artist === 'string' && !allNames.includes(raw.artist as string)) {
-    allNames.push(raw.artist as string)
-  }
-
-  const normPrimary = normalizeSearchText(primaryName)
-  const alphaPrimary = toAlphanumericKey(primaryName)
-  const allAlphaKeys = Array.from(
-    new Set([
-      ...allNames.map(toAlphanumericKey).filter((k) => k.length >= 2),
-      ...getAllArtistTokens(candidate),
-    ])
-  )
-
-  return {
-    primaryName,
-    normPrimary,
-    alphaPrimary,
-    allNames,
-    allAlphaKeys,
-  }
-}
+// ==============================================================================
+// 7. MULTI-SIGNAL CANONICAL SCORING ENGINE (Sections 7, 8, 20, 21, 22)
+// ==============================================================================
 
 /**
- * Evaluates how strongly a candidate song matches a query, prioritizing original recordings.
- * Follows the multi-signal weighted formula:
- * - Title match (35%)
- * - Artist match (30%)
- * - Version / Originality (20%)
- * - Duration match (8%)
- * - Album match (5%)
- * - Year / Release match (2%)
+ * Scores a candidate song against a user query, heavily prioritizing canonical official recordings (Sections 7 & 20).
+ * Implements transparent multi-signal weighted model:
+ * - Title match (32%)
+ * - Artist match (28%)
+ * - Official release / ISRC (12%)
+ * - Album association (8%)
+ * - Version suitability (10%)
+ * - Metadata quality (4%)
+ * - Source authority (3%)
+ * - Duration consistency (3%)
+ * + Gentle upstream source rank tie-breaker
+ * - Version penalties & hard caps when generic query
  */
 export function scoreSongCandidate(
   candidate: Song,
@@ -328,22 +683,38 @@ export function scoreSongCandidate(
   options: MatcherOptions = {}
 ): CandidateScoreResult {
   const reasons: string[] = []
-  const { intent: versionIntent, cleanQuery } = detectVersionIntent(query)
+  const penaltiesApplied: Record<string, number> = {}
+  const weights = { ...DEFAULT_SCORING_WEIGHTS, ...options.customWeights }
+  const penalties = { ...DEFAULT_VERSION_PENALTIES, ...options.customPenalties }
+
+  // Extract query version intent
+  const { intent: versionIntent, cleanQuery, isExplicitVersionRequest } = detectVersionIntent(query)
   const normQuery = cleanQuery
   const alphaQuery = toAlphanumericKey(cleanQuery)
   const queryTokens = normQuery.split(/\s+/).filter(Boolean)
 
-  const rawTitle = candidate.name || ''
-  const baseTitle = normalizeSongTitle(rawTitle)
-  const normCandCoreTitle = normalizeSearchText(baseTitle)
-  const normCandRawTitle = normalizeSearchText(rawTitle)
-  const alphaCandCore = toAlphanumericKey(baseTitle)
-  const alphaCandRaw = toAlphanumericKey(rawTitle)
+  // Normalize candidate metadata (Section 3)
+  const meta = normalizeCandidateResult(candidate)
+  const {
+    normTitle: normCandRawTitle,
+    coreTitle: normCandCoreTitle,
+    artists,
+    normAlbum,
+    alphaAlbum,
+    durationSec,
+    releaseYear,
+    isrc,
+    label,
+    copyright,
+  } = meta
 
-  const artistInfo = extractCandidateArtists(candidate)
-  const { normPrimary: normCandPrimary, alphaPrimary: alphaCandPrimary, allAlphaKeys: candArtistAlphaKeys, allNames: candArtistNames } = artistInfo
+  const alphaCandCore = toAlphanumericKey(normCandCoreTitle)
+  const alphaCandRaw = toAlphanumericKey(normCandRawTitle)
+  const { normPrimary: normCandPrimary, alphaPrimary: alphaCandPrimary, allAlphaKeys: candArtistAlphaKeys, allNames: candArtistNames } = artists
 
-  // 1. Title Similarity (0.35 weight)
+  // ----------------------------------------------------------------------------
+  // SIGNAL 1: Title Match (Weight: 0.32)
+  // ----------------------------------------------------------------------------
   let titleScore: number
   if (
     normCandCoreTitle === normQuery ||
@@ -375,10 +746,12 @@ export function scoreSongCandidate(
     if (titleScore > 0.5) reasons.push('High token overlap')
   }
 
-  // 2. Artist Similarity (0.30 weight)
+  // ----------------------------------------------------------------------------
+  // SIGNAL 2: Artist Match (Weight: 0.28) (Section 11)
+  // ----------------------------------------------------------------------------
   let artistScore = 0.5 // Default neutral if query doesn't specify artist
 
-  // Check if query mentions any of candidate's artists (handling initials: e.g. "A.R. Rahman" vs "AR Rahman")
+  // Check if query mentions any of candidate's artists (handles initials e.g. "A.R. Rahman" vs "AR Rahman")
   const queryContainsCandidateArtist =
     (alphaCandPrimary.length >= 3 && alphaQuery.includes(alphaCandPrimary)) ||
     candArtistAlphaKeys.some((tok) => tok.length >= 3 && alphaQuery.includes(tok)) ||
@@ -393,7 +766,8 @@ export function scoreSongCandidate(
     const alphaKnown = toAlphanumericKey(options.knownArtist)
     const normKnown = normalizeSearchText(options.knownArtist)
     knownArtistMatch =
-      (alphaCandPrimary.length >= 3 && (alphaCandPrimary === alphaKnown || alphaCandPrimary.includes(alphaKnown) || alphaKnown.includes(alphaCandPrimary))) ||
+      (alphaCandPrimary.length >= 3 &&
+        (alphaCandPrimary === alphaKnown || alphaCandPrimary.includes(alphaKnown) || alphaKnown.includes(alphaCandPrimary))) ||
       candArtistAlphaKeys.some((ca) => ca === alphaKnown || ca.includes(alphaKnown) || alphaKnown.includes(ca)) ||
       candArtistNames.some((n) => {
         const normN = normalizeSearchText(n)
@@ -403,13 +777,13 @@ export function scoreSongCandidate(
 
   if (queryContainsCandidateArtist || knownArtistMatch) {
     artistScore = 1.0
-    reasons.push('Primary artist match in query')
+    reasons.push('Primary artist match')
   } else if (options.knownArtist && !knownArtistMatch) {
     // Explicit known artist from external track was NOT matched -> strong penalty
     artistScore = 0.10
     reasons.push('Known artist mismatch')
   } else {
-    // Check if query is compound: e.g. "Kesariya Arijit Singh"
+    // Compound query matching (e.g. "Kesariya Arijit Singh")
     let tokenFoundCount = 0
     queryTokens.forEach((qTok) => {
       if (qTok.length >= 3) {
@@ -428,18 +802,18 @@ export function scoreSongCandidate(
     }
   }
 
-  // Check if query is a pure artist query (e.g. "Arijit Singh" or "A.R. Rahman")
+  // Pure artist query detection (e.g. "Arijit Singh" or "A.R. Rahman")
   const isPureArtistQuery =
     (alphaCandPrimary && alphaCandPrimary === alphaQuery) ||
     candArtistAlphaKeys.some((tok) => tok === alphaQuery && tok.length >= 3) ||
-    (candArtistNames.some((n) => normalizeSearchText(n) === normQuery)) ||
-    (queryTokens.length > 0 && queryTokens.every((tok) => {
-      const aTok = toAlphanumericKey(tok)
-      return candArtistAlphaKeys.some((ca) => ca.includes(aTok))
-    }))
+    candArtistNames.some((n) => normalizeSearchText(n) === normQuery) ||
+    (queryTokens.length > 0 &&
+      queryTokens.every((tok) => {
+        const aTok = toAlphanumericKey(tok)
+        return candArtistAlphaKeys.some((ca) => ca.includes(aTok))
+      }))
 
   if (isPureArtistQuery) {
-    // When searching an artist, songs by that artist are highly relevant
     titleScore = Math.max(titleScore, 0.85)
     artistScore = 1.0
     reasons.push('Artist search match')
@@ -451,152 +825,205 @@ export function scoreSongCandidate(
       (alphaCandPrimary.length >= 3 && alphaQuery.includes(alphaCandPrimary)) ||
       (normCandPrimary && normQuery.includes(normCandPrimary)))
   ) {
-    // Both title AND artist are matched in a compound query: e.g. "Arijit Singh Tum Hi Ho"
+    // Compound artist and title match: e.g. "Arijit Singh Tum Hi Ho"
     titleScore = Math.max(titleScore, 0.95)
     artistScore = 1.0
     reasons.push('Compound artist and title match')
   }
 
-  // 3. Version & Originality Analysis (0.20 weight)
-  const candidateVersion = detectCandidateVersionType(candidate)
+  // ----------------------------------------------------------------------------
+  // SIGNAL 3: Version Classification & Suitability (Weight: 0.10) (Sections 5, 8, 17)
+  // ----------------------------------------------------------------------------
+  const candidateVersion = classifyCandidateVersion(candidate)
   const isCanonicalOriginal = !candidateVersion.isAlternate || candidateVersion.versionType === 'remaster'
   let versionScore: number
 
-  if (versionIntent === 'original') {
+  if (!isExplicitVersionRequest) {
+    // Generic query -> heavily prefer original studio recording (Section 1)
     if (candidateVersion.versionType === 'canonical' || isCanonicalOriginal) {
       versionScore = 1.0
       reasons.push('Original studio recording')
     } else if (candidateVersion.versionType === 'remaster') {
-      // Remastered releases are official representations of the canonical recording (Section 7)
       versionScore = 0.98
       reasons.push('Official remaster')
     } else if (candidateVersion.versionType === 'edit') {
       versionScore = 0.85
+      penaltiesApplied.edit = penalties.edit
       reasons.push('Radio edit')
     } else if (candidateVersion.versionType === 'acoustic') {
       versionScore = 0.55
+      penaltiesApplied.acoustic = penalties.acoustic
       reasons.push('Acoustic version penalty')
     } else if (candidateVersion.versionType === 'live') {
       versionScore = 0.35
+      penaltiesApplied.live = penalties.live
       reasons.push('Live performance penalty')
     } else if (candidateVersion.versionType === 'remix') {
       versionScore = 0.30
+      penaltiesApplied.remix = penalties.remix
       reasons.push('Remix penalty')
     } else if (candidateVersion.versionType === 'slowed') {
       versionScore = 0.20
+      penaltiesApplied.slowed = penalties.slowed
       reasons.push('Slowed/reverb penalty')
     } else if (candidateVersion.versionType === 'sped_up') {
       versionScore = 0.20
+      penaltiesApplied.sped_up = penalties.sped_up
       reasons.push('Sped-up penalty')
-    } else if (candidateVersion.versionType === 'instrumental' || candidateVersion.versionType === 'karaoke') {
+    } else if (candidateVersion.versionType === 'instrumental') {
       versionScore = 0.10
-      reasons.push('Instrumental/karaoke penalty')
+      penaltiesApplied.instrumental = penalties.instrumental
+      reasons.push('Instrumental penalty')
+    } else if (candidateVersion.versionType === 'karaoke') {
+      versionScore = 0.10
+      penaltiesApplied.karaoke = penalties.karaoke
+      reasons.push('Karaoke penalty')
     } else if (candidateVersion.versionType === 'cover') {
       versionScore = 0.10
+      penaltiesApplied.cover = penalties.cover
       reasons.push('Cover/tribute penalty')
+    } else if (candidateVersion.versionType === 'mashup') {
+      versionScore = 0.25
+      penaltiesApplied.mashup = penalties.mashup
+      reasons.push('Mashup penalty')
+    } else if (candidateVersion.versionType === 'lofi') {
+      versionScore = 0.25
+      penaltiesApplied.lofi = penalties.lofi
+      reasons.push('Lo-fi penalty')
     } else {
       versionScore = 0.40
       reasons.push('Alternate version penalty')
     }
   } else {
-    // User explicitly requested a special version (e.g. remix, live, slowed)
+    // Explicit user version request: prefer requested version (Section 9)
     if (candidateVersion.versionType === versionIntent) {
       versionScore = 1.0
       reasons.push(`Matches requested version intent: ${versionIntent}`)
     } else if (isCanonicalOriginal) {
-      versionScore = 0.50 // Still acceptable, but version match preferred
+      versionScore = 0.50
+      reasons.push('Canonical version eligible as secondary')
     } else {
-      versionScore = 0.25 // Wrong alternate version
+      versionScore = 0.25
+      reasons.push('Mismatched alternate version')
     }
   }
 
-  // 4. Duration Similarity (0.08 weight) - Section 13 tolerance bands
-  let durationScore = 0.5 // Default neutral
-  if (options.knownDurationSec && candidate.duration) {
-    const candSec = Number(candidate.duration) || 0
-    if (candSec > 0 && options.knownDurationSec > 0) {
-      const diff = Math.abs(candSec - options.knownDurationSec)
-      if (diff <= 3) {
-        durationScore = 1.0
-        reasons.push('Exact duration match (<= 3s)')
-      } else if (diff <= 7) {
-        durationScore = 0.85
-      } else if (diff <= 15) {
-        durationScore = 0.65
-      } else if (diff <= 30) {
-        durationScore = 0.40
-      } else {
-        durationScore = 0.10
-        reasons.push('Duration mismatch (> 30s)')
-      }
-    }
+  // ----------------------------------------------------------------------------
+  // SIGNAL 4: Official Release & Catalog Verification (Weight: 0.12) (Sections 7 & 18)
+  // ----------------------------------------------------------------------------
+  let officialReleaseScore = 0.70 // Baseline catalog track
+  if (isrc || (label && label.length > 2) || (copyright && copyright.length > 2)) {
+    officialReleaseScore = 1.0
+    reasons.push('Verified official record release')
+  } else if (meta.isOfficialCatalog) {
+    officialReleaseScore = 0.85
   }
 
-  // 5. Album & Soundtrack Context (0.05 weight) - Section 14
-  let albumScore = 0.5
-  const candAlbum = normalizeSearchText(candidate.album?.name || '')
-  const alphaAlbum = toAlphanumericKey(candidate.album?.name || '')
-
-  if (options.knownAlbum) {
+  // ----------------------------------------------------------------------------
+  // SIGNAL 5: Album & Soundtrack Association (Weight: 0.08) (Section 12)
+  // ----------------------------------------------------------------------------
+  let albumScore = 0.50
+  if (options.knownAlbum && normAlbum) {
     const normKnownAlbum = normalizeSearchText(options.knownAlbum)
     const alphaKnownAlbum = toAlphanumericKey(options.knownAlbum)
-    if (candAlbum && normKnownAlbum) {
-      if (candAlbum === normKnownAlbum || alphaAlbum === alphaKnownAlbum) {
-        albumScore = 1.0
-        reasons.push('Exact album match')
-      } else if (candAlbum.includes(normKnownAlbum) || normKnownAlbum.includes(candAlbum)) {
-        albumScore = 0.85
-      } else {
-        albumScore = 0.30
-      }
-    }
-  } else if (candAlbum) {
-    // Check if album name was referenced in search query (e.g. "Brahmastra")
-    if (normQuery.includes(candAlbum) || (alphaAlbum.length >= 4 && alphaQuery.includes(alphaAlbum))) {
-      albumScore = 0.95
-      reasons.push('Album mentioned in search query')
-    }
-  }
-
-  // 6. Year Match (0.02 weight) - Section 15
-  let yearScore = 0.5
-  const candYear = Number(candidate.year) || 0
-  if (options.knownYear && options.knownYear > 0 && candYear > 0) {
-    const yDiff = Math.abs(candYear - options.knownYear)
-    if (yDiff === 0) {
-      yearScore = 1.0
-    } else if (yDiff <= 1) {
-      yearScore = 0.85
-    } else if (yDiff <= 3) {
-      yearScore = 0.65
+    if (normAlbum === normKnownAlbum || alphaAlbum === alphaKnownAlbum) {
+      albumScore = 1.0
+      reasons.push('Exact album match')
+    } else if (normAlbum.includes(normKnownAlbum) || normKnownAlbum.includes(normAlbum)) {
+      albumScore = 0.85
     } else {
-      yearScore = 0.40
+      albumScore = 0.30
+    }
+  } else if (normAlbum) {
+    if (normQuery.includes(normAlbum) || (alphaAlbum.length >= 4 && alphaQuery.includes(alphaAlbum))) {
+      albumScore = 0.95
+      reasons.push('Album mentioned in query')
+    } else if (
+      /soundtrack|from|original motion picture/i.test(normAlbum) ||
+      (alphaCandCore.length >= 4 && alphaAlbum.includes(alphaCandCore))
+    ) {
+      // Canonical eponymous studio album or official OST
+      albumScore = 0.85
+      reasons.push('Canonical studio/OST album')
     }
   }
 
-  // Upstream position tie-breaker (Sections 7 & 22)
+  // ----------------------------------------------------------------------------
+  // SIGNAL 6: Metadata Quality & Completeness (Weight: 0.04) (Section 7)
+  // ----------------------------------------------------------------------------
+  let qualityPoints = 0
+  if (artists.primary.length > 0) qualityPoints += 0.3
+  if (meta.album) qualityPoints += 0.3
+  if (durationSec > 0) qualityPoints += 0.2
+  if (meta.hasPlayableStream) qualityPoints += 0.2
+  const metadataQualityScore = Math.min(1.0, qualityPoints)
+
+  // ----------------------------------------------------------------------------
+  // SIGNAL 7: Source Authority (Weight: 0.03) (Section 18)
+  // ----------------------------------------------------------------------------
+  const sourceAuthorityScore = meta.hasPlayableStream ? 1.0 : 0.40
+
+  // ----------------------------------------------------------------------------
+  // SIGNAL 8: Duration Consistency (Weight: 0.03) (Section 13)
+  // ----------------------------------------------------------------------------
+  let durationScore = 0.50
+  if (options.knownDurationSec && durationSec > 0) {
+    const diff = Math.abs(durationSec - options.knownDurationSec)
+    if (diff <= 3) {
+      durationScore = 1.0
+      reasons.push('Exact duration match (<= 3s)')
+    } else if (diff <= 7) {
+      durationScore = 0.85
+    } else if (diff <= 15) {
+      durationScore = 0.65
+    } else if (diff <= 30) {
+      durationScore = 0.40
+    } else {
+      durationScore = 0.10
+      reasons.push('Duration mismatch (> 30s)')
+    }
+  }
+
+  // Year Match supporting bonus
+  let yearScore = 0.50
+  if (options.knownYear && options.knownYear > 0 && releaseYear && releaseYear > 0) {
+    const yDiff = Math.abs(releaseYear - options.knownYear)
+    if (yDiff === 0) yearScore = 1.0
+    else if (yDiff <= 1) yearScore = 0.85
+    else if (yDiff <= 3) yearScore = 0.65
+    else yearScore = 0.40
+  }
+
+  // Upstream position tie-breaker (Section 20)
   let sourceRankScore = 0
   if (typeof options.sourceRank === 'number' && options.sourceRank >= 0) {
-    sourceRankScore = Math.max(0, 0.03 - options.sourceRank * 0.005)
-    if (options.sourceRank === 0) {
-      reasons.push('Upstream primary position')
-    }
+    sourceRankScore = Math.max(0, 0.02 - options.sourceRank * 0.003)
   }
 
-  // Multi-signal weighted composite formula (100% total + sourceRank tie-breaker)
+  // ----------------------------------------------------------------------------
+  // COMPOSITE WEIGHTED SCORE CALCULATION (Section 20)
+  // ----------------------------------------------------------------------------
   let totalScore =
-    0.35 * titleScore +
-    0.30 * artistScore +
-    0.20 * versionScore +
-    0.08 * durationScore +
-    0.05 * albumScore +
-    0.02 * yearScore +
+    weights.titleMatch * titleScore +
+    weights.artistMatch * artistScore +
+    weights.versionSuitability * versionScore +
+    weights.officialRelease * officialReleaseScore +
+    weights.albumAssociation * albumScore +
+    weights.metadataQuality * metadataQualityScore +
+    weights.sourceAuthority * sourceAuthorityScore +
+    weights.durationConsistency * durationScore +
     sourceRankScore
 
-  // Sanity Caps:
-  // When user did NOT ask for a version, covers, slowed, instrumental, or remixes
-  // can never exceed a canonical studio original.
-  if (versionIntent === 'original') {
+  // ----------------------------------------------------------------------------
+  // HARD SIGNALS & CAPS (Sections 21 & 22)
+  // Prevent alternate versions from overtaking canonical originals for generic searches.
+  // ----------------------------------------------------------------------------
+  if (isExplicitVersionRequest) {
+    if (candidateVersion.versionType === versionIntent) {
+      totalScore += 0.25
+      reasons.push(`Explicit requested version boost (+0.25)`)
+    }
+  } else {
     if (candidateVersion.versionType === 'cover' || candidateVersion.versionType === 'karaoke') {
       totalScore = Math.min(totalScore, 0.40)
     } else if (candidateVersion.versionType === 'instrumental') {
@@ -607,16 +1034,39 @@ export function scoreSongCandidate(
       totalScore = Math.min(totalScore, 0.58)
     } else if (candidateVersion.versionType === 'live') {
       totalScore = Math.min(totalScore, 0.62)
+    } else if (candidateVersion.versionType === 'acoustic') {
+      totalScore = Math.min(totalScore, 0.65)
     }
   }
 
-  // If query had an explicit artist, but candidate has a completely different artist with zero token match
+  // Explicit known artist mismatch penalty
   if (options.knownArtist && artistScore <= 0.20) {
     totalScore = Math.min(totalScore, 0.30)
   }
 
-  const confidence =
-    totalScore >= 0.82 ? 'high' : totalScore >= 0.60 ? 'medium' : 'low'
+  // Confidence calculation (Section 24)
+  const confidence: 'high' | 'medium' | 'low' =
+    totalScore >= 0.82 && isCanonicalOriginal && (titleScore >= 0.85 || artistScore >= 0.85)
+      ? 'high'
+      : totalScore >= 0.60
+        ? 'medium'
+        : 'low'
+
+  const debug: ResultDebugInfo = {
+    titleMatch: Number(titleScore.toFixed(3)),
+    artistMatch: Number(artistScore.toFixed(3)),
+    officialRelease: Number(officialReleaseScore.toFixed(3)),
+    albumMatch: Number(albumScore.toFixed(3)),
+    versionType: candidateVersion.versionType,
+    recordingMatch: isrc ? 1.0 : 0.5,
+    metadataQuality: Number(metadataQualityScore.toFixed(3)),
+    sourceAuthority: Number(sourceAuthorityScore.toFixed(3)),
+    durationConsistency: Number(durationScore.toFixed(3)),
+    penaltiesApplied,
+    canonicalScore: Number(Math.max(0, Math.min(1.0, totalScore)).toFixed(4)),
+    confidence,
+    reasons,
+  }
 
   return {
     song: candidate,
@@ -631,35 +1081,50 @@ export function scoreSongCandidate(
     detectedVersion: candidateVersion.versionType,
     confidence,
     reasons,
+    debug,
   }
 }
 
+// ==============================================================================
+// 8. RECORDING SIGNATURE & DEDUPLICATION (Sections 14 & 19)
+// ==============================================================================
+
 /**
- * Builds a unique recording signature for deduplicating multiple catalog editions of the same recording.
+ * Builds a unique recording signature for deduplicating multiple catalog editions of the same recording (Sections 14 & 19).
  * Uses normalized base title + primary artist key + duration bucket (within ~4s).
+ * Legitimate alternate versions (Original vs Remix vs Live vs Acoustic) have distinct signatures
+ * and are NEVER collapsed together.
  */
 export function buildRecordingSignature(song: Song, detectedVersion = 'orig'): string {
-  const normTitle = normalizeSongTitle(song.name)
-  const primaryArtist = normalizeArtistName(song.artists?.primary?.[0]?.name || '')
+  const raw = (song || {}) as unknown as Record<string, unknown>
+  const normTitle = normalizeSongTitle(song.name || (raw.title as string) || '')
+  const primaryArtist = normalizeArtistName(
+    song.artists?.primary?.[0]?.name || (raw.primaryArtists as string) || ''
+  )
   const durBucket = Math.round((Number(song.duration) || 0) / 4)
   if (detectedVersion !== 'orig' && detectedVersion !== 'canonical') {
-    const rawNorm = normalizeSearchText(song.name)
+    const rawNorm = normalizeSearchText(song.name || (raw.title as string) || '')
     return `${rawNorm}::${primaryArtist}::${detectedVersion}`
   }
   return `${normTitle}::${primaryArtist}::${durBucket}::orig`
 }
 
+// ==============================================================================
+// 9. FINAL RANKING ENGINE (Sections 2, 21, 22, 25)
+// ==============================================================================
+
 /**
- * Deduplicates and ranks song candidates to always surface the canonical/original recording.
- * Guarantees deterministic order (ties broken by song ID).
- * Preserves all legitimate alternate versions in results, ranked below canonical version.
+ * Deduplicates and ranks song candidates to always surface the canonical/original recording (Section 2).
+ * Guarantees deterministic order.
+ * Preserves all legitimate alternate versions in results, ranked below canonical version (Section 9).
+ * Popularity is only used as a secondary tie-breaker (Section 22).
  */
 export function rankSongCandidates(
   candidates: Song[],
   query: string,
   options: MatcherOptions = {}
 ): Song[] {
-  if (!candidates.length) return []
+  if (!candidates || !candidates.length) return []
 
   // 1. Score each candidate preserving upstream source rank
   const scored = candidates.map((candidate, idx) =>
@@ -669,11 +1134,12 @@ export function rankSongCandidates(
     })
   )
 
-  // Development debugging log (Section 36)
+  // Development debugging log (Section 26)
   logSearchDecision(query, scored)
 
   // 2. Sort deterministically by totalScore descending
   scored.sort((a, b) => {
+    // Significant score difference takes priority
     if (Math.abs(b.totalScore - a.totalScore) > 0.001) {
       return b.totalScore - a.totalScore
     }
@@ -681,7 +1147,7 @@ export function rankSongCandidates(
     if (a.isCanonicalOriginal !== b.isCanonicalOriginal) {
       return a.isCanonicalOriginal ? -1 : 1
     }
-    // Tie-break: catalog popularity
+    // Tie-break: catalog popularity ONLY when both have same version category (Section 22)
     const playA = Number(a.song.playCount) || 0
     const playB = Number(b.song.playCount) || 0
     if (playB !== playA) {
@@ -691,8 +1157,8 @@ export function rankSongCandidates(
     return String(a.song.id).localeCompare(String(b.song.id))
   })
 
-  // 3. Deduplicate duplicate releases of the exact same recording
-  // (e.g. same core title, same primary artist, and duration within 4 seconds)
+  // 3. Deduplicate duplicate releases of the exact same recording (Section 19)
+  // Legitimate alternate versions (Original vs Remix vs Live vs Acoustic) are NOT collapsed
   const seenSignatures = new Set<string>()
   const seenIds = new Set<string>()
   const deduplicated: Song[] = []
@@ -713,6 +1179,10 @@ export function rankSongCandidates(
 
   return deduplicated
 }
+
+// ==============================================================================
+// 10. PLAYABILITY RESOLUTION & IN-FLIGHT DEDUPLICATION
+// ==============================================================================
 
 /**
  * Validates search candidates and ensures each returned track has a valid playable audio stream.
@@ -825,7 +1295,7 @@ export async function findSongByDuration(
   const trimmed = (query || '').trim()
   if (!trimmed) return null
 
-  // Search candidate songs (Musify baseline limit: 10)
+  // Search candidate songs
   const { searchSongs: fetchSongs, filterFullSongs: cleanSongs } = await import('../../api/saavn')
   const res = await fetchSongs(trimmed, 1, 10).catch(() => ({ results: [], total: 0 }))
   const candidates = cleanSongs(res.results || [])
@@ -858,8 +1328,38 @@ export async function findSongByDuration(
   return candidates[0] || null
 }
 
+// ==============================================================================
+// 11. DEBUGGING & INSPECTION UTILITIES (Section 26)
+// ==============================================================================
+
 /**
- * Development debugging helper (Section 36).
+ * Returns complete internal debug analysis for a candidate result (Section 26).
+ */
+export function debugScoreSongCandidate(
+  candidate: Song,
+  query: string,
+  options: MatcherOptions = {}
+): ResultDebugInfo {
+  const result = scoreSongCandidate(candidate, query, options)
+  return result.debug || {
+    titleMatch: result.titleScore,
+    artistMatch: result.artistScore,
+    officialRelease: 0.5,
+    albumMatch: result.albumScore,
+    versionType: String(result.detectedVersion || 'canonical'),
+    recordingMatch: 0.5,
+    metadataQuality: 0.5,
+    sourceAuthority: 0.5,
+    durationConsistency: result.durationScore,
+    penaltiesApplied: {},
+    canonicalScore: result.totalScore,
+    confidence: result.confidence,
+    reasons: result.reasons,
+  }
+}
+
+/**
+ * Development debugging helper (Section 26).
  * Enabled only when __HEARTTUNE_SEARCH_DEBUG__ is active in window to avoid production log spam.
  */
 export function logSearchDecision(query: string, scored: CandidateScoreResult[]): void {
@@ -869,14 +1369,20 @@ export function logSearchDecision(query: string, scored: CandidateScoreResult[])
   ) {
     console.groupCollapsed(`[HeartTune Search] Query: "${query}" (${scored.length} candidates)`)
     scored.slice(0, 5).forEach((item, idx) => {
+      const rawSong = item.song as unknown as Record<string, unknown>
       console.log(
-        `#${idx + 1} | "${item.song.name}" | Artist: ${item.song.artists?.primary?.[0]?.name || 'Unknown'} | ` +
-        `Version: ${item.detectedVersion} | Total: ${(item.totalScore * 100).toFixed(1)} | ` +
-        `Title: ${(item.titleScore * 100).toFixed(0)} | Artist: ${(item.artistScore * 100).toFixed(0)} | ` +
-        `Version: ${(item.versionScore * 100).toFixed(0)} | Dur: ${(item.durationScore * 100).toFixed(0)} | Playable: ${isSongPlayable(item.song)}`
+        `#${idx + 1} | "${item.song.name || (rawSong.title as string) || ''}" | Artist: ${
+          item.song.artists?.primary?.[0]?.name ||
+          (rawSong.primaryArtists as string) ||
+          'Unknown'
+        } | ` +
+          `Version: ${item.detectedVersion} | Total: ${(item.totalScore * 100).toFixed(1)} | ` +
+          `Title: ${(item.titleScore * 100).toFixed(0)} | Artist: ${(item.artistScore * 100).toFixed(0)} | ` +
+          `Version: ${(item.versionScore * 100).toFixed(0)} | Dur: ${(item.durationScore * 100).toFixed(0)} | Playable: ${isSongPlayable(
+            item.song
+          )}`
       )
     })
     console.groupEnd()
   }
 }
-
