@@ -455,15 +455,18 @@ export default function Search() {
         const primarySongs = filterFullSongs(s.results)
         const relatedSongsList = filterFullSongs(related.results)
         const soundtrackSongs = filterFullSongs(albumSongs)
-        const languagePreferred = preferLanguageSongs(primarySongs, language)
-        const relatedPreferred = preferLanguageSongs(relatedSongsList, language)
         const rawFinalSongs = ensureMinimumSongs(
-          [...soundtrackSongs, ...languagePreferred],
-          relatedPreferred,
+          [...soundtrackSongs, ...primarySongs],
+          relatedSongsList,
           16
         ).filter((song) => Boolean(song && (song.id || song.name)))
         const ranked = rankSongCandidates(rawFinalSongs, trimmed, { language })
-        const finalSongs = await ensurePlayableCandidates(ranked, 24)
+        const playable = await ensurePlayableCandidates(ranked, 24)
+        const topCanonical = playable[0]
+        const languagePreferred = preferLanguageSongs(playable, language)
+        const finalSongs = topCanonical && (!languagePreferred[0] || languagePreferred[0].id !== topCanonical.id)
+          ? [topCanonical, ...languagePreferred.filter((s) => s.id !== topCanonical.id)]
+          : languagePreferred
 
         if (requestId !== searchRequestRef.current) return
         setSongs(finalSongs)

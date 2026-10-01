@@ -53,11 +53,20 @@ export interface CandidateScoreResult {
   debug?: ResultDebugInfo
 }
 
+export interface SourceMetadata {
+  artist?: string
+  album?: string
+  duration?: number
+  year?: number
+  isrc?: string
+}
+
 export interface MatcherOptions {
   knownDurationSec?: number
   knownAlbum?: string
   knownArtist?: string
   knownYear?: number
+  sourceMetadata?: SourceMetadata
   language?: string
   sourceRank?: number
   customWeights?: Partial<CanonicalScoringWeights>
@@ -261,14 +270,19 @@ export interface NormalizedSongMetadata {
   alphaAlbum: string
   albumArtist?: string
   durationSec: number
+  releaseDate?: string
   releaseYear?: number
   isExplicit: boolean
   isrc?: string
+  upc?: string
+  recordingId?: string
   label?: string
   copyright?: string
   playCount: number
   hasPlayableStream: boolean
   isOfficialCatalog: boolean
+  artworkUrl?: string
+  sourceRank?: number
   raw: Song
 }
 
@@ -386,6 +400,19 @@ export function normalizeCandidateResult(song: Song): NormalizedSongMetadata {
     Boolean(album && leadArtist)
   )
 
+  // Album artist
+  const albumArtist = String(raw.albumArtist || raw.album_artist || (raw.more_info as Record<string, unknown> | undefined)?.album_artist || '').trim() || undefined
+
+  // Release Date
+  const releaseDate = typeof raw.releaseDate === 'string' ? raw.releaseDate : typeof raw.release_date === 'string' ? raw.release_date : undefined
+
+  // UPC / Recording ID
+  const upc = String(raw.upc || (raw.more_info as Record<string, unknown> | undefined)?.upc || '').trim() || undefined
+  const recordingId = String(raw.recordingId || raw.recording_id || (raw.more_info as Record<string, unknown> | undefined)?.recording_id || '').trim() || undefined
+
+  // Artwork
+  const artworkUrl = typeof song.image === 'string' ? song.image : Array.isArray(song.image) ? song.image[song.image.length - 1]?.url : undefined
+
   return {
     id,
     title,
@@ -404,16 +431,21 @@ export function normalizeCandidateResult(song: Song): NormalizedSongMetadata {
     album: album || undefined,
     normAlbum,
     alphaAlbum,
-    albumArtist: undefined,
+    albumArtist,
     durationSec,
+    releaseDate,
     releaseYear: releaseYear > 0 ? releaseYear : undefined,
     isExplicit,
     isrc,
+    upc,
+    recordingId,
     label,
     copyright,
     playCount,
     hasPlayableStream,
     isOfficialCatalog,
+    artworkUrl,
+    sourceRank: typeof raw.sourceRank === 'number' ? raw.sourceRank : undefined,
     raw: song,
   }
 }
@@ -551,10 +583,11 @@ export function isCoverRecording(song: Song): boolean {
   const primaryArtists = Array.isArray(song.artists?.primary)
     ? song.artists.primary.map((a) => (typeof a === 'string' ? a : a?.name || '').toLowerCase())
     : []
-  const rawSingers = typeof (song as unknown as Record<string, unknown>).singers === 'string'
-    ? ((song as unknown as Record<string, unknown>).singers as string)
-    : ''
-  const artistText = `${primaryArtists.join(' ')} ${rawSingers}`.toLowerCase()
+  const raw = (song || {}) as unknown as Record<string, unknown>
+  const rawSingers = typeof raw.singers === 'string' ? raw.singers : ''
+  const rawPrimaryArtists = typeof raw.primaryArtists === 'string' ? raw.primaryArtists : ''
+  const rawArtist = typeof raw.artist === 'string' ? raw.artist : ''
+  const artistText = `${primaryArtists.join(' ')} ${rawSingers} ${rawPrimaryArtists} ${rawArtist}`.toLowerCase()
 
   const coverKeywords = [
     'cover',
@@ -687,6 +720,12 @@ export function scoreSongCandidate(
   const weights = { ...DEFAULT_SCORING_WEIGHTS, ...options.customWeights }
   const penalties = { ...DEFAULT_VERSION_PENALTIES, ...options.customPenalties }
 
+  // Extract effective metadata from options or sourceMetadata
+  const effectiveArtist = options.knownArtist || options.sourceMetadata?.artist
+  const effectiveAlbum = options.knownAlbum || options.sourceMetadata?.album
+  const effectiveDuration = options.knownDurationSec || options.sourceMetadata?.duration
+  const effectiveYear = options.knownYear || options.sourceMetadata?.year
+
   // Extract query version intent
   const { intent: versionIntent, cleanQuery, isExplicitVersionRequest } = detectVersionIntent(query)
   const normQuery = cleanQuery
@@ -760,11 +799,11 @@ export function scoreSongCandidate(
       return normN.length >= 3 && normQuery.includes(normN)
     })
 
-  // Check if user provided knownArtist (e.g. from Spotify import or explicit filter)
+  // Check if user provided knownArtist (e.g. from Spotify import, sourceMetadata, or explicit filter)
   let knownArtistMatch = false
-  if (options.knownArtist) {
-    const alphaKnown = toAlphanumericKey(options.knownArtist)
-    const normKnown = normalizeSearchText(options.knownArtist)
+  if (effectiveArtist) {
+    const alphaKnown = toAlphanumericKey(effectiveArtist)
+    const normKnown = normalizeSearchText(effectiveArtist)
     knownArtistMatch =
       (alphaCandPrimary.length >= 3 &&
         (alphaCandPrimary === alphaKnown || alphaCandPrimary.includes(alphaKnown) || alphaKnown.includes(alphaCandPrimary))) ||
@@ -778,7 +817,7 @@ export function scoreSongCandidate(
   if (queryContainsCandidateArtist || knownArtistMatch) {
     artistScore = 1.0
     reasons.push('Primary artist match')
-  } else if (options.knownArtist && !knownArtistMatch) {
+  } else if (effectiveArtist && !knownArtistMatch) {
     // Explicit known artist from external track was NOT matched -> strong penalty
     artistScore = 0.10
     reasons.push('Known artist mismatch')
@@ -912,7 +951,13 @@ export function scoreSongCandidate(
   // SIGNAL 4: Official Release & Catalog Verification (Weight: 0.12) (Sections 7 & 18)
   // ----------------------------------------------------------------------------
   let officialReleaseScore = 0.70 // Baseline catalog track
-  if (isrc || (label && label.length > 2) || (copyright && copyright.length > 2)) {
+  const isrcMatch = Boolean(
+    options.sourceMetadata?.isrc && isrc && options.sourceMetadata.isrc.toUpperCase() === isrc.toUpperCase()
+  )
+  if (isrcMatch) {
+    officialReleaseScore = 1.0
+    reasons.push('Exact recording identifier match (ISRC)')
+  } else if (isrc || (label && label.length > 2) || (copyright && copyright.length > 2)) {
     officialReleaseScore = 1.0
     reasons.push('Verified official record release')
   } else if (meta.isOfficialCatalog) {
@@ -923,9 +968,9 @@ export function scoreSongCandidate(
   // SIGNAL 5: Album & Soundtrack Association (Weight: 0.08) (Section 12)
   // ----------------------------------------------------------------------------
   let albumScore = 0.50
-  if (options.knownAlbum && normAlbum) {
-    const normKnownAlbum = normalizeSearchText(options.knownAlbum)
-    const alphaKnownAlbum = toAlphanumericKey(options.knownAlbum)
+  if (effectiveAlbum && normAlbum) {
+    const normKnownAlbum = normalizeSearchText(effectiveAlbum)
+    const alphaKnownAlbum = toAlphanumericKey(effectiveAlbum)
     if (normAlbum === normKnownAlbum || alphaAlbum === alphaKnownAlbum) {
       albumScore = 1.0
       reasons.push('Exact album match')
@@ -967,8 +1012,8 @@ export function scoreSongCandidate(
   // SIGNAL 8: Duration Consistency (Weight: 0.03) (Section 13)
   // ----------------------------------------------------------------------------
   let durationScore = 0.50
-  if (options.knownDurationSec && durationSec > 0) {
-    const diff = Math.abs(durationSec - options.knownDurationSec)
+  if (effectiveDuration && durationSec > 0) {
+    const diff = Math.abs(durationSec - effectiveDuration)
     if (diff <= 3) {
       durationScore = 1.0
       reasons.push('Exact duration match (<= 3s)')
@@ -986,8 +1031,8 @@ export function scoreSongCandidate(
 
   // Year Match supporting bonus
   let yearScore = 0.50
-  if (options.knownYear && options.knownYear > 0 && releaseYear && releaseYear > 0) {
-    const yDiff = Math.abs(releaseYear - options.knownYear)
+  if (effectiveYear && effectiveYear > 0 && releaseYear && releaseYear > 0) {
+    const yDiff = Math.abs(releaseYear - effectiveYear)
     if (yDiff === 0) yearScore = 1.0
     else if (yDiff <= 1) yearScore = 0.85
     else if (yDiff <= 3) yearScore = 0.65
@@ -1040,7 +1085,7 @@ export function scoreSongCandidate(
   }
 
   // Explicit known artist mismatch penalty
-  if (options.knownArtist && artistScore <= 0.20) {
+  if (effectiveArtist && artistScore <= 0.20) {
     totalScore = Math.min(totalScore, 0.30)
   }
 

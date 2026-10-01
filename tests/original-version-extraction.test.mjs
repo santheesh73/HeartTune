@@ -130,6 +130,11 @@ function normalizeCandidateResult(song) {
   let durationSec = Number(song.duration) || 0
   let releaseYear = Number(song.year) || 0
   const isrc = String(raw.isrc || '').trim() || undefined
+  const upc = String(raw.upc || '').trim() || undefined
+  const recordingId = String(raw.recordingId || raw.recording_id || '').trim() || undefined
+  const albumArtist = String(raw.albumArtist || raw.album_artist || '').trim() || undefined
+  const releaseDate = typeof raw.releaseDate === 'string' ? raw.releaseDate : undefined
+  const artworkUrl = typeof song.image === 'string' ? song.image : Array.isArray(song.image) ? song.image[song.image.length - 1]?.url : undefined
   const label = String(raw.label || raw.copyrightLabel || '').trim() || undefined
   const playCount = Number(song.playCount) || 0
 
@@ -168,12 +173,17 @@ function normalizeCandidateResult(song) {
     },
     album: album || undefined,
     normAlbum: normAlbum || undefined,
+    albumArtist,
     durationSec,
+    releaseDate,
     releaseYear,
     isrc,
+    upc,
+    recordingId,
     label,
     isOfficialCatalog,
     hasPlayableStream,
+    artworkUrl,
     popularity: playCount,
     sourceRank: Number(raw.sourceRank) || 0,
   }
@@ -715,7 +725,30 @@ test('Section 19 — Deduplication collapses identical recordings while preservi
 })
 
 // ==============================================================================
-// 7. SOURCE CONTRACT VERIFICATION (Sections 1-30)
+// 7. EDGE CASES & SPECIFICITY (Section 28)
+// ==============================================================================
+
+test('Section 28 — Karaoke and Instrumental versions are ranked below original for generic queries', () => {
+  const candidates = [
+    { id: 'karaoke-id', name: 'Tum Hi Ho (Karaoke Version)', primaryArtists: 'Arijit Singh', duration: 262 },
+    { id: 'inst-id', name: 'Tum Hi Ho (Instrumental Track)', primaryArtists: 'Arijit Singh', duration: 262 },
+    { id: 'orig-id', name: 'Tum Hi Ho', primaryArtists: 'Arijit Singh', duration: 262 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'Tum Hi Ho')
+  assert.equal(ranked[0].id, 'orig-id', 'Original must beat karaoke and instrumental')
+})
+
+test('Section 28 — Unicode diacritics, accents, and punctuation normalized seamlessly', () => {
+  const candidates = [
+    { id: 'c1', name: 'Café Del Mar - Live', primaryArtists: 'Energy 52', duration: 300 },
+    { id: 'c2', name: 'Café Del Mar', primaryArtists: 'Energy 52', duration: 240 },
+  ]
+  const ranked = rankSongCandidates(candidates, 'cafe del mar')
+  assert.equal(ranked[0].id, 'c2', 'Original must be ranked #1 despite accents and casing differences')
+})
+
+// ==============================================================================
+// 8. SOURCE CONTRACT VERIFICATION (Sections 1-30)
 // ==============================================================================
 
 test('Source Contracts — canonicalSongMatcher.ts implements all required contracts and exports', () => {
@@ -725,10 +758,18 @@ test('Source Contracts — canonicalSongMatcher.ts implements all required contr
   assert.match(canonicalMatcherSource, /export function debugScoreSongCandidate/)
   assert.match(canonicalMatcherSource, /export function scoreSongCandidate/)
   assert.match(canonicalMatcherSource, /export function rankSongCandidates/)
+  assert.match(canonicalMatcherSource, /export function isCoverRecording/)
   assert.match(canonicalMatcherSource, /export const VERSION_MODIFIERS_CONFIG/)
   assert.match(canonicalMatcherSource, /export const CANONICAL_LEGITIMATE_PATTERNS/)
   assert.match(canonicalMatcherSource, /ResultDebugInfo/)
   assert.match(canonicalMatcherSource, /NormalizedSongMetadata/)
+  assert.match(canonicalMatcherSource, /SourceMetadata/)
+  assert.match(canonicalMatcherSource, /sourceMetadata\?: SourceMetadata/)
+  assert.match(canonicalMatcherSource, /upc\?: string/)
+  assert.match(canonicalMatcherSource, /recordingId\?: string/)
+  assert.match(canonicalMatcherSource, /albumArtist\?: string/)
+  assert.match(canonicalMatcherSource, /releaseDate\?: string/)
+  assert.match(canonicalMatcherSource, /artworkUrl\?: string/)
   assert.match(canonicalMatcherSource, /VersionIntent/)
   assert.match(searchRankingSource, /canonicalScore/)
 })
