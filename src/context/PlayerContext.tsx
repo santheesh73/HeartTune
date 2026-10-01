@@ -714,6 +714,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
       const fast = getFastTrackUrl(song, streamCacheRef.current)
+
       if (fast && (!isCurrentAudioPlaying || fast.url.startsWith('blob:'))) {
         try {
           if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
@@ -1138,7 +1139,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         attemptedIndexes.add(nextIdx)
         const nextSong = q[nextIdx]
-
         // Check local download first (works offline and online)
         const downloaded = await getDownload(nextSong.id)
         if (downloaded && downloaded.blob) {
@@ -1161,6 +1161,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         // FAST-PATH: If audio source is pre-resolved in memory or downloadUrl, transition instantly without pausing!
         const fast = getFastTrackUrl(nextSong, streamCacheRef.current)
+
         if (fast && audio) {
           try {
             if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
@@ -1568,7 +1569,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener('stalled', onStalled)
       audio.removeEventListener('ended', onEnd)
       audio.removeEventListener('error', onError)
-      audio.pause()
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current)
         blobUrlRef.current = null
