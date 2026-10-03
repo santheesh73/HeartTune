@@ -12,6 +12,8 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import LanguageChanger from './LanguageChanger'
 import ErrorBoundary from './ErrorBoundary'
 import QueueConfirmationToast from './QueueConfirmationToast'
+import DownloadDestinationModal from './DownloadDestinationModal'
+import { useLibrary } from '../context/LibraryContext'
 import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
 import { getGenericSections } from '../services/recommendationService'
 
@@ -31,6 +33,7 @@ export default function Layout() {
   const { currentSong } = usePlayer()
   const { language } = useLanguage()
   const queryClient = useQueryClient()
+  const { activeChooserSong, closeDownloadChooser } = useLibrary()
   const [navOpen, setNavOpen] = useState(false)
 
   const isCoreRoute = CORE_ROUTES.has(location.pathname)
@@ -219,6 +222,11 @@ export default function Layout() {
       <PlayerBar />
       {isMobile ? <MobileBottomNav /> : null}
       <QueueConfirmationToast />
+      <DownloadDestinationModal
+        isOpen={Boolean(activeChooserSong)}
+        onClose={closeDownloadChooser}
+        song={activeChooserSong}
+      />
     </div>
   )
 }

@@ -47,8 +47,15 @@ export default function SongRow({
   onPlay,
 }: SongRowProps) {
   const { playSong, addToQueue, playSongNext, playSongLater, currentSong, isPlaying, togglePlay, loadingSongId } = usePlayer()
-  const { isLiked, toggleLike, isDownloaded, downloadSong, downloadingIds, removeDownloaded } =
-    useLibrary()
+  const {
+    isLiked,
+    toggleLike,
+    isDownloaded,
+    isDownloadedInsideApp,
+    isDownloadedLocally,
+    downloadingIds,
+    openDownloadChooser,
+  } = useLibrary()
   const [swipeEnabled, setSwipeEnabled] = useState(false)
   const [isOverThreshold, setIsOverThreshold] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -57,7 +64,8 @@ export default function SongRow({
   const isCurrent = currentSong?.id === song.id
   const isResolving = loadingSongId === song.id
   const liked = isLiked(song.id)
-  const downloaded = isDownloaded(song.id)
+  const isAppDownloaded = isDownloadedInsideApp ? isDownloadedInsideApp(song.id) : isDownloaded(song.id)
+  const isLocalDownloaded = isDownloadedLocally ? isDownloadedLocally(song.id) : false
   const downloading = downloadingIds.has(song.id)
 
   const handlePlay = () => {
@@ -114,8 +122,9 @@ export default function SongRow({
     triggerQueueToast({ song, status: 'added' })
   }
 
-  const handleDownload = async () => {
-    await downloadSong(song)
+  const handleDownload = (e?: React.MouseEvent) => {
+    e?.stopPropagation()
+    openDownloadChooser(song)
     onDownloadComplete?.()
   }
 
@@ -205,36 +214,30 @@ export default function SongRow({
       <span className="song-row-duration">{formatDuration(song.duration)}</span>
 
       {showMobileDownload ? (
-        downloaded ? (
-          <button
-            className="icon-btn song-row-mobile-download downloaded"
-            onClick={(event) => {
-              event.stopPropagation()
-              void removeDownloaded(song.id)
-            }}
-            title="Remove download"
-            aria-label={`Remove ${song.name} from downloads`}
-          >
+        <button
+          className={`icon-btn song-row-mobile-download ${isAppDownloaded ? 'downloaded' : isLocalDownloaded ? 'downloaded-local' : ''}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            handleDownload(event)
+          }}
+          disabled={downloading}
+          title={
+            isAppDownloaded && isLocalDownloaded
+              ? 'Downloaded in app & on device'
+              : isAppDownloaded
+              ? 'Available offline in Hearttune'
+              : isLocalDownloaded
+              ? 'Saved on device'
+              : 'Download'
+          }
+          aria-label={`Download options for ${song.name}`}
+        >
+          {downloading ? (
+            <Loader2 size={18} className="spin" />
+          ) : (
             <Download size={18} />
-          </button>
-        ) : (
-          <button
-            className="icon-btn song-row-mobile-download"
-            onClick={(event) => {
-              event.stopPropagation()
-              void handleDownload()
-            }}
-            disabled={downloading}
-            title="Download"
-            aria-label={`Download ${song.name}`}
-          >
-            {downloading ? (
-              <Loader2 size={18} className="spin" />
-            ) : (
-              <Download size={18} />
-            )}
-          </button>
-        )
+          )}
+        </button>
       ) : null}
 
       {showMobileRemove && onRemove ? (
@@ -314,20 +317,24 @@ export default function SongRow({
             </button>
           ) : null}
 
-          {hideDesktopRemove ? null : hideDesktopDownload ? null : downloaded ? (
+          {hideDesktopRemove ? null : hideDesktopDownload ? null : (
             <button
-              className="icon-btn downloaded"
-              onClick={() => removeDownloaded(song.id)}
-              title="Remove download"
-            >
-              <Download size={18} />
-            </button>
-          ) : (
-            <button
-              className="icon-btn"
-              onClick={() => void handleDownload()}
+              className={`icon-btn ${isAppDownloaded ? 'downloaded' : isLocalDownloaded ? 'downloaded-local' : ''}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                handleDownload(event)
+              }}
               disabled={downloading}
-              title="Download"
+              title={
+                isAppDownloaded && isLocalDownloaded
+                  ? 'Downloaded in app & on device'
+                  : isAppDownloaded
+                  ? 'Available offline in Hearttune'
+                  : isLocalDownloaded
+                  ? 'Saved on device'
+                  : 'Download'
+              }
+              aria-label={`Download options for ${song.name}`}
             >
               {downloading ? (
                 <Loader2 size={18} className="spin" />

@@ -21,6 +21,15 @@ import { getLikedAlbums, addLikedAlbum, removeLikedAlbum } from '../services/lik
 import { getArtworkUrl, FALLBACK_ARTWORK_URL, mirrorArtworkUrl, resizeArtworkUrl } from '../lib/utils/artwork'
 import { getLyrics, type LyricsData } from '../api/lyrics'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
+import {
+  type DownloadDestination,
+  getLocalDownloadRecords,
+  saveLocalDownloadRecord,
+  removeLocalDownloadRecord,
+  determineAudioExtension,
+  generateLocalDownloadFilename,
+  saveAudioBlobToDevice,
+} from '../services/downloadManager'
 
 interface LibraryContextType {
   likedSongs: Song[]
@@ -28,13 +37,25 @@ interface LibraryContextType {
   likedSongsError: string | null
   downloadedIds: Set<string>
   downloadingIds: Set<string>
+  downloadingAppIds: Set<string>
+  downloadingLocalIds: Set<string>
+  localDownloadedIds: Set<string>
   downloadCount: number
   downloadMetadataError: string | null
+  activeChooserSong: Song | null
+  openDownloadChooser: (song: Song) => void
+  closeDownloadChooser: () => void
   isLiked: (id: string) => boolean
   toggleLike: (song: Song) => Promise<boolean>
   isDownloaded: (id: string) => boolean
+  isDownloadedInsideApp: (id: string) => boolean
+  isDownloadedLocally: (id: string) => boolean
   downloadSong: (song: Song) => Promise<void>
+  downloadInsideApp: (song: Song) => Promise<void>
+  downloadToDevice: (song: Song) => Promise<void>
+  cancelDownload: (id: string, destination?: DownloadDestination) => void
   removeDownloaded: (id: string) => Promise<void>
+  removeLocalDownload: (id: string) => void
   refreshDownloads: () => Promise<void>
   getLocalUrl: (id: string) => Promise<string | null>
   playlists: UserPlaylist[]
@@ -57,7 +78,25 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   } = useLikedSongs()
 
   const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set())
-  const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set())
+  const [downloadingAppIds, setDownloadingAppIds] = useState<Set<string>>(new Set())
+  const [downloadingLocalIds, setDownloadingLocalIds] = useState<Set<string>>(new Set())
+  const [localDownloadedIds, setLocalDownloadedIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set()
+    const records = getLocalDownloadRecords()
+    return new Set(records.map((r) => r.songId))
+  })
+  const [activeChooserSong, setActiveChooserSong] = useState<Song | null>(null)
+  const activeAppDownloadsRef = useRef<Map<string, AbortController>>(new Map())
+  const activeLocalDownloadsRef = useRef<Map<string, AbortController>>(new Map())
+
+  const downloadingIds = useMemo(() => {
+    const combined = new Set(downloadingAppIds)
+    for (const id of downloadingLocalIds) {
+      combined.add(id)
+    }
+    return combined
+  }, [downloadingAppIds, downloadingLocalIds])
+
   const [downloadCount, setDownloadCount] = useState(0)
   const [downloadMetadataError, setDownloadMetadataError] = useState<string | null>(null)
   const blobCache = useRef<Map<string, string>>(new Map())
@@ -177,98 +216,255 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return true
   }, [isAuthenticated, toggleLikedSong])
 
-  const downloadSong = useCallback(async (song: Song) => {
-    if (downloadingIds.has(song.id) || downloadedIds.has(song.id)) return
+  const openDownloadChooser = useCallback((song: Song) => {
+    setActiveChooserSong(song)
+  }, [])
 
-    setDownloadingIds((prev) => new Set(prev).add(song.id))
+  const closeDownloadChooser = useCallback(() => {
+    setActiveChooserSong(null)
+  }, [])
 
-    try {
-      const { url, song: resolved } = await getPlayableAudioUrl(song)
-      const response = await fetch(url)
-      if (!response.ok) {
-        throw new Error(`Failed to fetch audio stream: HTTP ${response.status}`)
+  const isDownloadedInsideApp = useCallback(
+    (id: string) => downloadedIds.has(id),
+    [downloadedIds]
+  )
+
+  const isDownloadedLocally = useCallback(
+    (id: string) => localDownloadedIds.has(id),
+    [localDownloadedIds]
+  )
+
+  const cancelDownload = useCallback((id: string, destination?: DownloadDestination) => {
+    if (!destination || destination === 'app') {
+      const controller = activeAppDownloadsRef.current.get(id)
+      if (controller) {
+        controller.abort()
+        activeAppDownloadsRef.current.delete(id)
       }
-      const blob = await response.blob()
-      if (!blob || blob.size === 0) {
-        throw new Error('Downloaded audio stream is empty')
-      }
-
-      // Fetch artwork and lyrics
-      const artworkUrl = getArtworkUrl(resolved.image, '500x500')
-      let artworkBlob: Blob | undefined
-      if (artworkUrl && artworkUrl !== FALLBACK_ARTWORK_URL) {
-        const fetchUrls = [
-          artworkUrl,
-          mirrorArtworkUrl(artworkUrl, '500x500'),
-          `/api/artwork?url=${encodeURIComponent(artworkUrl)}`,
-        ].filter(Boolean)
-
-        for (const candidate of fetchUrls) {
-          try {
-            const artRes = await fetch(candidate)
-            if (artRes.ok) {
-              const b = await artRes.blob()
-              if (b && b.size > 0) {
-                artworkBlob = b
-                try {
-                  const imgCache = await window.caches.open('hearttune-images-v3')
-                  const cachedUrls = new Set([artworkUrl, candidate])
-                  for (const s of ['500x500', '150x150', '50x50']) {
-                    const r = resizeArtworkUrl(artworkUrl, s)
-                    if (r) cachedUrls.add(r)
-                  }
-                  for (const cUrl of cachedUrls) {
-                    await imgCache.put(cUrl, new Response(artworkBlob.slice(), {
-                      headers: { 'Content-Type': artworkBlob.type || 'image/jpeg' }
-                    }))
-                  }
-                } catch (err) {
-                  console.warn('Failed to cache artwork in window caches', err)
-                }
-                break
-              }
-            }
-          } catch (err) {
-            console.warn('Failed to fetch artwork blob candidate during download', candidate, err)
-          }
-        }
-      }
-
-      let lyrics: LyricsData | null = null
-      const artistName = resolved.artists?.primary?.[0]?.name || ''
-      if (artistName) {
-        try {
-          lyrics = await getLyrics(resolved.name, artistName)
-        } catch (err) {
-          console.warn('Failed to fetch lyrics during download', err)
-        }
-      }
-
-      await saveDownload(resolved, blob, artworkBlob, lyrics)
-      blobCache.current.set(song.id, URL.createObjectURL(blob))
-      setDownloadedIds((prev) => new Set(prev).add(song.id))
-
-      if (user) {
-        try {
-          await saveDownloadMetadata(user.id, resolved)
-          setDownloadMetadataError(null)
-        } catch (error) {
-          if (isOfflineError(error)) {
-            setDownloadMetadataError(null)
-          } else {
-            setDownloadMetadataError(getErrorMessage(error, 'Unable to save download metadata'))
-          }
-        }
-      }
-    } finally {
-      setDownloadingIds((prev) => {
+      setDownloadingAppIds((prev) => {
         const next = new Set(prev)
-        next.delete(song.id)
+        next.delete(id)
         return next
       })
-      await refreshDownloads()
     }
-  }, [downloadedIds, downloadingIds, refreshDownloads, user])
+    if (!destination || destination === 'local') {
+      const controller = activeLocalDownloadsRef.current.get(id)
+      if (controller) {
+        controller.abort()
+        activeLocalDownloadsRef.current.delete(id)
+      }
+      setDownloadingLocalIds((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+    }
+  }, [])
+
+  const downloadInsideApp = useCallback(
+    async (song: Song) => {
+      if (downloadingAppIds.has(song.id) || downloadedIds.has(song.id)) return
+
+      const controller = new AbortController()
+      activeAppDownloadsRef.current.set(song.id, controller)
+      setDownloadingAppIds((prev) => new Set(prev).add(song.id))
+
+      try {
+        const { url, song: resolved } = await getPlayableAudioUrl(song)
+        if (controller.signal.aborted) return
+
+        const response = await fetch(url, { signal: controller.signal })
+        if (!response.ok) {
+          throw new Error(`Failed to fetch audio stream: HTTP ${response.status}`)
+        }
+        const blob = await response.blob()
+        if (!blob || blob.size === 0) {
+          throw new Error('Downloaded audio stream is empty')
+        }
+
+        if (controller.signal.aborted) return
+
+        // Fetch artwork and lyrics
+        const artworkUrl = getArtworkUrl(resolved.image, '500x500')
+        let artworkBlob: Blob | undefined
+        if (artworkUrl && artworkUrl !== FALLBACK_ARTWORK_URL && !controller.signal.aborted) {
+          const fetchUrls = [
+            artworkUrl,
+            mirrorArtworkUrl(artworkUrl, '500x500'),
+            `/api/artwork?url=${encodeURIComponent(artworkUrl)}`,
+          ].filter(Boolean)
+
+          for (const candidate of fetchUrls) {
+            if (controller.signal.aborted) break
+            try {
+              const artRes = await fetch(candidate, { signal: controller.signal })
+              if (artRes.ok) {
+                const b = await artRes.blob()
+                if (b && b.size > 0) {
+                  artworkBlob = b
+                  try {
+                    const imgCache = await window.caches.open('hearttune-images-v3')
+                    const cachedUrls = new Set([artworkUrl, candidate])
+                    for (const s of ['500x500', '150x150', '50x50']) {
+                      const r = resizeArtworkUrl(artworkUrl, s)
+                      if (r) cachedUrls.add(r)
+                    }
+                    for (const cUrl of cachedUrls) {
+                      await imgCache.put(
+                        cUrl,
+                        new Response(artworkBlob.slice(), {
+                          headers: { 'Content-Type': artworkBlob.type || 'image/jpeg' },
+                        })
+                      )
+                    }
+                  } catch (err) {
+                    console.warn('Failed to cache artwork in window caches', err)
+                  }
+                  break
+                }
+              }
+            } catch (err) {
+              if (controller.signal.aborted) break
+              console.warn('Failed to fetch artwork blob candidate during download', candidate, err)
+            }
+          }
+        }
+
+        if (controller.signal.aborted) return
+
+        let lyrics: LyricsData | null = null
+        const artistName = resolved.artists?.primary?.[0]?.name || ''
+        if (artistName && !controller.signal.aborted) {
+          try {
+            lyrics = await getLyrics(resolved.name, artistName)
+          } catch (err) {
+            console.warn('Failed to fetch lyrics during download', err)
+          }
+        }
+
+        if (controller.signal.aborted) return
+
+        await saveDownload(resolved, blob, artworkBlob, lyrics)
+        blobCache.current.set(song.id, URL.createObjectURL(blob))
+        setDownloadedIds((prev) => new Set(prev).add(song.id))
+
+        if (user && !controller.signal.aborted) {
+          try {
+            await saveDownloadMetadata(user.id, resolved)
+            setDownloadMetadataError(null)
+          } catch (error) {
+            if (isOfflineError(error)) {
+              setDownloadMetadataError(null)
+            } else {
+              setDownloadMetadataError(getErrorMessage(error, 'Unable to save download metadata'))
+            }
+          }
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          console.log('[DownloadManager] in-app download aborted for', song.id)
+          return
+        }
+        console.error('[DownloadManager] in-app download failed:', err)
+        throw err
+      } finally {
+        activeAppDownloadsRef.current.delete(song.id)
+        setDownloadingAppIds((prev) => {
+          const next = new Set(prev)
+          next.delete(song.id)
+          return next
+        })
+        await refreshDownloads()
+      }
+    },
+    [downloadedIds, downloadingAppIds, refreshDownloads, user]
+  )
+
+  const downloadToDevice = useCallback(
+    async (song: Song) => {
+      if (downloadingLocalIds.has(song.id)) return
+
+      const controller = new AbortController()
+      activeLocalDownloadsRef.current.set(song.id, controller)
+      setDownloadingLocalIds((prev) => new Set(prev).add(song.id))
+
+      try {
+        let blob: Blob | null = null
+        let audioUrl: string | undefined
+
+        // Section 31: Reuse already-stored offline in-app audio blob if available
+        const existingOffline = await getDownload(song.id)
+        if (existingOffline && existingOffline.blob && existingOffline.blob.size > 0) {
+          console.log('[DownloadManager] Reusing existing offline in-app audio blob for local download')
+          blob = existingOffline.blob
+          audioUrl = existingOffline.originalRemoteUrl
+        } else {
+          // Fetch from network
+          const { url } = await getPlayableAudioUrl(song)
+          audioUrl = url
+          if (controller.signal.aborted) return
+
+          const response = await fetch(url, { signal: controller.signal })
+          if (!response.ok) {
+            throw new Error(`Failed to fetch audio stream: HTTP ${response.status}`)
+          }
+          const fetchedBlob = await response.blob()
+          if (!fetchedBlob || fetchedBlob.size === 0) {
+            throw new Error('Downloaded audio stream is empty')
+          }
+          blob = fetchedBlob
+        }
+
+        if (controller.signal.aborted || !blob) return
+
+        // Section 16 & 17: Determine actual format and generate clean filename
+        const ext = determineAudioExtension(blob.type, audioUrl)
+        const filename = generateLocalDownloadFilename(song, ext)
+
+        // Save to device using native browser download capability
+        const saved = await saveAudioBlobToDevice(blob, filename)
+        if (saved) {
+          saveLocalDownloadRecord({
+            songId: song.id,
+            title: song.name,
+            artist: song.artists?.primary?.map((a) => a.name).join(', ') || 'Unknown Artist',
+            album: song.album?.name,
+            filename,
+            fileSize: blob.size,
+            mimeType: blob.type || `audio/${ext}`,
+            downloadedAt: Date.now(),
+          })
+          setLocalDownloadedIds((prev) => new Set(prev).add(song.id))
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          console.log('[DownloadManager] local device download aborted for', song.id)
+          return
+        }
+        console.error('[DownloadManager] local device download failed:', err)
+        throw err
+      } finally {
+        activeLocalDownloadsRef.current.delete(song.id)
+        setDownloadingLocalIds((prev) => {
+          const next = new Set(prev)
+          next.delete(song.id)
+          return next
+        })
+      }
+    },
+    [downloadingLocalIds]
+  )
+
+  const downloadSong = downloadInsideApp
+
+  const removeLocalDownload = useCallback((songId: string) => {
+    removeLocalDownloadRecord(songId)
+    setLocalDownloadedIds((prev) => {
+      const next = new Set(prev)
+      next.delete(songId)
+      return next
+    })
+  }, [])
 
   const removeDownloaded = useCallback(async (id: string) => {
     await removeDownload(id)
@@ -319,8 +515,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       likedSongsError,
       downloadedIds,
       downloadingIds,
+      downloadingAppIds,
+      downloadingLocalIds,
+      localDownloadedIds,
       downloadCount,
       downloadMetadataError,
+      activeChooserSong,
+      openDownloadChooser,
+      closeDownloadChooser,
       isLiked: (id: string) => isSongLiked(id),
       toggleLike,
       playlists,
@@ -329,8 +531,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isAlbumLiked,
       toggleLikedAlbum,
       isDownloaded: (id: string) => downloadedIds.has(id),
+      isDownloadedInsideApp,
+      isDownloadedLocally,
       downloadSong,
+      downloadInsideApp,
+      downloadToDevice,
+      cancelDownload,
       removeDownloaded,
+      removeLocalDownload,
       refreshDownloads,
       getLocalUrl,
     }),
@@ -339,11 +547,24 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       downloadMetadataError,
       downloadedIds,
       downloadingIds,
+      downloadingAppIds,
+      downloadingLocalIds,
+      localDownloadedIds,
+      activeChooserSong,
+      openDownloadChooser,
+      closeDownloadChooser,
       likedSongs,
       likedSongsError,
       likedSongsLoading,
       isSongLiked,
+      isDownloadedInsideApp,
+      isDownloadedLocally,
       downloadSong,
+      downloadInsideApp,
+      downloadToDevice,
+      cancelDownload,
+      removeDownloaded,
+      removeLocalDownload,
       getLocalUrl,
       playlists,
       refreshPlaylists,
@@ -351,7 +572,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isAlbumLiked,
       toggleLikedAlbum,
       refreshDownloads,
-      removeDownloaded,
       toggleLike,
     ]
   )

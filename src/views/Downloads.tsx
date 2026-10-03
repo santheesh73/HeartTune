@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Download, Play, Search, X } from 'lucide-react'
+import { Download, Play, Search, X, Smartphone, FolderDown } from 'lucide-react'
 import { getAllDownloads } from '../utils/downloads'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
@@ -9,6 +9,7 @@ import { getSongs } from '../api/saavn'
 import { getDownloads } from '../services/downloadService'
 import { getErrorMessage, isOffline, isOfflineError } from '../services/serviceUtils'
 import { mapRecordToSong } from '../services/songRecord'
+import { getLocalDownloadRecords, type LocalDownloadedSongRecord } from '../services/downloadManager'
 import type { DownloadMetadata, Song } from '../types'
 import SongRow from '../components/SongRow'
 
@@ -34,6 +35,8 @@ function mergeTrackedSong(record: DownloadMetadata, fullSong: Song | undefined) 
 
 export default function Downloads() {
   const [entries, setEntries] = useState<DownloadListEntry[]>([])
+  const [localRecords, setLocalRecords] = useState<LocalDownloadedSongRecord[]>([])
+  const [destinationTab, setDestinationTab] = useState<'app' | 'device'>('app')
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [localError, setLocalError] = useState<string | null>(null)
@@ -103,6 +106,7 @@ export default function Downloads() {
       }
 
       await refreshDownloads()
+      setLocalRecords(getLocalDownloadRecords())
     } catch (error) {
       if (entries.length === 0) {
         setEntries([])
@@ -144,6 +148,18 @@ export default function Downloads() {
     })
   }, [entries, searchQuery])
 
+  const filteredLocalRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return localRecords
+    return localRecords.filter((r) => {
+      const title = (r.title || '').toLowerCase()
+      const artist = (r.artist || '').toLowerCase()
+      const album = (r.album || '').toLowerCase()
+      const filename = (r.filename || '').toLowerCase()
+      return title.includes(q) || artist.includes(q) || album.includes(q) || filename.includes(q)
+    })
+  }, [localRecords, searchQuery])
+
   const songs = filteredEntries.map((e) => e.song)
   const trackedCount = Math.max(downloadCount, entries.length)
 
@@ -168,9 +184,65 @@ export default function Downloads() {
       {localError ? <p className="login-error">{localError}</p> : null}
       {cloudError ? <p className="login-error">{cloudError}</p> : null}
 
-      {entries.length > 0 && (
+      {/* Destination Filter Tabs */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '10px',
+          margin: '20px 0 16px',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          paddingBottom: '12px',
+          overflowX: 'auto',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setDestinationTab('app')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 16px',
+            borderRadius: '20px',
+            border: 'none',
+            background: destinationTab === 'app' ? '#e11d48' : 'rgba(255, 255, 255, 0.08)',
+            color: '#fff',
+            fontWeight: 600,
+            fontSize: '0.85rem',
+            cursor: 'pointer',
+            transition: 'all 0.18s ease',
+          }}
+        >
+          <Smartphone size={16} />
+          Offline in Hearttune ({entries.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDestinationTab('device')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 16px',
+            borderRadius: '20px',
+            border: 'none',
+            background: destinationTab === 'device' ? '#3b82f6' : 'rgba(255, 255, 255, 0.08)',
+            color: '#fff',
+            fontWeight: 600,
+            fontSize: '0.85rem',
+            cursor: 'pointer',
+            transition: 'all 0.18s ease',
+          }}
+        >
+          <FolderDown size={16} />
+          Saved to Device ({localRecords.length})
+        </button>
+      </div>
+
+      {(destinationTab === 'app' ? entries.length > 0 : localRecords.length > 0) && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', margin: '16px 0' }}>
-          {songs.length > 0 && (
+          {destinationTab === 'app' && songs.length > 0 && (
             <motion.button
               className="play-all-btn large"
               onClick={() => playSong(songs[0], songs)}
@@ -238,42 +310,98 @@ export default function Downloads() {
             <div key={i} className="skeleton-row" />
           ))}
         </div>
-      ) : entries.length === 0 ? (
-        <div className="empty-state">
-          <Download size={64} />
-          <h2>No downloads yet</h2>
-          <p>Download songs to listen offline</p>
-        </div>
-      ) : filteredEntries.length === 0 ? (
-        <div className="empty-state" style={{ padding: '48px 0' }}>
-          <Search size={48} opacity={0.4} />
-          <h2>No matching downloads</h2>
-          <p>No offline songs found matching &quot;{searchQuery}&quot;</p>
-        </div>
-      ) : (
-        <div className="song-list">
-          <div className="song-list-header">
-            <span>#</span>
-            <span>Title</span>
-            <span>Album</span>
-            <span>Duration</span>
-            <span />
+      ) : destinationTab === 'app' ? (
+        entries.length === 0 ? (
+          <div className="empty-state">
+            <Download size={64} />
+            <h2>No downloads yet</h2>
+            <p>Download songs to listen offline</p>
           </div>
-          {filteredEntries.map((entry, i) => (
-            <SongRow
-              key={entry.id}
-              song={entry.song}
-              index={i}
-              queue={songs}
-              showMobileRemove
-              compactDesktopActions
-              showCompactQueue
-              hideDesktopDownload
-              removeTitle="Remove download"
-              onRemove={() => handleRemove(entry.id)}
-            />
-          ))}
-        </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="empty-state" style={{ padding: '48px 0' }}>
+            <Search size={48} opacity={0.4} />
+            <h2>No matching downloads</h2>
+            <p>No offline songs found matching &quot;{searchQuery}&quot;</p>
+          </div>
+        ) : (
+          <div className="song-list">
+            <div className="song-list-header">
+              <span>#</span>
+              <span>Title</span>
+              <span>Album</span>
+              <span>Duration</span>
+              <span />
+            </div>
+            {filteredEntries.map((entry, i) => (
+              <SongRow
+                key={entry.id}
+                song={entry.song}
+                index={i}
+                queue={songs}
+                showMobileRemove
+                compactDesktopActions
+                showCompactQueue
+                hideDesktopDownload
+                removeTitle="Remove download"
+                onRemove={() => handleRemove(entry.id)}
+              />
+            ))}
+          </div>
+        )
+      ) : (
+        /* Device Downloads View */
+        localRecords.length === 0 ? (
+          <div className="empty-state">
+            <FolderDown size={64} style={{ opacity: 0.35 }} />
+            <h2>No local files saved to device</h2>
+            <p>Select &quot;Download locally&quot; on any song to save the audio file to your device storage</p>
+          </div>
+        ) : filteredLocalRecords.length === 0 ? (
+          <div className="empty-state" style={{ padding: '48px 0' }}>
+            <Search size={48} opacity={0.4} />
+            <h2>No matching device files</h2>
+            <p>No files found matching &quot;{searchQuery}&quot;</p>
+          </div>
+        ) : (
+          <div className="song-list">
+            <div className="song-list-header">
+              <span>#</span>
+              <span>Title / Filename</span>
+              <span>Album</span>
+              <span>Size</span>
+              <span />
+            </div>
+            {filteredLocalRecords.map((record, i) => (
+              <div
+                key={record.songId}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  marginBottom: '8px',
+                  gap: '14px',
+                }}
+              >
+                <span style={{ color: 'rgba(255, 255, 255, 0.4)', width: '24px', fontSize: '0.85rem' }}>
+                  {i + 1}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: '0.92rem', color: '#fff' }}>
+                    {record.title}
+                  </p>
+                  <p style={{ margin: 0, fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.5)' }}>
+                    {record.artist} • <span style={{ opacity: 0.8 }}>{record.filename}</span>
+                  </p>
+                </div>
+                <div style={{ color: 'rgba(255, 255, 255, 0.5)', fontSize: '0.82rem', flexShrink: 0 }}>
+                  {(record.fileSize / (1024 * 1024)).toFixed(1)} MB
+                </div>
+              </div>
+            ))}
+          </div>
+        )
       )}
     </div>
   )
