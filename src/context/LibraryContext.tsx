@@ -185,7 +185,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     try {
       const { url, song: resolved } = await getPlayableAudioUrl(song)
       const response = await fetch(url)
+      if (!response.ok) {
+        throw new Error(`Failed to fetch audio stream: HTTP ${response.status}`)
+      }
       const blob = await response.blob()
+      if (!blob || blob.size === 0) {
+        throw new Error('Downloaded audio stream is empty')
+      }
 
       // Fetch artwork and lyrics
       const artworkUrl = getArtworkUrl(resolved.image, '500x500')
@@ -299,7 +305,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (blobCache.current.has(id)) return blobCache.current.get(id) || null
 
     const entry = await getDownload(id)
-    if (!entry) return null
+    if (!entry || !entry.blob || entry.blob.size === 0) return null
 
     const url = URL.createObjectURL(entry.blob)
     blobCache.current.set(id, url)

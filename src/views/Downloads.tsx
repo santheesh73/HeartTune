@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Download, Play } from 'lucide-react'
+import { Download, Play, Search, X } from 'lucide-react'
 import { getAllDownloads } from '../utils/downloads'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
@@ -34,6 +34,7 @@ function mergeTrackedSong(record: DownloadMetadata, fullSong: Song | undefined) 
 
 export default function Downloads() {
   const [entries, setEntries] = useState<DownloadListEntry[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [localError, setLocalError] = useState<string | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
@@ -103,12 +104,14 @@ export default function Downloads() {
 
       await refreshDownloads()
     } catch (error) {
-      setEntries([])
+      if (entries.length === 0) {
+        setEntries([])
+      }
       setLocalError(getErrorMessage(error, 'Unable to open downloaded songs on this device'))
     } finally {
       setLoading(false)
     }
-  }, [refreshDownloads, user])
+  }, [entries.length, refreshDownloads, user])
 
   useEffect(() => {
     void loadDownloads()
@@ -130,7 +133,18 @@ export default function Downloads() {
     setEntries((prev) => prev.filter((e) => e.id !== id))
   }
 
-  const songs = entries.map((e) => e.song)
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return entries
+    return entries.filter((e) => {
+      const title = (e.song.name || '').toLowerCase()
+      const artist = (e.song.artists?.primary?.map((a) => a.name).join(' ') || '').toLowerCase()
+      const album = (e.song.album?.name || '').toLowerCase()
+      return title.includes(q) || artist.includes(q) || album.includes(q)
+    })
+  }, [entries, searchQuery])
+
+  const songs = filteredEntries.map((e) => e.song)
   const trackedCount = Math.max(downloadCount, entries.length)
 
   return (
@@ -155,14 +169,67 @@ export default function Downloads() {
       {cloudError ? <p className="login-error">{cloudError}</p> : null}
 
       {entries.length > 0 && (
-        <motion.button
-          className="play-all-btn large"
-          onClick={() => playSong(songs[0], songs)}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-        >
-          <Play size={20} fill="currentColor" /> Play All
-        </motion.button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', margin: '16px 0' }}>
+          {songs.length > 0 && (
+            <motion.button
+              className="play-all-btn large"
+              onClick={() => playSong(songs[0], songs)}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              <Play size={20} fill="currentColor" /> Play All
+            </motion.button>
+          )}
+
+          <div
+            className="downloads-filter-bar"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '8px 14px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              borderRadius: '24px',
+              minWidth: '220px',
+              maxWidth: '360px',
+              flex: '1 1 auto',
+            }}
+          >
+            <Search size={16} opacity={0.6} />
+            <input
+              type="text"
+              placeholder="Search downloaded songs..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Filter downloaded songs"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                color: '#fff',
+                fontSize: '14px',
+                width: '100%',
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear filter"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'rgba(255, 255, 255, 0.6)',
+                  cursor: 'pointer',
+                  padding: 0,
+                  display: 'flex',
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {loading ? (
@@ -177,6 +244,12 @@ export default function Downloads() {
           <h2>No downloads yet</h2>
           <p>Download songs to listen offline</p>
         </div>
+      ) : filteredEntries.length === 0 ? (
+        <div className="empty-state" style={{ padding: '48px 0' }}>
+          <Search size={48} opacity={0.4} />
+          <h2>No matching downloads</h2>
+          <p>No offline songs found matching &quot;{searchQuery}&quot;</p>
+        </div>
       ) : (
         <div className="song-list">
           <div className="song-list-header">
@@ -186,7 +259,7 @@ export default function Downloads() {
             <span>Duration</span>
             <span />
           </div>
-          {entries.map((entry, i) => (
+          {filteredEntries.map((entry, i) => (
             <SongRow
               key={entry.id}
               song={entry.song}

@@ -34,7 +34,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
-import { getDownload, updatePlaybackPosition } from '../utils/downloads'
+import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
 import {
   prefetchManager,
@@ -189,30 +189,141 @@ const PlayerProgressContext = createContext<PlayerProgressContextType | null>(nu
 
 const CACHE_EXPIRY = 60 * 60 * 1000 // 1 hour
 
-function getFastTrackUrl(
+export interface CachedStream {
+  url: string
+  song: Song
+  expiresAt: number
+  isLocal?: boolean
+}
+
+export function getFastTrackUrl(
   song: Song | null,
-  cache: Map<string, { url: string; song: Song; expiresAt: number }>
-): { url: string; resolvedSong: Song } | null {
+  cache: Map<string, CachedStream>
+): { url: string; resolvedSong: Song; isLocal?: boolean } | null {
   if (!song) return null
 
   // 1. Check in-memory stream cache
   const cached = cache.get(song.id)
-  if (cached && cached.expiresAt > Date.now() && cached.url && !cached.url.includes('preview.saavncdn.com')) {
-    return { url: cached.url, resolvedSong: cached.song }
+  if (cached && (cached.isLocal || cached.expiresAt > Date.now()) && cached.url && !cached.url.includes('preview.saavncdn.com')) {
+    return { url: cached.url, resolvedSong: cached.song, isLocal: cached.isLocal }
+  }
+
+  // If offline, NEVER return remote URLs from fast track
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine
+  if (!isOnline) {
+    return null
   }
 
   // 2. Check prefetchManager cache for pre-resolved playable stream
   const prefetched = prefetchManager.getCache(song.id)
   if (prefetched && prefetched.url && !prefetched.url.includes('preview.saavncdn.com')) {
-    return { url: prefetched.url, resolvedSong: prefetched.song }
+    return { url: prefetched.url, resolvedSong: prefetched.song, isLocal: false }
   }
 
   // 3. Check if the song itself already has valid downloadUrl and is not a preview clip
   if (!isPreviewClip(song) && song.downloadUrl && song.downloadUrl.length > 0) {
     const url = getBestAudioUrl(song)
     if (url && !url.includes('preview.saavncdn.com')) {
-      return { url, resolvedSong: song }
+      return { url, resolvedSong: song, isLocal: false }
     }
+  }
+
+  return null
+}
+
+/**
+ * Authoritative Local-First Audio Source Resolver
+ * Prioritizes local downloaded audio over network in all circumstances.
+ */
+export async function resolvePlayableSource(
+  song: Song | null,
+  cache: Map<string, CachedStream>
+): Promise<{ url: string; resolvedSong: Song; isLocal: boolean } | null> {
+  if (!song || !song.id) return null
+
+  console.log(`[Player] resolving source for ${song.name || song.id}`)
+
+  // 1. Check in-memory stream cache if local blob is already active
+  const cached = cache.get(song.id)
+  if (cached?.isLocal && cached.url && cached.url.startsWith('blob:')) {
+    console.log(`[Offline] local audio found in cache for ${song.id}`)
+    console.log(`[Player] source = local`)
+    return { url: cached.url, resolvedSong: cached.song, isLocal: true }
+  }
+
+  // 2. Check authoritative persistent local offline storage (IndexedDB)
+  try {
+    const downloaded = await offlineRepository.getDownloadedSong(song.id)
+    if (downloaded && downloaded.blob && downloaded.blob.size > 0) {
+      console.log(`[Offline] local audio found for ${song.id}`)
+      console.log(`[Offline] creating local playback source for ${song.id}`)
+      const localBlobUrl = URL.createObjectURL(downloaded.blob)
+      const resolvedSong = downloaded.song || song
+      cache.set(song.id, {
+        url: localBlobUrl,
+        song: resolvedSong,
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        isLocal: true,
+      })
+      console.log(`[Offline] playback source resolved for ${song.id}`)
+      console.log(`[Player] source = local`)
+      return { url: localBlobUrl, resolvedSong, isLocal: true }
+    }
+  } catch (err) {
+    console.warn(`[Offline] check failed for ${song.id}:`, err)
+  }
+
+  console.log(`[Offline] local audio missing for ${song.id}`)
+
+  // 3. Network availability check
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine
+  if (!isOnline) {
+    console.log(`[Player] offline and track not downloaded: ${song.name || song.id}`)
+    return null
+  }
+
+  // 4. Remote network resolution
+  console.log(`[Player] source = remote for ${song.name || song.id}`)
+
+  // In-memory remote cache check
+  if (cached && !cached.isLocal && cached.expiresAt > Date.now() && cached.url && !cached.url.includes('preview.saavncdn.com')) {
+    return { url: cached.url, resolvedSong: cached.song, isLocal: false }
+  }
+
+  // Check prefetchManager cache
+  const prefetched = prefetchManager.getCache(song.id)
+  if (prefetched && prefetched.url && !prefetched.url.includes('preview.saavncdn.com')) {
+    return { url: prefetched.url, resolvedSong: prefetched.song, isLocal: false }
+  }
+
+  // Check if song has valid downloadUrl and is not preview clip
+  if (!isPreviewClip(song) && song.downloadUrl && song.downloadUrl.length > 0) {
+    const directUrl = getBestAudioUrl(song)
+    if (directUrl && !directUrl.includes('preview.saavncdn.com')) {
+      cache.set(song.id, {
+        url: directUrl,
+        song,
+        expiresAt: Date.now() + CACHE_EXPIRY,
+        isLocal: false,
+      })
+      return { url: directUrl, resolvedSong: song, isLocal: false }
+    }
+  }
+
+  // Resolve via prefetchManager network API
+  try {
+    const playable = await prefetchManager.resolveTrack(song)
+    if (playable && playable.url) {
+      cache.set(song.id, {
+        url: playable.url,
+        song: playable.song,
+        expiresAt: playable.expiresAt || Date.now() + CACHE_EXPIRY,
+        isLocal: false,
+      })
+      return { url: playable.url, resolvedSong: playable.song, isLocal: false }
+    }
+  } catch (err) {
+    console.warn(`[Player] remote resolution failed for ${song.name || song.id}:`, err)
   }
 
   return null
@@ -276,8 +387,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const consecutiveFailuresRef = useRef(0)
 
   // In-memory cache for resolved stream URLs
-  // Map of songId -> { url: string, song: Song, expiresAt: number }
-  const streamCacheRef = useRef<Map<string, { url: string; song: Song; expiresAt: number }>>(new Map())
+  // Map of songId -> CachedStream
+  const streamCacheRef = useRef<Map<string, CachedStream>>(new Map())
   const nextShuffleIndexRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -625,20 +736,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // Never prefetch active track
         if (cur?.id && targetSong.id === cur.id) continue
 
-        const cached = streamCacheRef.current.get(targetSong.id)
-        if (cached && cached.expiresAt > Date.now()) continue
-
         // Check local downloads first (offline-ready)
-        const downloaded = await getDownload(targetSong.id)
+        const downloaded = await offlineRepository.getDownloadedSong(targetSong.id)
         if (downloaded && downloaded.blob) {
           const blobUrl = URL.createObjectURL(downloaded.blob)
           streamCacheRef.current.set(targetSong.id, {
             url: blobUrl,
             song: downloaded.song || targetSong,
-            expiresAt: Date.now() + CACHE_EXPIRY,
+            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+            isLocal: true,
           })
           continue
         }
+
+        const cached = streamCacheRef.current.get(targetSong.id)
+        if (cached && cached.expiresAt > Date.now()) continue
 
         // When offline, skip remote fetch for undownloaded tracks
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -710,13 +822,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       // 0. Resolve local downloaded blob first so it plays instantly offline or online!
       const downloaded = await getDownload(song.id)
-      if (downloaded && downloaded.blob) {
+      if (downloaded && downloaded.blob && downloaded.blob.size > 0) {
+        console.log(`[Offline] local audio found for ${song.id}`)
+        console.log(`[Offline] creating local playback source for ${song.id}`)
         const localBlobUrl = URL.createObjectURL(downloaded.blob)
         streamCacheRef.current.set(song.id, {
           url: localBlobUrl,
           song: downloaded.song || song,
-          expiresAt: Date.now() + CACHE_EXPIRY,
+          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+          isLocal: true,
         })
+        console.log(`[Offline] playback source resolved for ${song.id}`)
+        console.log(`[Player] source = local`)
+      } else {
+        console.log(`[Offline] local audio missing for ${song.id}`)
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          console.log(`[Player] offline and track not downloaded: ${song.name || song.id}`)
+        }
       }
 
       // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
@@ -759,12 +881,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           } else {
             audio.currentTime = 0
           }
+          audio.load()
 
           if ('mediaSession' in navigator) {
             navigator.mediaSession.playbackState = 'playing'
           }
 
           isExplicitlyPausedRef.current = false
+          console.log('[Player] play() started')
           const playPromise = audio.play()
           if (playPromise) {
             await playPromise
@@ -829,20 +953,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         // 1. Resolve local downloads first (instant, works offline)
         const download = downloaded || (await getDownload(song.id))
-        if (download && download.blob) {
+        if (download && download.blob && download.blob.size > 0) {
           resolvedBlobUrl = URL.createObjectURL(download.blob)
           src = resolvedBlobUrl
           resolvedSong = download.song
           streamCacheRef.current.set(song.id, {
             url: resolvedBlobUrl,
             song: download.song || song,
-            expiresAt: Date.now() + CACHE_EXPIRY,
+            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+            isLocal: true,
           })
+          console.log(`[Player] source = local`)
+        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          console.log(`[Player] offline and track not downloaded: ${song.name || song.id}`)
+          throw new Error('Track not available offline')
         } else if (fast) {
           src = fast.url
           resolvedSong = fast.resolvedSong
+          console.log(`[Player] source = remote`)
         } else {
-          // 2. Fallback to JioSaavn API network lookup with in-flight deduplication
+          console.log(`[Player] source = remote`)
           const playable = await prefetchManager.resolveTrack(song)
           resolvedSong = playable.song
           src = playable.url
@@ -850,6 +980,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             url: playable.url,
             song: playable.song,
             expiresAt: playable.expiresAt || Date.now() + CACHE_EXPIRY,
+            isLocal: false,
           })
         }
 
@@ -893,7 +1024,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         // Revoke old blob URL only now that new stream is ready
-        if (blobUrlRef.current) {
+        if (blobUrlRef.current && blobUrlRef.current !== src) {
           URL.revokeObjectURL(blobUrlRef.current)
           blobUrlRef.current = null
         }
@@ -929,6 +1060,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         } else {
           audio.currentTime = 0
         }
+        audio.load()
 
         if ('mediaSession' in navigator) {
           navigator.mediaSession.playbackState = 'playing'
@@ -1076,7 +1208,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [loadAndPlay, prefetchAutoplaySongs])
 
   const playNextInternal = useCallback(async (isFromEnded = false) => {
-    if (isAdvancingRef.current) return
+    if (isAdvancingRef.current) {
+      console.log('[HeartTune LockScreen] Already advancing, ignoring concurrent next invocation')
+      return
+    }
     isAdvancingRef.current = true
     
     const audio = audioRef.current
@@ -1085,25 +1220,66 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const sh = shuffleRef.current
     const rep = repeatRef.current
     const currentUser = userRef.current
+    const currentTrack = currentSongRef.current
+
+    console.log('[HeartTune LockScreen] playNextInternal triggered', {
+      isFromEnded,
+      currentTrack: currentTrack?.name,
+      currentIndex: idx,
+      queueLength: q.length,
+      shuffle: sh,
+      repeat: rep,
+      audioPaused: audio?.paused,
+      audioEnded: audio?.ended,
+      visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'unknown',
+      mediaSessionPlaybackState: typeof navigator !== 'undefined' && 'mediaSession' in navigator ? navigator.mediaSession.playbackState : 'unknown',
+    })
 
     try {
-      if (!isFromEnded && currentUser?.id && currentSongRef.current && progressRef.current < (currentSongRef.current.duration || 1) * 0.8) {
+      if (!isFromEnded && currentUser?.id && currentTrack && progressRef.current < (currentTrack.duration || 1) * 0.8) {
         void fetch('/api/interaction', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             userId: currentUser.id,
-            trackId: currentSongRef.current.id,
+            trackId: currentTrack.id,
             eventType: 'skip',
-            song: currentSongRef.current,
+            song: currentTrack,
             context: { playbackDuration: progressRef.current },
           }),
         }).catch(() => {})
       }
 
+      // CASE 1: Empty queue
       if (!q.length) {
+        console.log('[HeartTune LockScreen] Empty queue, attempting smart autoplay')
         await playSmartAutoplay()
         return
+      }
+
+      // CASE 2: Single track in queue
+      if (q.length === 1) {
+        if (rep === 'all' || rep === 'one') {
+          console.log('[HeartTune LockScreen] Single track queue with repeat: replaying track')
+          if (audio) {
+            audio.currentTime = 0
+            audio.load()
+            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+            try {
+              const playPromise = audio.play()
+              if (playPromise) await playPromise
+            } catch (err) {
+              console.error('[HeartTune LockScreen] Single track repeat play() error:', err)
+            }
+          }
+          return
+        } else {
+          console.log('[HeartTune LockScreen] Single track queue with repeat OFF: stopping playback')
+          setIsPlaying(false)
+          isPlayingRef.current = false
+          if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+          return
+        }
       }
 
       const attemptedIndexes = new Set<number>()
@@ -1133,8 +1309,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           nextIdx += 1
 
           if (nextIdx >= q.length) {
-            if (rep === 'all') nextIdx = 0
-            else break
+            if (rep === 'all') {
+              nextIdx = 0
+            } else {
+              // End of queue reached with repeat OFF: normal stop
+              console.log('[HeartTune LockScreen] Reached end of queue with repeat OFF: stopping playback')
+              break
+            }
           }
 
           if (attemptedIndexes.has(nextIdx)) break
@@ -1146,24 +1327,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         attemptedIndexes.add(nextIdx)
         const nextSong = q[nextIdx]
-        // Check local download first (works offline and online)
-        const downloaded = await getDownload(nextSong.id)
-        if (downloaded && downloaded.blob) {
-          const localBlobUrl = URL.createObjectURL(downloaded.blob)
+        if (!nextSong) break
+
+        console.log('[HeartTune LockScreen] Next track selected from queue', {
+          nextIndex: nextIdx,
+          songName: nextSong.name,
+          songId: nextSong.id,
+        })
+
+        // Check local download first so offline downloaded tracks transition synchronously on fast path
+        const downloaded = await offlineRepository.getDownloadedSong(nextSong.id)
+        if (downloaded && downloaded.blob && downloaded.blob.size > 0) {
+          console.log('[Offline] local audio found for', nextSong.id)
+          console.log('[Offline] creating local playback source for', nextSong.id)
+          const blobUrl = URL.createObjectURL(downloaded.blob)
           streamCacheRef.current.set(nextSong.id, {
-            url: localBlobUrl,
+            url: blobUrl,
             song: downloaded.song || nextSong,
-            expiresAt: Date.now() + CACHE_EXPIRY,
+            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+            isLocal: true,
           })
+          console.log('[Offline] playback source resolved for', nextSong.id)
+          console.log('[Player] source = local')
         }
 
-        const prefetched = prefetchManager.getCache(nextSong.id)
-        if (prefetched && !prefetched.url.includes('preview.saavncdn.com')) {
-          streamCacheRef.current.set(nextSong.id, {
-            url: prefetched.url,
-            song: prefetched.song,
-            expiresAt: prefetched.expiresAt,
-          })
+        // When offline, if the track is NOT downloaded, skip it! (Requirement 16)
+        const isOffline = typeof navigator !== 'undefined' && !navigator.onLine
+        if (isOffline && (!downloaded || !downloaded.blob)) {
+          console.log('[Player] Skipping unplayable track while offline / unavailable:', nextSong.name)
+          failedTrackIdsRef.current.add(nextSong.id)
+          consecutiveFailuresRef.current += 1
+          if (consecutiveFailuresRef.current >= 4) {
+            setIsPlaying(false)
+            isPlayingRef.current = false
+            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+            return
+          }
+          continue
         }
 
         // FAST-PATH: If audio source is pre-resolved in memory or downloadUrl, transition instantly without pausing!
@@ -1171,6 +1371,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         if (fast && audio) {
           try {
+            console.log('[Player] next track resolved:', fast.resolvedSong.name)
+            console.log(`[Player] next source = ${fast.url.startsWith('blob:') ? 'local' : 'remote'}`)
+            console.log('[HeartTune LockScreen] Executing synchronous fast-path transition for:', fast.resolvedSong.name)
+
             if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
               URL.revokeObjectURL(blobUrlRef.current)
               blobUrlRef.current = null
@@ -1179,6 +1383,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               blobUrlRef.current = fast.url
             }
 
+            // Update state and authoritative refs BEFORE starting audio
             setQueueIndex(nextIdx)
             queueIndexRef.current = nextIdx
             setCurrentSong(fast.resolvedSong)
@@ -1191,10 +1396,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             isExplicitlyPausedRef.current = false
             updateMediaSession(fast.resolvedSong)
 
+            // Persist immediately so background state is never overwritten
+            saveQueueStateSafely({
+              currentSong: fast.resolvedSong,
+              queue: q,
+              queueIndex: nextIdx,
+              progress: 0,
+              shuffle: sh,
+              repeat: rep,
+            })
+
+            // Assign source and load into audio pipeline
             if (audio.src !== fast.url) {
               audio.src = fast.url
             }
             audio.currentTime = 0
+            audio.load()
 
             if ('mediaSession' in navigator) {
               navigator.mediaSession.playbackState = 'playing'
@@ -1211,10 +1428,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               }
             }
 
+            console.log('[Player] play() started')
+            console.log('[HeartTune LockScreen] Calling audio.play() on fast path')
             const playPromise = audio.play()
             if (playPromise) {
               await playPromise
             }
+            console.log('[HeartTune LockScreen] audio.play() resolved successfully on fast path!')
 
             consecutiveFailuresRef.current = 0
             failedTrackIdsRef.current.clear()
@@ -1232,19 +1452,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             const isAbort = err instanceof Error && err.name === 'AbortError'
             if (isAbort) return
 
-            console.warn('[Player] Fast-path playback failed, trying next candidate:', err)
+            console.warn('[HeartTune LockScreen] Fast-path playback failed, trying next candidate:', err)
             failedTrackIdsRef.current.add(nextSong.id)
             consecutiveFailuresRef.current += 1
             if (consecutiveFailuresRef.current >= 4) {
               setIsPlaying(false)
               isPlayingRef.current = false
+              if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
               return
             }
             continue
           }
         }
 
-        // SLOW-PATH (Fallback if not yet pre-resolved)
+        // SLOW-PATH (Fallback if not yet pre-resolved in fast cache)
+        console.log('[HeartTune LockScreen] Falling back to slow path resolution for:', nextSong.name)
         setQueueIndex(nextIdx)
         queueIndexRef.current = nextIdx
         const played = await loadAndPlay(nextSong)
@@ -1258,12 +1480,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (consecutiveFailuresRef.current >= 4) {
             setIsPlaying(false)
             isPlayingRef.current = false
+            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
             return
           }
         }
       }
 
-      // Queue exhausted (and autoplay recommendations not pre-fetched or failed)
+      // If loop exited without playing a track
+      if (rep === 'off') {
+        console.log('[HeartTune LockScreen] Queue ended and repeat is OFF: stopping playback cleanly')
+        setIsPlaying(false)
+        isPlayingRef.current = false
+        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+        return
+      }
+
+      // Queue exhausted under repeat all / autoplay
       await playSmartAutoplay()
     } finally {
       isAdvancingRef.current = false
@@ -1484,6 +1716,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const onPauseEvent = () => {
+      // If advancing to next track or audio has reached ended, do not trigger transient recovery
+      if (isAdvancingRef.current || (audio && audio.ended)) {
+        return
+      }
+
       // If the user intentionally commanded a pause (via UI or lock screen):
       if (isExplicitlyPausedRef.current) {
         setIsPlaying(false)
@@ -1505,7 +1742,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       // Schedule transient pause recovery (e.g. after lock sound or system audio duck)
       setTimeout(() => {
-        if (!isExplicitlyPausedRef.current && audio.paused && !audio.ended && isPlayingRef.current) {
+        if (!isAdvancingRef.current && !isExplicitlyPausedRef.current && audio.paused && !audio.ended && isPlayingRef.current) {
           const resumePromise = audio.play()
           if (resumePromise) {
             resumePromise.catch((err) => {
@@ -1568,23 +1805,42 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     
     const onEnd = () => {
+      console.log('[Player] track ended')
       console.log('[Player] Audio track ended, advancing to next track.')
+      const currentTrack = currentSongRef.current
+      const currentIdx = queueIndexRef.current
+      const currentQ = queueRef.current
+      const rep = repeatRef.current
+      const sh = shuffleRef.current
+
+      console.log('[HeartTune LockScreen] TRACK_ENDED event fired', {
+        currentTrack: currentTrack?.name,
+        currentIndex: currentIdx,
+        queueLength: currentQ.length,
+        shuffle: sh,
+        repeat: rep,
+        audioPaused: audio?.paused,
+        audioEnded: audio?.ended,
+        visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'unknown',
+        mediaSessionPlaybackState: typeof navigator !== 'undefined' && 'mediaSession' in navigator ? navigator.mediaSession.playbackState : 'unknown',
+      })
+
       const currentUser = userRef.current
-      if (currentUser?.id && currentSongRef.current) {
+      if (currentUser?.id && currentTrack) {
         void fetch('/api/interaction', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             userId: currentUser.id,
-            trackId: currentSongRef.current.id,
+            trackId: currentTrack.id,
             eventType: 'complete',
-            song: currentSongRef.current,
+            song: currentTrack,
           }),
         }).catch(() => {})
       }
-      const rep = repeatRef.current
-      if (rep === 'one' && currentSongRef.current) {
+      if (rep === 'one' && currentTrack) {
         if (audio) {
+          console.log('[HeartTune LockScreen] Repeat ONE: restarting same track', currentTrack.name)
           audio.currentTime = 0
           void audio.play().catch((err) => {
             console.warn('[Player] Repeat one play error:', err)
@@ -1850,14 +2106,42 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueRef.current = nextQueue
 
     if (index < activeIndex) {
-      setQueueIndex(activeIndex - 1)
+      const newIdx = activeIndex - 1
+      setQueueIndex(newIdx)
+      queueIndexRef.current = newIdx
+      saveQueueStateSafely({
+        currentSong: currentSongRef.current,
+        queue: nextQueue,
+        queueIndex: newIdx,
+        progress: progressRef.current,
+        shuffle: shuffleRef.current,
+        repeat: repeatRef.current,
+      })
       return
     }
 
     if (index === activeIndex) {
       const replacementIndex = Math.min(activeIndex, nextQueue.length - 1)
       setQueueIndex(replacementIndex)
+      queueIndexRef.current = replacementIndex
+      saveQueueStateSafely({
+        currentSong: nextQueue[replacementIndex] || null,
+        queue: nextQueue,
+        queueIndex: replacementIndex,
+        progress: 0,
+        shuffle: shuffleRef.current,
+        repeat: repeatRef.current,
+      })
       void loadAndPlay(nextQueue[replacementIndex])
+    } else {
+      saveQueueStateSafely({
+        currentSong: currentSongRef.current,
+        queue: nextQueue,
+        queueIndex: activeIndex,
+        progress: progressRef.current,
+        shuffle: shuffleRef.current,
+        repeat: repeatRef.current,
+      })
     }
   }, [loadAndPlay])
 
@@ -1868,94 +2152,168 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const toggleShuffle = useCallback(() => {
     nextShuffleIndexRef.current = null
-    setShuffle((s: boolean) => !s)
+    setShuffle((s: boolean) => {
+      const nextVal = !s
+      shuffleRef.current = nextVal
+      return nextVal
+    })
   }, [])
   const toggleRepeat = useCallback(() => setRepeat((r: 'off' | 'all' | 'one') => {
-    if (r === 'off') return 'all'
-    if (r === 'all') return 'one'
-    return 'off'
+    const nextVal = r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'
+    repeatRef.current = nextVal
+    return nextVal
   }), [])
 
   const moveInQueue = useCallback((fromIndex: number, toIndex: number) => {
-    setQueue((prevQueue) => {
-      const nextQueue = [...prevQueue]
-      const [movedItem] = nextQueue.splice(fromIndex, 1)
-      nextQueue.splice(toIndex, 0, movedItem)
-      queueRef.current = nextQueue
-      return nextQueue
-    })
-    setQueueIndex((prevIndex: number) => {
-      if (fromIndex === prevIndex) return toIndex
-      if (fromIndex < prevIndex && toIndex >= prevIndex) return prevIndex - 1
-      if (fromIndex > prevIndex && toIndex <= prevIndex) return prevIndex + 1
-      return prevIndex
+    const currentQ = queueRef.current
+    const currentIdx = queueIndexRef.current
+    if (fromIndex < 0 || fromIndex >= currentQ.length || toIndex < 0 || toIndex >= currentQ.length) return
+
+    const nextQueue = [...currentQ]
+    const [movedItem] = nextQueue.splice(fromIndex, 1)
+    nextQueue.splice(toIndex, 0, movedItem)
+    queueRef.current = nextQueue
+    setQueue(nextQueue)
+
+    let nextIndex = currentIdx
+    if (fromIndex === currentIdx) {
+      nextIndex = toIndex
+    } else if (fromIndex < currentIdx && toIndex >= currentIdx) {
+      nextIndex = currentIdx - 1
+    } else if (fromIndex > currentIdx && toIndex <= currentIdx) {
+      nextIndex = currentIdx + 1
+    }
+
+    queueIndexRef.current = nextIndex
+    setQueueIndex(nextIndex)
+
+    saveQueueStateSafely({
+      currentSong: currentSongRef.current,
+      queue: nextQueue,
+      queueIndex: nextIndex,
+      progress: progressRef.current,
+      shuffle: shuffleRef.current,
+      repeat: repeatRef.current,
     })
   }, [])
 
   const playSongNext = useCallback((song: Song) => {
+    const currentQ = queueRef.current
+    const currentIdx = queueIndexRef.current
     const markedSong: Song = {
       ...song,
       _userAdded: true,
       _queueUid: `${song.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     }
 
-    setQueue((prevQueue) => {
-      if (prevQueue.length === 0) return [markedSong]
-      const nextQueue = [...prevQueue]
-      nextQueue.splice(queueIndex + 1, 0, markedSong)
-      queueRef.current = nextQueue
-      
-      // Proactively preload this newly scheduled track
-      setTimeout(() => {
-        void preloadUpcomingTracksRef.current?.()
-      }, 500)
+    if (currentQ.length === 0) {
+      setQueue([markedSong])
+      queueRef.current = [markedSong]
+      setQueueIndex(0)
+      queueIndexRef.current = 0
+      void loadAndPlay(markedSong)
+      return
+    }
 
-      return nextQueue
+    const nextQueue = [...currentQ]
+    nextQueue.splice(currentIdx + 1, 0, markedSong)
+    queueRef.current = nextQueue
+    setQueue(nextQueue)
+
+    saveQueueStateSafely({
+      currentSong: currentSongRef.current,
+      queue: nextQueue,
+      queueIndex: currentIdx,
+      progress: progressRef.current,
+      shuffle: shuffleRef.current,
+      repeat: repeatRef.current,
     })
-  }, [queueIndex])
+
+    // Proactively preload this newly scheduled track
+    setTimeout(() => {
+      void preloadUpcomingTracksRef.current?.()
+    }, 500)
+  }, [loadAndPlay])
 
   const playSongLater = useCallback((song: Song) => {
+    const currentQ = queueRef.current
     const markedSong: Song = {
       ...song,
       _userAdded: true,
       _queueUid: `${song.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     }
 
-    setQueue((prevQueue) => {
-      if (prevQueue.length === 0) return [markedSong]
-      const nextQueue = [...prevQueue, markedSong]
-      queueRef.current = nextQueue
-      return nextQueue
+    if (currentQ.length === 0) {
+      setQueue([markedSong])
+      queueRef.current = [markedSong]
+      setQueueIndex(0)
+      queueIndexRef.current = 0
+      void loadAndPlay(markedSong)
+      return
+    }
+
+    const nextQueue = [...currentQ, markedSong]
+    queueRef.current = nextQueue
+    setQueue(nextQueue)
+
+    saveQueueStateSafely({
+      currentSong: currentSongRef.current,
+      queue: nextQueue,
+      queueIndex: queueIndexRef.current,
+      progress: progressRef.current,
+      shuffle: shuffleRef.current,
+      repeat: repeatRef.current,
     })
-  }, [])
+  }, [loadAndPlay])
 
   const clearQueue = useCallback(() => {
-    setQueue((prevQueue) => {
-      if (prevQueue.length === 0) return []
-      const nextQueue = [prevQueue[queueIndex]]
-      queueRef.current = nextQueue
-      return nextQueue
-    })
+    const currentQ = queueRef.current
+    const currentIdx = queueIndexRef.current
+    if (currentQ.length === 0) return
+    const activeSong = currentQ[currentIdx] || currentSongRef.current
+    const nextQueue = activeSong ? [activeSong] : []
+    queueRef.current = nextQueue
+    setQueue(nextQueue)
+    queueIndexRef.current = 0
     setQueueIndex(0)
-  }, [queueIndex])
+
+    saveQueueStateSafely({
+      currentSong: activeSong || null,
+      queue: nextQueue,
+      queueIndex: 0,
+      progress: progressRef.current,
+      shuffle: shuffleRef.current,
+      repeat: repeatRef.current,
+    })
+  }, [])
 
   const reorderQueue = useCallback((newQueue: Song[]) => {
     // CRITICAL: Reordering must NEVER change active playback, never call play(), and never interrupt the currently playing song
     setQueue(newQueue)
     queueRef.current = newQueue
     const currentSong = currentSongRef.current
+    let nextIndex = queueIndexRef.current
     if (currentSong?.id) {
       const currentUid = currentSong._queueUid
-      let newIndex = currentUid ? newQueue.findIndex((s) => s._queueUid === currentUid) : -1
-      if (newIndex === -1) {
-        newIndex = newQueue.findIndex((s) => s.id === currentSong.id)
+      let foundIndex = currentUid ? newQueue.findIndex((s) => s._queueUid === currentUid) : -1
+      if (foundIndex === -1) {
+        foundIndex = newQueue.findIndex((s) => s.id === currentSong.id)
       }
-      if (newIndex !== -1 && newIndex !== queueIndexRef.current) {
-        setQueueIndex(newIndex)
-        queueIndexRef.current = newIndex
+      if (foundIndex !== -1) {
+        nextIndex = foundIndex
+        setQueueIndex(foundIndex)
+        queueIndexRef.current = foundIndex
       }
     }
     nextShuffleIndexRef.current = null
+    saveQueueStateSafely({
+      currentSong,
+      queue: newQueue,
+      queueIndex: nextIndex,
+      progress: progressRef.current,
+      shuffle: shuffleRef.current,
+      repeat: repeatRef.current,
+    })
   }, [])
 
   const memoizedValue = useMemo(() => ({

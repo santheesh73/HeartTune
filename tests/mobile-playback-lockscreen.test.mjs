@@ -222,3 +222,52 @@ test('Gapless song switching: Current song continues playing uninterrupted until
   assert.match(topResultCardSrc, /isResolving/)
 })
 
+test('Lock-screen next-track: audio.load() is invoked before audio.play() on transitions', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Verify audio.load() is called in playNextInternal fast path
+  assert.match(source, /audio\.currentTime = 0\s+audio\.load\(\)/)
+  // Verify audio.load() is called in loadAndPlay
+  assert.match(source, /audio\.load\(\)/)
+})
+
+test('Lock-screen next-track: fast-path runs synchronously without awaiting getDownload in playNextInternal', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Verify getFastTrackUrl is called before any getDownload await in playNextInternal
+  const playNextStart = source.indexOf('const playNextInternal = useCallback(')
+  assert.ok(playNextStart !== -1)
+  const playNextBody = source.slice(playNextStart, source.indexOf('}, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession])'))
+
+  // Must not await getDownload in playNextInternal before fast path
+  assert.ok(!playNextBody.includes('await getDownload('))
+  // Must execute fast path check
+  assert.ok(playNextBody.includes('const fast = getFastTrackUrl(nextSong, streamCacheRef.current)'))
+})
+
+test('Lock-screen next-track: diagnostic logging is present for all critical pipeline stages', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // Verify [HeartTune LockScreen] logs
+  assert.match(source, /\[HeartTune LockScreen\] TRACK_ENDED event fired/)
+  assert.match(source, /\[HeartTune LockScreen\] playNextInternal triggered/)
+  assert.match(source, /\[HeartTune LockScreen\] Next track selected from queue/)
+  assert.match(source, /\[HeartTune LockScreen\] Executing synchronous fast-path transition/)
+  assert.match(source, /\[HeartTune LockScreen\] Calling audio\.play\(\)/)
+  assert.match(source, /\[HeartTune LockScreen\] audio\.play\(\) resolved successfully/)
+})
+
+test('Lock-screen next-track: queue rearrangement synchronizes queueRef and queueIndexRef immediately', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
+
+  // moveInQueue must update queueRef.current and queueIndexRef.current synchronously
+  const moveInQueueStart = source.indexOf('const moveInQueue = useCallback(')
+  assert.ok(moveInQueueStart !== -1)
+  const moveInQueueBody = source.slice(moveInQueueStart, moveInQueueStart + 1200)
+
+  assert.ok(moveInQueueBody.includes('queueRef.current = nextQueue'))
+  assert.ok(moveInQueueBody.includes('queueIndexRef.current = nextIndex'))
+  assert.ok(moveInQueueBody.includes('saveQueueStateSafely('))
+})
+
+
