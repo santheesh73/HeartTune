@@ -9,6 +9,8 @@ import {
   Shuffle,
   Repeat,
   Heart,
+  Download,
+  Loader2,
   Maximize2,
   Minimize2,
   ListMusic,
@@ -69,7 +71,15 @@ export default function PlayerBar() {
   } = usePlayer()
   const { progress, duration } = usePlayerProgress()
 
-  const { isLiked, toggleLike } = useLibrary()
+  const {
+    isLiked,
+    toggleLike,
+    isDownloaded,
+    isDownloadedInsideApp,
+    isDownloadedLocally,
+    downloadingIds,
+    openDownloadChooser,
+  } = useLibrary()
   const [muted, setMuted] = useState(false)
   const [prevVolume, setPrevVolume] = useState(volume)
 
@@ -182,6 +192,11 @@ export default function PlayerBar() {
 
   if (!currentSong) return null
   const liked = isLiked(currentSong.id)
+  const isAppDownloaded = isDownloadedInsideApp
+    ? isDownloadedInsideApp(currentSong.id)
+    : isDownloaded(currentSong.id)
+  const isLocalDownloaded = isDownloadedLocally ? isDownloadedLocally(currentSong.id) : false
+  const isCurrentSongDownloading = downloadingIds.has(currentSong.id)
   const totalDuration = getSongDuration(currentSong, duration)
   const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
 
@@ -318,8 +333,37 @@ export default function PlayerBar() {
                   <Maximize2 size={18} />
                 </button>
                 <button
+                  className={`icon-btn ${
+                    isAppDownloaded
+                      ? 'downloaded'
+                      : isLocalDownloaded
+                      ? 'downloaded-local'
+                      : ''
+                  }`}
+                  onClick={() => openDownloadChooser(currentSong)}
+                  disabled={isCurrentSongDownloading}
+                  title={
+                    isAppDownloaded && isLocalDownloaded
+                      ? 'Downloaded in app & on device'
+                      : isAppDownloaded
+                      ? 'Available offline in Hearttune'
+                      : isLocalDownloaded
+                      ? 'Saved on device'
+                      : 'Download'
+                  }
+                  aria-label={`Download options for ${currentSong.name}`}
+                >
+                  {isCurrentSongDownloading ? (
+                    <Loader2 size={18} className="spin" />
+                  ) : (
+                    <Download size={18} />
+                  )}
+                </button>
+                <button
                   className={`icon-btn ${liked ? 'liked' : ''}`}
                   onClick={() => void toggleLike(currentSong)}
+                  title={liked ? 'Remove from liked' : 'Like'}
+                  aria-label={liked ? 'Remove from liked' : 'Like'}
                 >
                   <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
                 </button>
@@ -519,13 +563,46 @@ export default function PlayerBar() {
                         <h2 className="title">{currentSong.name}</h2>
                         <p className="artist">{getArtistNames(currentSong)}</p>
                       </div>
-                      <button
-                        className={`icon-btn fullscreen-heart-btn ${liked ? 'liked' : ''}`}
-                        onClick={() => void toggleLike(currentSong)}
-                        title={liked ? 'Remove from liked' : 'Like song'}
-                      >
-                        <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
-                      </button>
+                      <div className="player-fullscreen-actions">
+                        <button
+                          className={`icon-btn fullscreen-download-btn ${
+                            isAppDownloaded
+                              ? 'downloaded'
+                              : isLocalDownloaded
+                              ? 'downloaded-local'
+                              : ''
+                          }`}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            openDownloadChooser(currentSong)
+                          }}
+                          disabled={isCurrentSongDownloading}
+                          title={
+                            isAppDownloaded && isLocalDownloaded
+                              ? 'Downloaded in app & on device'
+                              : isAppDownloaded
+                              ? 'Available offline in Hearttune'
+                              : isLocalDownloaded
+                              ? 'Saved on device'
+                              : 'Download'
+                          }
+                          aria-label={`Download options for ${currentSong.name}`}
+                        >
+                          {isCurrentSongDownloading ? (
+                            <Loader2 size={24} className="spin" />
+                          ) : (
+                            <Download size={24} />
+                          )}
+                        </button>
+                        <button
+                          className={`icon-btn fullscreen-heart-btn ${liked ? 'liked' : ''}`}
+                          onClick={() => void toggleLike(currentSong)}
+                          title={liked ? 'Remove from liked' : 'Like song'}
+                          aria-label={liked ? 'Remove from liked' : 'Like song'}
+                        >
+                          <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="player-fullscreen-progress">

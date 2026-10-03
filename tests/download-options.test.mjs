@@ -101,3 +101,14 @@ test('Downloads View: distinguishes between songs available offline in app vs sa
   assert.ok(content.includes('setDestinationTab'))
   assert.ok(content.includes('filteredLocalRecords'))
 })
+
+test('PlayerBar: fullscreen player renders download button near the Like button', () => {
+  const playerBarPath = path.join(ROOT, 'src/components/PlayerBar.tsx')
+  const content = fs.readFileSync(playerBarPath, 'utf8')
+
+  assert.ok(content.includes('fullscreen-download-btn'), 'fullscreen-download-btn exists')
+  assert.ok(content.includes('fullscreen-heart-btn'), 'fullscreen-heart-btn exists')
+  assert.ok(content.includes('openDownloadChooser(currentSong)'), 'triggers download destination chooser for currentSong')
+  assert.ok(content.includes('player-fullscreen-actions'), 'actions container groups download and heart buttons')
+})
+
