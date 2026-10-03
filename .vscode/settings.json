@@ -1,6 +1,9 @@
 {
   "css.lint.unknownAtRules": "ignore",
+  "css.lint.vendorPrefix": "ignore",
+  "github-actions.workflows.pinnedVersionWarning": false,
   "files.associations": {
+    "**/supabase/**/*.sql": "pgsql",
     "**/.github/workflows/**/*.yml": "yaml",
     "**/.github/workflows/**/*.yaml": "yaml",
     "**/.github/workflows/*.yml": "yaml",
