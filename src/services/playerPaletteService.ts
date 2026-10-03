@@ -4,33 +4,14 @@
  * Extracts dominant, vibrant, and atmospheric color palettes from album artwork
  * to drive the ambient multi-layer aurora background.
  *
- * Handles:
- * - Color clustering & saturation/luminance balancing
- * - Monochrome & high-key/low-key artwork normalization
- * - Deep dark base generation ensuring player UI readability
- * - Stable in-memory caching to prevent redundant canvas operations
- * - Graceful fallback to HeartTune signature aurora palette
+ * Fully adheres to:
+ * - Direct 1:1 pairing with current track and artwork
+ * - CORS-safe multi-candidate extraction (fetch blob -> canvas without taint)
+ * - Filtering out black backgrounds and extreme whites
+ * - Detecting small chromatic areas on dark covers
+ * - Stable dual-keyed caching (trackId + artworkUrl)
+ * - Deterministic, graceful fallbacks for missing/placeholder artwork
  */
-
-function getSaavnProxyCandidate(url: string): string | null {
-  if (url && (url.includes('c.saavncdn.com') || url.includes('saavn'))) {
-    return `/api/artwork?v=5&url=${encodeURIComponent(url)}`
-  }
-  return null
-}
-
-function getSaavnMirrorCandidate(url: string): string | null {
-  if (url && (url.includes('c.saavncdn.com') || url.includes('saavn'))) {
-    try {
-      const parsed = new URL(url)
-      return `https://wsrv.nl/?url=${encodeURIComponent(`${parsed.host}${parsed.pathname}`)}&w=150&h=150&fit=cover&output=webp`
-    } catch {
-      return null
-    }
-  }
-  return null
-}
-
 
 export interface PlayerPalette {
   primary: string        // CSS RGB string, e.g. "rgb(30, 64, 175)"
@@ -186,38 +167,35 @@ export function generatePaletteFromHsl(
 }
 
 /**
- * Generates a sleek, modern tinted palette for monochrome, black & white, or low-saturation artwork
+ * Generates an elegant, modern monochrome palette for grayscale artwork.
  */
 export function generateMonochromePalette(averageL = 0.5): PlayerPalette {
-  // Instead of flat muddy gray, use cool slate charcoal with muted sapphire/violet accents
   const darkBase = 'rgb(8, 10, 14)'
   if (averageL > 0.6) {
-    // Light monochrome artwork -> deep charcoal with ice-blue and pearl-indigo glows
     return {
       primary: 'rgb(71, 85, 105)',       // Slate
       secondary: 'rgb(56, 189, 248)',     // Ice cyan accent
       accent: 'rgb(129, 140, 248)',      // Indigo mist
       tertiary: 'rgb(100, 116, 139)',     // Cool graphite
       darkBase,
-      ambientGlow: 'rgba(71, 85, 105, 0.35)',
-      secondaryGlow: 'rgba(56, 189, 248, 0.22)',
-      accentGlow: 'rgba(129, 140, 248, 0.25)',
-      ribbonGlow: 'rgba(100, 116, 139, 0.18)',
+      ambientGlow: 'rgba(71, 85, 105, 0.40)',
+      secondaryGlow: 'rgba(56, 189, 248, 0.28)',
+      accentGlow: 'rgba(129, 140, 248, 0.30)',
+      ribbonGlow: 'rgba(100, 116, 139, 0.22)',
       contrastText: '#ffffff',
     }
   }
 
-  // Dark monochrome artwork -> deep obsidian with steel blue and muted violet glows
   return {
     primary: 'rgb(51, 65, 85)',         // Deep slate
     secondary: 'rgb(99, 102, 241)',      // Saturated indigo glow
     accent: 'rgb(139, 92, 246)',        // Violet spark
     tertiary: 'rgb(59, 130, 246)',      // Subtle royal blue
     darkBase,
-    ambientGlow: 'rgba(51, 65, 85, 0.35)',
-    secondaryGlow: 'rgba(99, 102, 241, 0.24)',
-    accentGlow: 'rgba(139, 92, 246, 0.26)',
-    ribbonGlow: 'rgba(59, 130, 246, 0.18)',
+    ambientGlow: 'rgba(51, 65, 85, 0.40)',
+    secondaryGlow: 'rgba(99, 102, 241, 0.30)',
+    accentGlow: 'rgba(139, 92, 246, 0.32)',
+    ribbonGlow: 'rgba(59, 130, 246, 0.24)',
     contrastText: '#ffffff',
   }
 }
@@ -238,47 +216,72 @@ export function generateFallbackPalette(seed: string): PlayerPalette {
 }
 
 /**
+ * Checks if a given artwork URL is a placeholder or default icon.
+ */
+export function isPlaceholderArtwork(url?: string | null): boolean {
+  if (!url) return true
+  const lower = url.toLowerCase().trim()
+  return (
+    lower === '' ||
+    lower.includes('default-album') ||
+    lower.includes('placeholder') ||
+    lower.includes('icon-192') ||
+    lower.includes('icon-512') ||
+    lower.startsWith('data:image/svg')
+  )
+}
+
+/**
  * Analyzes raw canvas pixel data to extract vibrant representative color clusters.
+ *
+ * Critical requirements implemented:
+ * - Excludes near-black pixels from polluting saturation (black album covers won't falsely trigger monochrome)
+ * - Excludes glare/pure-white areas
+ * - Extracts distinct dominant, secondary, and accent colors
+ * - Supports small chromatic subjects against dark backgrounds
  */
 export function analyzeImagePixels(data: Uint8ClampedArray): PlayerPalette {
   const buckets = new Map<
     number,
-    { weight: number; r: number; g: number; b: number; h: number; s: number; l: number }
+    { weight: number; r: number; g: number; b: number; h: number; s: number; l: number; count: number }
   >()
 
-  let totalWeight = 0
-  let totalSaturation = 0
+  let chromaticPixelCount = 0
   let totalLuminance = 0
-  let validPixelCount = 0
+  let totalPixelsSampled = 0
 
-  // Sample every 4th pixel (step of 16 bytes: 4 bytes/pixel * 4) for high performance
-  for (let i = 0; i < data.length; i += 16) {
-    const alpha = data[i + 3]
-    if (alpha < 120) continue
+  // 4 bytes per pixel (R, G, B, A). Step of 8 bytes = sample every 2nd pixel (~1152 pixels on 48x48)
+  for (let i = 0; i < data.length; i += 8) {
+    const a = data[i + 3]
+    if (a < 120) continue
 
+    totalPixelsSampled++
     const r = data[i]
     const g = data[i + 1]
     const b = data[i + 2]
 
     const [h, s, l] = rgbToHsl(r, g, b)
-    totalSaturation += s
     totalLuminance += l
-    validPixelCount += 1
 
-    // Exclude near-black pixels that offer no color information
-    if (l < 0.08) continue
-    // Exclude near-white pixels that would cause glare
-    if (l > 0.90 && s < 0.25) continue
+    // Filter out dark/near-black pixels: DO NOT let black album backgrounds pollute saturation!
+    if (l < 0.12) continue
 
-    // Weight saturated colors highest, with peak preference around mid-lightness (0.45 - 0.60)
-    const weight = Math.pow(s, 1.25) * (1 - Math.abs(l - 0.50) * 1.30) + 0.05
+    // Filter out pure white or glare pixels
+    if (l > 0.90 && s < 0.20) continue
+
+    // Filter out muddy low-saturation grays
+    if (s < 0.15) continue
+
+    chromaticPixelCount++
+
+    // Reward vibrant, saturated pixels with preference near mid-lightness (0.40 - 0.65)
+    const weight = Math.pow(s, 1.25) * (1 - Math.abs(l - 0.52) * 1.15) + 0.10
     if (weight <= 0) continue
 
-    totalWeight += weight
-
-    const bucketIdx = Math.floor(h / 20) // 18 hue sectors across 360 degrees
+    // Partition into 24 hue sectors (each 15 degrees)
+    const bucketIdx = Math.floor(h / 15)
     if (!buckets.has(bucketIdx)) {
-      buckets.set(bucketIdx, { weight: 0, r: 0, g: 0, b: 0, h: 0, s: 0, l: 0 })
+      buckets.set(bucketIdx, { weight: 0, r: 0, g: 0, b: 0, h: 0, s: 0, l: 0, count: 0 })
     }
 
     const entry = buckets.get(bucketIdx)!
@@ -289,19 +292,17 @@ export function analyzeImagePixels(data: Uint8ClampedArray): PlayerPalette {
     entry.h += h * weight
     entry.s += s * weight
     entry.l += l * weight
+    entry.count++
   }
 
-  // Handle monochrome / near-grayscale images
-  if (validPixelCount > 0) {
-    const avgSaturation = totalSaturation / validPixelCount
-    const avgLuminance = totalLuminance / validPixelCount
-    if (avgSaturation < 0.10) {
-      return generateMonochromePalette(avgLuminance)
-    }
+  // If artwork has virtually no chromatic colors (less than 15 chromatic pixels sampled)
+  if (chromaticPixelCount < 15) {
+    const avgL = totalPixelsSampled > 0 ? totalLuminance / totalPixelsSampled : 0.5
+    return generateMonochromePalette(avgL)
   }
 
   const sorted = Array.from(buckets.values()).sort((a, b) => b.weight - a.weight)
-  if (!sorted.length || totalWeight === 0) {
+  if (!sorted.length) {
     return DEFAULT_HEARTTUNE_PALETTE
   }
 
@@ -310,43 +311,130 @@ export function analyzeImagePixels(data: Uint8ClampedArray): PlayerPalette {
   const dominantS = top.s / top.weight
   const dominantL = top.l / top.weight
 
-  // Find a visually distinct secondary hue (at least 35° separation)
+  // Find a visually distinct secondary hue (at least 32 degrees circular separation)
   let secondaryH: number | undefined
-  if (sorted.length > 1) {
-    const candidate = sorted.find(
-      (b) => Math.abs((b.h / b.weight) - dominantH) >= 35 && Math.abs((b.h / b.weight) - dominantH) <= 325
-    )
-    if (candidate) {
-      secondaryH = candidate.h / candidate.weight
-    }
+  const distinctSecondary = sorted.find((b) => {
+    const curH = b.h / b.weight
+    const diff = Math.abs(curH - dominantH)
+    const circularDiff = Math.min(diff, 360 - diff)
+    return circularDiff >= 32
+  })
+  if (distinctSecondary) {
+    secondaryH = distinctSecondary.h / distinctSecondary.weight
   }
 
-  // Find a distinct accent hue
+  // Find a distinct accent hue (at least 28 degrees circular separation from dominant AND secondary)
   let accentH: number | undefined
-  if (sorted.length > 2 && secondaryH !== undefined) {
-    const candidate = sorted.find(
-      (b) => {
-        const curH = b.h / b.weight
-        return Math.abs(curH - dominantH) >= 30 && Math.abs(curH - secondaryH!) >= 30
-      }
-    )
-    if (candidate) {
-      accentH = candidate.h / candidate.weight
+  if (secondaryH !== undefined) {
+    const secH = secondaryH
+    const distinctAccent = sorted.find((b) => {
+      const curH = b.h / b.weight
+      const diff1 = Math.min(Math.abs(curH - dominantH), 360 - Math.abs(curH - dominantH))
+      const diff2 = Math.min(Math.abs(curH - secH), 360 - Math.abs(curH - secH))
+      return diff1 >= 28 && diff2 >= 28
+    })
+    if (distinctAccent) {
+      accentH = distinctAccent.h / distinctAccent.weight
     }
   }
 
   return generatePaletteFromHsl(dominantH, dominantS, dominantL, secondaryH, accentH)
 }
 
+/**
+ * Candidate URLs for loading artwork with CORS preservation.
+ */
+function getCandidateArtworkUrls(artworkUrl: string): string[] {
+  const list: string[] = []
+  if (!artworkUrl) return list
+
+  // Candidate 1: Same-origin proxy (now with Access-Control-Allow-Origin: *)
+  if (artworkUrl.includes('c.saavncdn.com') || artworkUrl.includes('saavn')) {
+    list.push(`/api/artwork?v=5&url=${encodeURIComponent(artworkUrl)}`)
+  }
+
+  // Candidate 2: Resized direct thumbnail (150x150 is fast and has identical color palette)
+  if (artworkUrl.includes('500x500')) {
+    list.push(artworkUrl.replace(/500x500/g, '150x150'))
+  }
+
+  // Candidate 3: Cloudflare wsrv mirror
+  if (artworkUrl.startsWith('http')) {
+    try {
+      const parsed = new URL(artworkUrl)
+      list.push(`https://wsrv.nl/?url=${encodeURIComponent(`${parsed.host}${parsed.pathname}`)}&w=150&h=150&fit=cover&output=webp`)
+    } catch {
+      // Ignore URL parse error
+    }
+  }
+
+  // Candidate 4: Direct URL
+  list.push(artworkUrl)
+
+  return Array.from(new Set(list))
+}
+
+/**
+ * Loads an image via fetch blob or HTMLImageElement ensuring CORS canvas safety.
+ */
 async function tryLoadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+  // Method 1: Try fetch + blob URL (completely prevents canvas tainting)
+  try {
+    const res = await fetch(src, { mode: 'cors', credentials: 'omit' })
+    if (res.ok) {
+      const blob = await res.blob()
+      if (blob.type.startsWith('image/')) {
+        return await new Promise<HTMLImageElement>((resolve, reject) => {
+          const img = new Image()
+          const objectUrl = URL.createObjectURL(blob)
+          img.onload = () => {
+            URL.revokeObjectURL(objectUrl)
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              resolve(img)
+            } else {
+              reject(new Error('Zero dimension image'))
+            }
+          }
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl)
+            reject(new Error(`Failed to decode blob for ${src}`))
+          }
+          img.src = objectUrl
+        })
+      }
+    }
+  } catch {
+    // If fetch failed, proceed to standard HTMLImageElement fallback
+  }
+
+  // Method 2: Standard crossOrigin HTMLImageElement
+  return new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.decoding = 'async'
-    img.onload = () => resolve(img)
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve(img)
+      } else {
+        reject(new Error(`Zero dimension image from ${src}`))
+      }
+    }
     img.onerror = () => reject(new Error(`Failed to load ${src}`))
     img.src = src
+    if (img.complete && img.naturalWidth > 0) {
+      resolve(img)
+    }
   })
+}
+
+/**
+ * Stable cache key bound to both track ID and artwork URL.
+ */
+export function getStablePaletteKey(keyA?: string | null, keyB?: string | null): string {
+  const a = (keyA || '').trim()
+  const b = (keyB || '').trim()
+  if (!a && !b) return 'hearttune::default'
+  return `${a}::${b}`
 }
 
 /**
@@ -356,15 +444,20 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
  */
 export async function extractArtworkPalette(
   artworkUrl?: string | null,
-  songSeed?: string | null
+  songIdOrSeed?: string | null,
+  songTitle?: string | null
 ): Promise<PlayerPalette> {
-  const seed = songSeed || 'hearttune-seed'
-  if (!artworkUrl) {
+  const songId = songIdOrSeed || 'hearttune-seed'
+  const seed = `${songId}-${songTitle || ''}`
+
+  if (!artworkUrl || isPlaceholderArtwork(artworkUrl)) {
     return generateFallbackPalette(seed)
   }
 
-  const cacheKey = `${artworkUrl}|${seed}`
-  const cached = paletteCache.get(cacheKey)
+  // Check cache with both key variations for maximum compatibility
+  const stableKey = getStablePaletteKey(songId, artworkUrl)
+  const legacyKey = `${artworkUrl}|${songId}`
+  const cached = paletteCache.get(stableKey) || paletteCache.get(legacyKey)
   if (cached) {
     return cached
   }
@@ -373,17 +466,7 @@ export async function extractArtworkPalette(
     return generateFallbackPalette(seed)
   }
 
-  // Candidate URLs in order of preference (same-origin proxy first, then wsrv mirror, then direct)
-  const candidates: string[] = []
-  const proxy = getSaavnProxyCandidate(artworkUrl)
-  if (proxy && proxy !== artworkUrl) {
-    candidates.push(proxy)
-  }
-  const mirror = getSaavnMirrorCandidate(artworkUrl)
-  if (mirror && mirror !== artworkUrl) {
-    candidates.push(mirror)
-  }
-  candidates.push(artworkUrl)
+  const candidates = getCandidateArtworkUrls(artworkUrl)
 
   for (const candidate of candidates) {
     try {
@@ -400,7 +483,8 @@ export async function extractArtworkPalette(
       const imageData = context.getImageData(0, 0, size, size)
       const palette = analyzeImagePixels(imageData.data)
 
-      paletteCache.set(cacheKey, palette)
+      paletteCache.set(stableKey, palette)
+      paletteCache.set(legacyKey, palette)
       return palette
     } catch {
       // If canvas gets tainted or image fails to load, gracefully proceed to next candidate
@@ -409,17 +493,20 @@ export async function extractArtworkPalette(
   }
 
   const fallback = generateFallbackPalette(seed)
-  paletteCache.set(cacheKey, fallback)
+  paletteCache.set(stableKey, fallback)
+  paletteCache.set(legacyKey, fallback)
   return fallback
 }
 
 /**
  * Returns a cached palette if available, or null.
+ * Supports both (songId, artworkUrl) and legacy (artworkUrl, songSeed).
  */
-export function getCachedPalette(artworkUrl?: string | null, songSeed?: string | null): PlayerPalette | null {
-  if (!artworkUrl) return null
-  const cacheKey = `${artworkUrl}|${songSeed || 'hearttune-seed'}`
-  return paletteCache.get(cacheKey) || null
+export function getCachedPalette(keyA?: string | null, keyB?: string | null): PlayerPalette | null {
+  if (!keyA && !keyB) return null
+  const stableKey = getStablePaletteKey(keyA, keyB)
+  const legacyKey = `${keyA || ''}|${keyB || ''}`
+  return paletteCache.get(stableKey) || paletteCache.get(legacyKey) || null
 }
 
 /**

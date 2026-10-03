@@ -79,37 +79,49 @@ export function DynamicPlayerBackground({
     return getArtworkUrl(song.image, '500x500') || getArtworkUrl(song.image, '150x150') || ''
   }, [song, explicitArtworkUrl])
 
-  const songSeed = useMemo(() => {
-    if (!song) return 'default'
-    return `${song.id}-${song.name}`
-  }, [song])
+  const songId = song?.id || ''
+  const songName = song?.name || ''
 
-  // Try immediate cache lookup for instant zero-flash render
+  // Stable track key bound to both track ID and artwork URL
+  const trackKey = useMemo(() => {
+    if (!songId && !artworkUrl) return 'default'
+    return `${songId}::${artworkUrl}`
+  }, [songId, artworkUrl])
+
+  // Immediate cache lookup for zero-flash initial render
   const initialPalette = useMemo(() => {
-    return getCachedPalette(artworkUrl, songSeed) || DEFAULT_HEARTTUNE_PALETTE
-  }, [artworkUrl, songSeed])
+    return getCachedPalette(songId, artworkUrl) || DEFAULT_HEARTTUNE_PALETTE
+  }, [songId, artworkUrl])
 
   const [currentPalette, setCurrentPalette] = useState<PlayerPalette>(initialPalette)
   const [prevPalette, setPrevPalette] = useState<PlayerPalette | null>(null)
   const [isCrossfading, setIsCrossfading] = useState(false)
 
-  // Track active request to cancel/ignore stale extractions on rapid track skips
+  // Track request version to strictly prevent stale asynchronous extractions from overwriting newer tracks
+  const requestIdRef = useRef(0)
+  const activeSongIdRef = useRef<string>(songId)
   const activeExtractionRef = useRef<{ songId: string; cancelled: boolean }>({
-    songId: song?.id || '',
+    songId,
     cancelled: false,
   })
   const crossfadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    // Invalidate any in-flight extraction from previous track
-    activeExtractionRef.current.cancelled = true
-    const currentSongId = song?.id || ''
-    const currentSeed = songSeed
+    const currentSongId = songId
+    const currentArtworkUrl = artworkUrl
+    activeSongIdRef.current = currentSongId
 
+    // Invalidate any previous in-flight extraction
+    activeExtractionRef.current.cancelled = true
     const thisExtraction = { songId: currentSongId, cancelled: false }
     activeExtractionRef.current = thisExtraction
 
-    const applyNewPalette = (next: PlayerPalette) => {
+    const thisRequestId = ++requestIdRef.current
+
+    const applyNewPalette = (next: PlayerPalette, forSongId: string) => {
+      // Abort if track changed while resolving
+      if (activeSongIdRef.current !== forSongId) return
+
       setCurrentPalette((current) => {
         if (current === next) return current
         setPrevPalette(current)
@@ -121,27 +133,39 @@ export function DynamicPlayerBackground({
         }, 1000)
         return next
       })
+
+      if (typeof window !== 'undefined' && (window as unknown as { __HEARTTUNE_DEBUG_AURORA?: boolean }).__HEARTTUNE_DEBUG_AURORA) {
+        console.debug(`[HeartTune Aurora] Track: "${songName}" (${forSongId}) | Req #${thisRequestId} | Palette:`, next)
+      }
     }
 
-    // If cached, immediately apply palette without waiting
-    const cached = getCachedPalette(artworkUrl, currentSeed)
+    // 1. If already cached, apply immediately without delay
+    const cached = getCachedPalette(currentSongId, currentArtworkUrl)
     if (cached) {
-      applyNewPalette(cached)
+      applyNewPalette(cached, currentSongId)
       return
     }
 
-    // Extract asynchronously
+    // 2. Asynchronously extract palette from the active track's album artwork
     let isMounted = true
-    void extractArtworkPalette(artworkUrl, currentSeed).then((newPalette) => {
-      if (!isMounted || thisExtraction.cancelled) return
-      applyNewPalette(newPalette)
+    void extractArtworkPalette(currentArtworkUrl, currentSongId, songName).then((newPalette) => {
+      // Stale async result prevention:
+      // Discard if component unmounted, request cancelled, or a newer song request has been initiated
+      if (!isMounted || thisExtraction.cancelled || thisRequestId !== requestIdRef.current) {
+        return
+      }
+      if (activeSongIdRef.current !== currentSongId) {
+        return
+      }
+
+      applyNewPalette(newPalette, currentSongId)
     })
 
     return () => {
       isMounted = false
       thisExtraction.cancelled = true
     }
-  }, [artworkUrl, songSeed, song?.id])
+  }, [trackKey, songId, artworkUrl, songName])
 
   useEffect(() => {
     return () => {
@@ -151,7 +175,7 @@ export function DynamicPlayerBackground({
 
   return (
     <div className={`player-aurora-root ${className}`} aria-hidden="true">
-      {/* Previous layer fading out during crossfade */}
+      {/* Previous layer fading out during smooth 1000ms crossfade */}
       {isCrossfading && prevPalette && (
         <AuroraLayer palette={prevPalette} opacity={0} isExiting />
       )}
@@ -166,4 +190,5 @@ export function DynamicPlayerBackground({
     </div>
   )
 }
+
 export default DynamicPlayerBackground

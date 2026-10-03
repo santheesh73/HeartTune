@@ -13,6 +13,8 @@ import {
   rgbToHsl,
   hslToRgb,
   analyzeImagePixels,
+  getStablePaletteKey,
+  isPlaceholderArtwork,
 } from '../src/services/playerPaletteService.ts'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -115,6 +117,54 @@ test('Palette Cache: caches entries and provides quick zero-latency lookup', () 
   clearPaletteCache()
   assert.equal(getCachedPalette('https://test.com/art.jpg', 'seed1'), null)
 })
+
+test('Section 9 — Dark artwork with small chromatic area captures chromatic dominant colors, not monochrome', () => {
+  // Construct 48x48 RGBA pixel buffer (2304 pixels * 4 bytes = 9216 bytes)
+  const buffer = new Uint8ClampedArray(48 * 48 * 4)
+
+  // 90% near-black background pixels (e.g. RGB 10, 10, 10)
+  // 10% vibrant red logo pixels (e.g. RGB 240, 30, 30)
+  for (let i = 0; i < buffer.length; i += 4) {
+    const isRedPixel = i < buffer.length * 0.10
+    if (isRedPixel) {
+      buffer[i] = 240     // R
+      buffer[i + 1] = 30  // G
+      buffer[i + 2] = 30  // B
+      buffer[i + 3] = 255 // A
+    } else {
+      buffer[i] = 10      // R (near-black background)
+      buffer[i + 1] = 10  // G
+      buffer[i + 2] = 10  // B
+      buffer[i + 3] = 255 // A
+    }
+  }
+
+  const palette = analyzeImagePixels(buffer)
+  // Primary must be red-dominant (R channel highest)
+  const primParts = palette.primary.match(/\d+/g).map(Number)
+  assert.ok(primParts[0] > primParts[1] && primParts[0] > primParts[2], `primary color must be red-dominant, got ${palette.primary}`)
+  // Must NOT be the monochrome slate fallback
+  assert.notEqual(palette.primary, 'rgb(51, 65, 85)', 'Must not return generic monochrome slate for dark cover with red logo')
+})
+
+test('Section 3 & 4 — getStablePaletteKey binds both track identity and artwork identity', () => {
+  const keyA = getStablePaletteKey('song-1', 'https://cdn.example.com/art1.jpg')
+  const keyB = getStablePaletteKey('song-2', 'https://cdn.example.com/art1.jpg')
+  const keyC = getStablePaletteKey('song-1', 'https://cdn.example.com/art2.jpg')
+
+  assert.notEqual(keyA, keyB, 'Different songs with same artwork must have distinct cache keys')
+  assert.notEqual(keyA, keyC, 'Same song with updated artwork must have distinct cache keys')
+  assert.equal(keyA, 'song-1::https://cdn.example.com/art1.jpg')
+})
+
+test('Section 25 — isPlaceholderArtwork detects placeholders and default icons', () => {
+  assert.equal(isPlaceholderArtwork('/images/default-album.svg'), true)
+  assert.equal(isPlaceholderArtwork('/icons/icon-192.png'), true)
+  assert.equal(isPlaceholderArtwork(''), true)
+  assert.equal(isPlaceholderArtwork(null), true)
+  assert.equal(isPlaceholderArtwork('https://c.saavncdn.com/123/art-500x500.jpg'), false)
+})
+
 
 test('DynamicPlayerBackground component: implements multi-layer aurora and accessibility contracts', () => {
   const componentPath = path.join(ROOT, 'src', 'components', 'DynamicPlayerBackground.tsx')

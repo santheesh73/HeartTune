@@ -27,6 +27,18 @@ function imageResponse(
       'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
       'X-HeartTune-Artwork-Cache': cacheStatus,
+      'Access-Control-Allow-Origin': '*',
+    },
+  })
+}
+
+export function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': '*',
     },
   })
 }
