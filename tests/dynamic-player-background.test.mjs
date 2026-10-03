@@ -166,25 +166,30 @@ test('Section 25 — isPlaceholderArtwork detects placeholders and default icons
 })
 
 
-test('DynamicPlayerBackground component: implements multi-layer aurora and accessibility contracts', () => {
+test('DynamicPlayerBackground component: implements multi-layer wave architecture, continuous motion, and accessibility contracts', () => {
   const componentPath = path.join(ROOT, 'src', 'components', 'DynamicPlayerBackground.tsx')
   assert.ok(fs.existsSync(componentPath), 'DynamicPlayerBackground.tsx must exist')
   const src = fs.readFileSync(componentPath, 'utf8')
 
-  // Multi-layer aurora elements
+  // Multi-layer wave elements
   assert.match(src, /player-aurora-root/, 'root container rendered')
   assert.match(src, /player-aurora-base/, 'foundational dark base rendered')
-  assert.match(src, /player-aurora-primary/, 'primary dominant glow rendered')
-  assert.match(src, /player-aurora-secondary/, 'secondary offset glow rendered')
-  assert.match(src, /player-aurora-accent/, 'accent light beam rendered')
+  assert.match(src, /player-wave-stage/, 'persistent wave motion stage rendered')
+  assert.match(src, /player-aurora-primary/, 'primary dominant wave rendered')
+  assert.match(src, /player-aurora-secondary/, 'secondary offset wave rendered')
+  assert.match(src, /player-aurora-accent/, 'accent wave rendered')
   assert.match(src, /player-aurora-ribbon/, 'ambient ribbon wave rendered')
+  assert.match(src, /player-wave-path-primary/, 'primary wave SVG path rendered')
+  assert.match(src, /player-wave-path-secondary/, 'secondary wave SVG path rendered')
+  assert.match(src, /player-wave-path-accent/, 'accent wave SVG path rendered')
+  assert.match(src, /player-wave-path-ribbon/, 'ribbon wave SVG path rendered')
   assert.match(src, /player-aurora-vignette/, 'vignette overlay rendered')
   assert.match(src, /player-aurora-readability-overlay/, 'readability contrast overlay rendered')
 
   // Accessibility & transition
   assert.match(src, /aria-hidden="true"/, 'background is marked aria-hidden')
-  assert.match(src, /isCrossfading/, 'crossfade state managed between track changes')
   assert.match(src, /activeExtractionRef/, 'stale in-flight extractions cancelled on rapid skips')
+  assert.match(src, /player-wave-stop/, 'wave stops configured for smooth color morphing')
 })
 
 test('PlayerBar component: mounts DynamicPlayerBackground inside full-screen player', () => {
@@ -196,12 +201,14 @@ test('PlayerBar component: mounts DynamicPlayerBackground inside full-screen pla
   assert.doesNotMatch(src, /className="player-fullscreen-bg-image"/, 'Raw blurred artwork image removed from background')
 })
 
-test('CSS Architecture: index.css includes GPU-accelerated keyframe animations and reduced motion support', () => {
+test('CSS Architecture: index.css includes GPU-accelerated wave animations and reduced motion support', () => {
   const cssPath = path.join(ROOT, 'src', 'index.css')
   const css = fs.readFileSync(cssPath, 'utf8')
 
   assert.match(css, /\.player-aurora-root/, 'player-aurora-root defined')
-  assert.match(css, /\.player-aurora-glow/, 'player-aurora-glow defined with blur')
+  assert.match(css, /\.player-wave-stage/, 'player-wave-stage defined')
+  assert.match(css, /\.player-wave-svg/, 'player-wave-svg defined')
+  assert.match(css, /\.player-wave-stop/, 'player-wave-stop defined with transition')
   assert.match(css, /@keyframes auroraFloatPrimary/, 'auroraFloatPrimary keyframe animation defined')
   assert.match(css, /@keyframes auroraFloatSecondary/, 'auroraFloatSecondary keyframe animation defined')
   assert.match(css, /@keyframes auroraFloatAccent/, 'auroraFloatAccent keyframe animation defined')

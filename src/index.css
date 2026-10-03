@@ -965,7 +965,7 @@ input {
   z-index: 1200;
   display: flex;
   flex-direction: column;
-  background: var(--song-surface-strong, var(--bg-primary));
+  background: #07080c;
   color: white;
   height: 100vh;
   height: 100dvh;
@@ -989,8 +989,8 @@ input {
 }
 
 /* ==========================================================================
-   HeartTune Dynamic Player Aurora Background
-   Multi-layer organic flowing ambient glow with GPU hardware acceleration
+   HeartTune Dynamic Player Animated Wave Background
+   Continuous flowing organic wave / aurora light shapes driven by album artwork
    ========================================================================== */
 
 .player-aurora-root {
@@ -1004,95 +1004,105 @@ input {
   background: #07080c;
 }
 
-.player-aurora-layer-container {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  transition: opacity 1000ms cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: opacity;
-}
-
-.player-aurora-layer-container.is-exiting {
-  opacity: 0 !important;
-}
-
-.player-aurora-layer-container.is-active {
-  opacity: 1;
-}
-
 /* Layer 1: Foundational Dark Tinted Base */
 .player-aurora-base {
   position: absolute;
   inset: 0;
   background: var(--aurora-dark-base, #07090e);
-  transition: background 1200ms ease;
+  transition: background 1200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Base style for all glowing aurora fields */
+/* Persistent Stage for all wave layers */
+.player-wave-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Base class for wave containers and legacy glow elements */
+.player-wave,
 .player-aurora-glow {
   position: absolute;
-  border-radius: 50%;
   pointer-events: none;
   will-change: transform;
-  filter: blur(65px);
 }
 
-/* Layer 2: Primary dominant color radial glow */
+/* SVG container for scalable organic wave geometry */
+.player-wave-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* Wave Path: broad flowing liquid light curve */
+.player-wave-path {
+  transform-origin: center center;
+}
+
+/* Smooth color morphing on SVG gradient stops */
+.player-wave-stop {
+  transition: stop-color 1100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Wave 1: Primary Dominant Wave (Upper-Left & Canopy Sweep) */
 .player-aurora-primary {
-  width: min(100vw, 750px);
-  height: min(100vw, 750px);
-  top: -8%;
-  left: 50%;
-  transform: translate3d(-50%, 0, 0);
-  background: radial-gradient(circle at 50% 50%, var(--aurora-ambient-glow, rgba(24, 76, 170, 0.65)) 0%, transparent 70%);
-  animation: auroraFloatPrimary 18s ease-in-out infinite alternate;
+  width: min(150vw, 1100px);
+  height: min(90vh, 700px);
+  top: -12%;
+  left: -15%;
+  filter: blur(48px);
+  animation: auroraFloatPrimary 15s ease-in-out infinite alternate;
 }
 
-/* Layer 3: Secondary offset color radial glow */
+/* Wave 2: Secondary Offset Wave (Upper-Right & Mid-Right Flow) */
 .player-aurora-secondary {
-  width: min(90vw, 650px);
-  height: min(90vw, 650px);
-  bottom: 0%;
-  right: -10%;
-  transform: translate3d(0, 0, 0);
-  background: radial-gradient(circle at 50% 50%, var(--aurora-secondary-glow, rgba(6, 182, 212, 0.55)) 0%, transparent 68%);
-  animation: auroraFloatSecondary 22s ease-in-out infinite alternate;
+  width: min(140vw, 1000px);
+  height: min(95vh, 750px);
+  top: 5%;
+  right: -20%;
+  filter: blur(52px);
+  animation: auroraFloatSecondary 19s ease-in-out infinite alternate;
 }
 
-/* Layer 4: Accent light stream */
+/* Wave 3: Accent Wave (Lower-Left & Bottom Sweep) */
 .player-aurora-accent {
-  width: min(95vw, 680px);
-  height: min(65vw, 480px);
-  top: 30%;
-  left: -20%;
-  border-radius: 40% 60% 60% 40% / 50% 50% 50% 50%;
-  background: radial-gradient(ellipse at center, var(--aurora-accent-glow, rgba(147, 51, 234, 0.58)) 0%, transparent 65%);
-  animation: auroraFloatAccent 16s ease-in-out infinite alternate;
+  width: min(145vw, 1050px);
+  height: min(85vh, 650px);
+  bottom: -12%;
+  left: -15%;
+  filter: blur(42px);
+  animation: auroraFloatAccent 23s ease-in-out infinite alternate;
 }
 
-/* Layer 5: Fluid curved ambient ribbon wave */
+/* Wave 4: Tertiary / Supporting Ribbon Wave (Diagonal Cross-Current) */
 .player-aurora-ribbon {
-  width: min(110vw, 850px);
-  height: min(50vw, 400px);
-  bottom: 18%;
-  left: 15%;
-  border-radius: 60% 40% 50% 50% / 40% 50% 60% 50%;
-  background: radial-gradient(ellipse at 50% 50%, var(--aurora-ribbon-glow, rgba(236, 72, 153, 0.42)) 0%, transparent 70%);
-  animation: auroraFloatRibbon 20s ease-in-out infinite alternate;
+  width: min(160vw, 1200px);
+  height: min(90vh, 720px);
+  bottom: -8%;
+  right: -18%;
+  filter: blur(58px);
+  animation: auroraFloatRibbon 27s ease-in-out infinite alternate;
 }
 
-/* Vignette overlay: softly clears the center for the artwork without extinguishing ambient colors */
+/* Vignette overlay: softly protects the center album artwork while keeping surrounding wave light vibrant */
 .player-aurora-vignette {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: radial-gradient(ellipse 95% 85% at 50% 36%, transparent 35%, rgba(6, 7, 10, 0.25) 75%, rgba(5, 6, 9, 0.70) 100%);
+  background: radial-gradient(
+    ellipse 75% 65% at 50% 38%,
+    rgba(6, 8, 12, 0.35) 0%,
+    rgba(6, 8, 12, 0.15) 50%,
+    transparent 85%
+  );
 }
 
-/* Readability overlay: subtle backdrop blur and linear darkness preserving UI contrast */
+/* Readability overlay: subtle top & bottom gradient preserving status bar and player controls contrast */
 .player-aurora-readability-overlay {
   position: absolute;
   inset: 0;
@@ -1100,25 +1110,26 @@ input {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(6, 7, 10, 0.35) 0%,
-    transparent 20%,
-    transparent 65%,
-    rgba(5, 6, 9, 0.65) 100%
+    rgba(5, 7, 10, 0.45) 0%,
+    transparent 18%,
+    transparent 70%,
+    rgba(4, 5, 8, 0.70) 100%
   );
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
-/* Slow, organic GPU keyframe animations */
+/* Slow, organic GPU keyframe animations for each independent wave */
 @keyframes auroraFloatPrimary {
   0% {
-    transform: translate3d(-50%, 0, 0) scale(1) rotate(0deg);
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
-  50% {
-    transform: translate3d(-46%, 6%, 0) scale(1.08) rotate(4deg);
+  33% {
+    transform: translate3d(5%, 4%, 0) scale(1.05, 0.97) rotate(2.5deg);
+  }
+  66% {
+    transform: translate3d(-3%, 7%, 0) scale(0.97, 1.04) rotate(-2deg);
   }
   100% {
-    transform: translate3d(-54%, -3%, 0) scale(0.96) rotate(-3deg);
+    transform: translate3d(2%, -3%, 0) scale(1.03, 0.98) rotate(1.5deg);
   }
 }
 
@@ -1126,11 +1137,14 @@ input {
   0% {
     transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
-  50% {
-    transform: translate3d(-8%, -6%, 0) scale(1.10) rotate(-5deg);
+  33% {
+    transform: translate3d(-6%, -5%, 0) scale(1.04, 1.02) rotate(-3.5deg);
+  }
+  66% {
+    transform: translate3d(-2%, 6%, 0) scale(0.96, 0.95) rotate(2.5deg);
   }
   100% {
-    transform: translate3d(4%, 4%, 0) scale(0.95) rotate(3deg);
+    transform: translate3d(4%, 3%, 0) scale(1.03, 1.05) rotate(-1.5deg);
   }
 }
 
@@ -1138,11 +1152,14 @@ input {
   0% {
     transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
-  50% {
-    transform: translate3d(8%, -5%, 0) scale(1.06) rotate(6deg);
+  33% {
+    transform: translate3d(7%, -5%, 0) scale(1.03, 0.98) rotate(3deg);
+  }
+  66% {
+    transform: translate3d(2%, -8%, 0) scale(0.98, 1.03) rotate(-2.5deg);
   }
   100% {
-    transform: translate3d(-4%, 6%, 0) scale(0.98) rotate(-4deg);
+    transform: translate3d(-5%, 4%, 0) scale(1.05, 0.97) rotate(1.8deg);
   }
 }
 
@@ -1150,26 +1167,31 @@ input {
   0% {
     transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
-  50% {
-    transform: translate3d(-6%, 8%, 0) scale(1.12) rotate(-8deg);
+  33% {
+    transform: translate3d(-5%, 6%, 0) scale(1.06, 0.95) rotate(-4deg);
+  }
+  66% {
+    transform: translate3d(6%, -4%, 0) scale(0.95, 1.05) rotate(3deg);
   }
   100% {
-    transform: translate3d(6%, -4%, 0) scale(0.94) rotate(5deg);
+    transform: translate3d(-3%, -5%, 0) scale(1.02, 0.98) rotate(-2deg);
   }
 }
 
-/* Reduced Motion: Disables heavy animation, keeps static vibrant aurora field */
+/* Reduced Motion: Disables wave keyframe motion, maintains static artwork-derived ambient field */
 @media (prefers-reduced-motion: reduce) {
   .player-aurora-primary,
   .player-aurora-secondary,
   .player-aurora-accent,
-  .player-aurora-ribbon {
+  .player-aurora-ribbon,
+  .player-wave {
     animation: none !important;
     transform: none !important;
   }
 
-  .player-aurora-layer-container {
-    transition: opacity 300ms ease !important;
+  .player-wave-stop,
+  .player-aurora-base {
+    transition-duration: 300ms !important;
   }
 }
 

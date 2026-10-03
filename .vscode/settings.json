@@ -1,5 +1,8 @@
 {
   "vscode-edge-devtools.webhint": false,
+  "webhint.enable": false,
+  "html.validate.scripts": false,
+  "html.validate.styles": false,
   "mssql.intelliSense.enableErrorChecking": false,
   "mssql.intelliSense.enableIntelliSense": false,
   "mssql.format.showParseErrorNotification": false,
