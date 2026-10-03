@@ -7,6 +7,13 @@
     "node": ">=20.9.0",
     "npm": ">=10.0.0"
   },
+  "browserslist": [
+    "defaults",
+    "chrome >= 121",
+    "safari >= 17",
+    "firefox >= 120",
+    "not dead"
+  ],
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
     "build": "next build",

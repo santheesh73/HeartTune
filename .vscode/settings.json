@@ -1,9 +1,15 @@
 {
+  "vscode-edge-devtools.webhint": false,
+  "mssql.intelliSense.enableErrorChecking": false,
+  "mssql.intelliSense.enableIntelliSense": false,
+  "mssql.format.showParseErrorNotification": false,
+  "css.validate": false,
   "css.lint.unknownAtRules": "ignore",
   "css.lint.vendorPrefix": "ignore",
   "github-actions.workflows.pinnedVersionWarning": false,
   "files.associations": {
     "**/supabase/**/*.sql": "pgsql",
+    "**/*.sql": "pgsql",
     "**/.github/workflows/**/*.yml": "yaml",
     "**/.github/workflows/**/*.yaml": "yaml",
     "**/.github/workflows/*.yml": "yaml",
