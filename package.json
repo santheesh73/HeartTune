@@ -8,9 +8,10 @@
     "npm": ">=10.0.0"
   },
   "browserslist": [
-    "defaults",
     "chrome >= 121",
-    "safari >= 17",
+    "edge >= 121",
+    "safari >= 17.2",
+    "ios_saf >= 17.2",
     "firefox >= 120",
     "not dead"
   ],
