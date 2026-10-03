@@ -1022,6 +1022,17 @@ input {
   pointer-events: none;
 }
 
+/* Living deforming wave field canvas */
+.player-wave-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
 /* Base class for wave containers and legacy glow elements */
 .player-wave,
 .player-aurora-glow {

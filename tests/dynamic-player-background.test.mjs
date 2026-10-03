@@ -175,6 +175,7 @@ test('DynamicPlayerBackground component: implements multi-layer wave architectur
   assert.match(src, /player-aurora-root/, 'root container rendered')
   assert.match(src, /player-aurora-base/, 'foundational dark base rendered')
   assert.match(src, /player-wave-stage/, 'persistent wave motion stage rendered')
+  assert.match(src, /player-wave-canvas/, 'active deforming wave field canvas rendered')
   assert.match(src, /player-aurora-primary/, 'primary dominant wave rendered')
   assert.match(src, /player-aurora-secondary/, 'secondary offset wave rendered')
   assert.match(src, /player-aurora-accent/, 'accent wave rendered')
@@ -209,6 +210,7 @@ test('CSS Architecture: index.css includes GPU-accelerated wave animations and r
 
   assert.match(css, /\.player-aurora-root/, 'player-aurora-root defined')
   assert.match(css, /\.player-wave-stage/, 'player-wave-stage defined')
+  assert.match(css, /\.player-wave-canvas/, 'player-wave-canvas defined for hardware accelerated field')
   assert.match(css, /\.player-wave-svg/, 'player-wave-svg defined')
   assert.match(css, /\.player-wave-crest/, 'player-wave-crest defined with radiant drop shadow')
   assert.match(css, /\.player-wave-body/, 'player-wave-body defined with silky light filter')
