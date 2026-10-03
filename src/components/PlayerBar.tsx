@@ -27,6 +27,7 @@ import { subscribeOpenQueue } from '../utils/queueToast'
 import type { Song } from '../types'
 import SongArtwork from './SongArtwork'
 import SortableQueueList from './SortableQueueList'
+import DynamicPlayerBackground from './DynamicPlayerBackground'
 
 const DEFAULT_THEME: SongTheme = {
   accent: 'rgb(225, 29, 72)',
@@ -457,18 +458,7 @@ export default function PlayerBar() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             >
               <div className="player-fullscreen-bg" aria-hidden="true">
-                <div className="player-fullscreen-backdrop-mesh" />
-                <div className="player-fullscreen-ambient-orb player-fullscreen-orb-1" />
-                <div className="player-fullscreen-ambient-orb player-fullscreen-orb-2" />
-                <SongArtwork
-                  images={currentSong.image}
-                  alt=""
-                  className="player-fullscreen-bg-image"
-                  size="500x500"
-                  loading="eager"
-                  songId={currentSong.id}
-                />
-                <div className="player-fullscreen-overlay" />
+                <DynamicPlayerBackground song={currentSong} />
               </div>
 
               <div className="player-fullscreen-content-wrapper w-full flex flex-col justify-between">

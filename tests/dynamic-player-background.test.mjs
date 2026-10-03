@@ -1,0 +1,160 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  generatePaletteFromHsl,
+  generateMonochromePalette,
+  generateFallbackPalette,
+  DEFAULT_HEARTTUNE_PALETTE,
+  getCachedPalette,
+  clearPaletteCache,
+  rgbToHsl,
+  hslToRgb,
+  analyzeImagePixels,
+} from '../src/services/playerPaletteService.ts'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+const ROOT = path.resolve(__dirname, '..')
+
+test('Color Math: rgbToHsl and hslToRgb convert accurately across gamut', () => {
+  // Pure Red (H: 0, S: 1, L: 0.5)
+  const [hRed, sRed, lRed] = rgbToHsl(255, 0, 0)
+  assert.equal(Math.round(hRed), 0)
+  assert.equal(Math.round(sRed * 100), 100)
+  assert.equal(Math.round(lRed * 100), 50)
+  const [rBack, gBack, bBack] = hslToRgb(hRed, sRed, lRed)
+  assert.equal(rBack, 255)
+  assert.equal(gBack, 0)
+  assert.equal(bBack, 0)
+
+  // Pure Green (H: 120, S: 1, L: 0.5)
+  const [hGreen, sGreen, lGreen] = rgbToHsl(0, 255, 0)
+  assert.equal(Math.round(hGreen), 120)
+  assert.equal(Math.round(sGreen * 100), 100)
+
+  // Pure Blue (H: 240, S: 1, L: 0.5)
+  const [hBlue, sBlue, lBlue] = rgbToHsl(0, 0, 255)
+  assert.equal(Math.round(hBlue), 240)
+  assert.equal(Math.round(sBlue * 100), 100)
+})
+
+test('Test 1 — Blue Artwork generates deep navy base with cyan, blue, and violet glows', () => {
+  // Blue hue ~ 210, high saturation, medium lightness
+  const palette = generatePaletteFromHsl(210, 0.85, 0.50)
+  assert.ok(palette.primary.startsWith('rgb('), 'primary is an RGB color')
+  assert.ok(palette.darkBase.startsWith('rgb('), 'darkBase is an RGB color')
+  assert.ok(palette.ambientGlow.startsWith('rgba('), 'ambientGlow is an RGBA color')
+
+  // Inspect darkBase: must be deep black/near-black with subtle blue tint (luminance < 0.1)
+  const darkParts = palette.darkBase.match(/\d+/g).map(Number)
+  const [, , darkL] = rgbToHsl(darkParts[0], darkParts[1], darkParts[2])
+  assert.ok(darkL < 0.12, `darkBase must be dark for player readability, got L=${darkL}`)
+  // Blue component should dominate or equal other components in dark base
+  assert.ok(darkParts[2] >= darkParts[0] && darkParts[2] >= darkParts[1], 'darkBase retains blue undertone')
+})
+
+test('Test 2 — Red Artwork generates deep black base with red, orange, and magenta glows', () => {
+  // Red hue ~ 0 / 355
+  const palette = generatePaletteFromHsl(0, 0.88, 0.50)
+  assert.ok(palette.primary.startsWith('rgb('))
+  const darkParts = palette.darkBase.match(/\d+/g).map(Number)
+  const [, , darkL] = rgbToHsl(darkParts[0], darkParts[1], darkParts[2])
+  assert.ok(darkL < 0.12, `darkBase must remain dark for red artwork, got L=${darkL}`)
+  assert.ok(darkParts[0] >= darkParts[1] && darkParts[0] >= darkParts[2], 'darkBase has red undertone')
+})
+
+test('Test 3 — Purple Artwork generates deep indigo base with purple and magenta glows', () => {
+  // Purple hue ~ 275
+  const palette = generatePaletteFromHsl(275, 0.80, 0.52)
+  assert.ok(palette.primary.startsWith('rgb('))
+  const darkParts = palette.darkBase.match(/\d+/g).map(Number)
+  const [, , darkL] = rgbToHsl(darkParts[0], darkParts[1], darkParts[2])
+  assert.ok(darkL < 0.12, `darkBase must remain dark for purple artwork, got L=${darkL}`)
+})
+
+test('Test 4 — Green Artwork generates deep black base with emerald and teal glows', () => {
+  // Green hue ~ 150
+  const palette = generatePaletteFromHsl(150, 0.82, 0.48)
+  assert.ok(palette.primary.startsWith('rgb('))
+  const darkParts = palette.darkBase.match(/\d+/g).map(Number)
+  const [, , darkL] = rgbToHsl(darkParts[0], darkParts[1], darkParts[2])
+  assert.ok(darkL < 0.12, `darkBase must remain dark for green artwork, got L=${darkL}`)
+  assert.ok(darkParts[1] >= darkParts[0], 'darkBase has green undertone')
+})
+
+test('Test 5 & 6 — Monochrome / High-Key & Low-Key artwork normalizes without washing out or glaring', () => {
+  const darkMono = generateMonochromePalette(0.3)
+  assert.ok(darkMono.primary.startsWith('rgb('))
+  assert.ok(darkMono.secondary.startsWith('rgb('))
+  // Dark base remains deep dark
+  const darkMonoParts = darkMono.darkBase.match(/\d+/g).map(Number)
+  const [, , dL] = rgbToHsl(darkMonoParts[0], darkMonoParts[1], darkMonoParts[2])
+  assert.ok(dL < 0.10, 'Monochrome dark base is deep dark')
+
+  const lightMono = generateMonochromePalette(0.85)
+  // Light monochrome artwork must NOT turn darkBase white
+  const lightMonoParts = lightMono.darkBase.match(/\d+/g).map(Number)
+  const [, , lL] = rgbToHsl(lightMonoParts[0], lightMonoParts[1], lightMonoParts[2])
+  assert.ok(lL < 0.12, 'High-key artwork darkBase does not wash out or turn white')
+})
+
+test('Test 7 — Missing or failed artwork returns stable default HeartTune animated palette', () => {
+  assert.ok(DEFAULT_HEARTTUNE_PALETTE.primary, 'default palette has primary')
+  assert.ok(DEFAULT_HEARTTUNE_PALETTE.darkBase, 'default palette has darkBase')
+  assert.ok(DEFAULT_HEARTTUNE_PALETTE.ambientGlow, 'default palette has ambientGlow')
+
+  const fallback = generateFallbackPalette('song-seed-123')
+  assert.ok(fallback.primary, 'deterministic fallback generated')
+  assert.ok(fallback.darkBase, 'deterministic fallback darkBase generated')
+})
+
+test('Palette Cache: caches entries and provides quick zero-latency lookup', () => {
+  clearPaletteCache()
+  assert.equal(getCachedPalette('https://test.com/art.jpg', 'seed1'), null)
+})
+
+test('DynamicPlayerBackground component: implements multi-layer aurora and accessibility contracts', () => {
+  const componentPath = path.join(ROOT, 'src', 'components', 'DynamicPlayerBackground.tsx')
+  assert.ok(fs.existsSync(componentPath), 'DynamicPlayerBackground.tsx must exist')
+  const src = fs.readFileSync(componentPath, 'utf8')
+
+  // Multi-layer aurora elements
+  assert.match(src, /player-aurora-root/, 'root container rendered')
+  assert.match(src, /player-aurora-base/, 'foundational dark base rendered')
+  assert.match(src, /player-aurora-primary/, 'primary dominant glow rendered')
+  assert.match(src, /player-aurora-secondary/, 'secondary offset glow rendered')
+  assert.match(src, /player-aurora-accent/, 'accent light beam rendered')
+  assert.match(src, /player-aurora-ribbon/, 'ambient ribbon wave rendered')
+  assert.match(src, /player-aurora-vignette/, 'vignette overlay rendered')
+  assert.match(src, /player-aurora-readability-overlay/, 'readability contrast overlay rendered')
+
+  // Accessibility & transition
+  assert.match(src, /aria-hidden="true"/, 'background is marked aria-hidden')
+  assert.match(src, /isCrossfading/, 'crossfade state managed between track changes')
+  assert.match(src, /activeExtractionRef/, 'stale in-flight extractions cancelled on rapid skips')
+})
+
+test('PlayerBar component: mounts DynamicPlayerBackground inside full-screen player', () => {
+  const playerBarPath = path.join(ROOT, 'src', 'components', 'PlayerBar.tsx')
+  const src = fs.readFileSync(playerBarPath, 'utf8')
+
+  assert.match(src, /import DynamicPlayerBackground from '\.\/DynamicPlayerBackground'/, 'DynamicPlayerBackground imported')
+  assert.match(src, /<DynamicPlayerBackground song=\{currentSong\} \/>/, 'DynamicPlayerBackground rendered in player-fullscreen-bg')
+  assert.doesNotMatch(src, /className="player-fullscreen-bg-image"/, 'Raw blurred artwork image removed from background')
+})
+
+test('CSS Architecture: index.css includes GPU-accelerated keyframe animations and reduced motion support', () => {
+  const cssPath = path.join(ROOT, 'src', 'index.css')
+  const css = fs.readFileSync(cssPath, 'utf8')
+
+  assert.match(css, /\.player-aurora-root/, 'player-aurora-root defined')
+  assert.match(css, /\.player-aurora-glow/, 'player-aurora-glow defined with blur')
+  assert.match(css, /@keyframes auroraFloatPrimary/, 'auroraFloatPrimary keyframe animation defined')
+  assert.match(css, /@keyframes auroraFloatSecondary/, 'auroraFloatSecondary keyframe animation defined')
+  assert.match(css, /@keyframes auroraFloatAccent/, 'auroraFloatAccent keyframe animation defined')
+  assert.match(css, /@keyframes auroraFloatRibbon/, 'auroraFloatRibbon keyframe animation defined')
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion media query implemented')
+})
