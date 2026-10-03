@@ -920,39 +920,6 @@ export default function Search() {
                 </div>
               )}
 
-              {/* Artists Section */}
-              {artists.length > 0 && (
-                <section className="search-section">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                    <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-                      Artists
-                    </h2>
-                    {artists.length > 6 && (
-                      <button
-                        type="button"
-                        className="search-see-all-btn"
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'var(--text-muted)',
-                          fontSize: '0.85rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                        onClick={() => setActiveTab('artists')}
-                      >
-                        See all ({artists.length})
-                      </button>
-                    )}
-                  </div>
-                  <div className="artists-grid">
-                    {artists.slice(0, 6).map((artist, i) => (
-                      <ArtistCard key={artist.id || `artist-${i}`} artist={artist} index={i} />
-                    ))}
-                  </div>
-                </section>
-              )}
-
               {/* Albums Section */}
               {albums.length > 0 && (
                 <section className="search-section">
