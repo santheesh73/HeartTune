@@ -166,33 +166,29 @@ test('Section 25 — isPlaceholderArtwork detects placeholders and default icons
 })
 
 
-test('DynamicPlayerBackground component: implements multi-layer wave architecture, continuous motion, and accessibility contracts', () => {
+test('DynamicPlayerBackground component: implements song card theme architecture and accessibility contracts without wave animation', () => {
   const componentPath = path.join(ROOT, 'src', 'components', 'DynamicPlayerBackground.tsx')
   assert.ok(fs.existsSync(componentPath), 'DynamicPlayerBackground.tsx must exist')
   const src = fs.readFileSync(componentPath, 'utf8')
 
-  // Multi-layer wave elements
-  assert.match(src, /player-aurora-root/, 'root container rendered')
-  assert.match(src, /player-aurora-base/, 'foundational dark base rendered')
-  assert.match(src, /player-wave-stage/, 'persistent wave motion stage rendered')
-  assert.match(src, /player-wave-canvas/, 'active deforming wave field canvas rendered')
-  assert.match(src, /player-aurora-primary/, 'primary dominant wave rendered')
-  assert.match(src, /player-aurora-secondary/, 'secondary offset wave rendered')
-  assert.match(src, /player-aurora-accent/, 'accent wave rendered')
-  assert.match(src, /player-aurora-ribbon/, 'ambient ribbon wave rendered')
-  assert.match(src, /player-wave-path-primary/, 'primary wave SVG path rendered')
-  assert.match(src, /player-wave-path-secondary/, 'secondary wave SVG path rendered')
-  assert.match(src, /player-wave-path-accent/, 'accent wave SVG path rendered')
-  assert.match(src, /player-wave-path-ribbon/, 'ribbon wave SVG path rendered')
-  assert.match(src, /player-wave-crest/, 'luminous wave crest contour rendered')
-  assert.match(src, /player-wave-body/, 'silky wave body curtain rendered')
-  assert.match(src, /player-aurora-vignette/, 'vignette overlay rendered')
-  assert.match(src, /player-aurora-readability-overlay/, 'readability contrast overlay rendered')
+  // Song card theme elements
+  assert.match(src, /player-song-theme-bg/, 'root container rendered')
+  assert.match(src, /player-fullscreen-base/, 'foundational dark base rendered')
+  assert.match(src, /player-fullscreen-backdrop-mesh/, 'backdrop mesh rendered')
+  assert.match(src, /player-fullscreen-overlay/, 'overlay rendered')
+
+  // Song card theme variables bound
+  assert.match(src, /--song-accent/, 'song accent bound')
+  assert.match(src, /--song-surface-strong/, 'song surface strong bound')
+  assert.match(src, /--song-secondary-glow/, 'song secondary glow bound')
+
+  // Zero animation & no canvas loop
+  assert.doesNotMatch(src, /requestAnimationFrame/, 'no requestAnimationFrame loop running')
+  assert.doesNotMatch(src, /<canvas/, 'no wave canvas element')
+  assert.doesNotMatch(src, /player-wave-crest/, 'no wave crest SVG rendered')
 
   // Accessibility & transition
   assert.match(src, /aria-hidden="true"/, 'background is marked aria-hidden')
-  assert.match(src, /activeExtractionRef/, 'stale in-flight extractions cancelled on rapid skips')
-  assert.match(src, /player-wave-stop/, 'wave stops configured for smooth color morphing')
 })
 
 test('PlayerBar component: mounts DynamicPlayerBackground inside full-screen player', () => {
@@ -204,20 +200,19 @@ test('PlayerBar component: mounts DynamicPlayerBackground inside full-screen pla
   assert.doesNotMatch(src, /className="player-fullscreen-bg-image"/, 'Raw blurred artwork image removed from background')
 })
 
-test('CSS Architecture: index.css includes GPU-accelerated wave animations and reduced motion support', () => {
+test('CSS Architecture: index.css includes static song card theme player background and no wave animations', () => {
   const cssPath = path.join(ROOT, 'src', 'index.css')
   const css = fs.readFileSync(cssPath, 'utf8')
 
-  assert.match(css, /\.player-aurora-root/, 'player-aurora-root defined')
-  assert.match(css, /\.player-wave-stage/, 'player-wave-stage defined')
-  assert.match(css, /\.player-wave-canvas/, 'player-wave-canvas defined for hardware accelerated field')
-  assert.match(css, /\.player-wave-svg/, 'player-wave-svg defined')
-  assert.match(css, /\.player-wave-crest/, 'player-wave-crest defined with radiant drop shadow')
-  assert.match(css, /\.player-wave-body/, 'player-wave-body defined with silky light filter')
-  assert.match(css, /\.player-wave-stop/, 'player-wave-stop defined with transition')
-  assert.match(css, /@keyframes auroraFloatPrimary/, 'auroraFloatPrimary keyframe animation defined')
-  assert.match(css, /@keyframes auroraFloatSecondary/, 'auroraFloatSecondary keyframe animation defined')
-  assert.match(css, /@keyframes auroraFloatAccent/, 'auroraFloatAccent keyframe animation defined')
-  assert.match(css, /@keyframes auroraFloatRibbon/, 'auroraFloatRibbon keyframe animation defined')
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, 'reduced-motion media query implemented')
+  assert.match(css, /\.player-fullscreen\s*\{[^}]*--song-surface-strong/, 'player-fullscreen bound to song-surface-strong')
+  assert.match(css, /\.player-fullscreen-bg\s*\{[^}]*--song-surface-strong/, 'player-fullscreen-bg bound to song-surface-strong')
+  assert.match(css, /\.player-song-theme-bg/, 'player-song-theme-bg defined')
+  assert.match(css, /\.player-fullscreen-backdrop-mesh/, 'player-fullscreen-backdrop-mesh defined with song theme variables')
+  assert.match(css, /\.player-fullscreen-overlay/, 'player-fullscreen-overlay defined')
+
+  // Wave animations removed
+  assert.doesNotMatch(css, /@keyframes auroraFloatPrimary/, 'auroraFloatPrimary keyframe animation removed')
+  assert.doesNotMatch(css, /@keyframes auroraFloatSecondary/, 'auroraFloatSecondary keyframe animation removed')
+  assert.doesNotMatch(css, /@keyframes auroraFloatAccent/, 'auroraFloatAccent keyframe animation removed')
+  assert.doesNotMatch(css, /@keyframes auroraFloatRibbon/, 'auroraFloatRibbon keyframe animation removed')
 })

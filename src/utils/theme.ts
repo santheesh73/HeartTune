@@ -152,10 +152,46 @@ export function fallbackTheme(seed: string): SongTheme {
 }
 
 async function tryLoadImage(src: string): Promise<HTMLImageElement> {
+  // Method 1: Try fetch + blob URL (completely prevents canvas tainting)
+  try {
+    const res = await fetch(src, { mode: 'cors', credentials: 'omit' })
+    if (res.ok) {
+      const blob = await res.blob()
+      if (blob.type.startsWith('image/')) {
+        return await new Promise<HTMLImageElement>((resolve, reject) => {
+          const img = new Image()
+          const objectUrl = URL.createObjectURL(blob)
+          img.onload = () => {
+            URL.revokeObjectURL(objectUrl)
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              resolve(img)
+            } else {
+              reject(new Error('Zero dimension image'))
+            }
+          }
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl)
+            reject(new Error(`Failed to decode blob for ${src}`))
+          }
+          img.src = objectUrl
+        })
+      }
+    }
+  } catch {
+    // If fetch failed, proceed to standard HTMLImageElement fallback
+  }
+
+  // Method 2: Standard crossOrigin HTMLImageElement
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve(img)
+      } else {
+        reject(new Error(`Zero dimension image from ${src}`))
+      }
+    }
     img.onerror = () => reject(new Error(`Failed to load ${src}`))
     img.src = src
   })
@@ -170,13 +206,13 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
 
   let loadedImg: HTMLImageElement | null = null
 
-  // Candidate sources in order of preference
+  // Candidate sources in order of preference (same-origin proxy first to prevent canvas tainting)
   const candidates: string[] = []
-  if (imageUrl) candidates.push(imageUrl)
   const proxy = proxyArtworkUrl(imageUrl)
-  if (proxy && proxy !== imageUrl) candidates.push(proxy)
+  if (proxy) candidates.push(proxy)
   const mirror = mirrorArtworkUrl(imageUrl, '150x150')
   if (mirror && mirror !== imageUrl) candidates.push(mirror)
+  if (imageUrl) candidates.push(imageUrl)
 
   for (const candidate of candidates) {
     try {
