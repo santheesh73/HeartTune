@@ -142,7 +142,7 @@ test('PlayerBar component: mounts DynamicPlayerBackground inside full-screen pla
   const src = fs.readFileSync(playerBarPath, 'utf8')
 
   assert.match(src, /import DynamicPlayerBackground from '\.\/DynamicPlayerBackground'/, 'DynamicPlayerBackground imported')
-  assert.match(src, /<DynamicPlayerBackground song=\{currentSong\} \/>/, 'DynamicPlayerBackground rendered in player-fullscreen-bg')
+  assert.match(src, /<DynamicPlayerBackground\s+song=\{currentSong\}/, 'DynamicPlayerBackground rendered in player-fullscreen-bg')
   assert.doesNotMatch(src, /className="player-fullscreen-bg-image"/, 'Raw blurred artwork image removed from background')
 })
 

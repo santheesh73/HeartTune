@@ -12,6 +12,7 @@ import {
 
 interface DynamicPlayerBackgroundProps {
   song?: Song | null
+  artworkUrl?: string
   className?: string
 }
 
@@ -67,11 +68,16 @@ function AuroraLayer({ palette, opacity = 1, isExiting = false }: AuroraLayerPro
   )
 }
 
-export function DynamicPlayerBackground({ song, className = '' }: DynamicPlayerBackgroundProps) {
+export function DynamicPlayerBackground({
+  song,
+  artworkUrl: explicitArtworkUrl,
+  className = '',
+}: DynamicPlayerBackgroundProps) {
   const artworkUrl = useMemo(() => {
+    if (explicitArtworkUrl) return explicitArtworkUrl
     if (!song) return ''
-    return getArtworkUrl(song.image, '500x500') || ''
-  }, [song])
+    return getArtworkUrl(song.image, '500x500') || getArtworkUrl(song.image, '150x150') || ''
+  }, [song, explicitArtworkUrl])
 
   const songSeed = useMemo(() => {
     if (!song) return 'default'

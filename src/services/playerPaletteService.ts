@@ -12,6 +12,26 @@
  * - Graceful fallback to HeartTune signature aurora palette
  */
 
+function getSaavnProxyCandidate(url: string): string | null {
+  if (url && (url.includes('c.saavncdn.com') || url.includes('saavn'))) {
+    return `/api/artwork?v=5&url=${encodeURIComponent(url)}`
+  }
+  return null
+}
+
+function getSaavnMirrorCandidate(url: string): string | null {
+  if (url && (url.includes('c.saavncdn.com') || url.includes('saavn'))) {
+    try {
+      const parsed = new URL(url)
+      return `https://wsrv.nl/?url=${encodeURIComponent(`${parsed.host}${parsed.pathname}`)}&w=150&h=150&fit=cover&output=webp`
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+
 export interface PlayerPalette {
   primary: string        // CSS RGB string, e.g. "rgb(30, 64, 175)"
   secondary: string      // CSS RGB string, e.g. "rgb(6, 182, 212)"
@@ -26,15 +46,15 @@ export interface PlayerPalette {
 }
 
 export const DEFAULT_HEARTTUNE_PALETTE: PlayerPalette = {
-  primary: 'rgb(30, 58, 138)',       // Deep navy blue
-  secondary: 'rgb(14, 165, 233)',    // Cyan / sky
-  accent: 'rgb(124, 58, 237)',       // Violet
-  tertiary: 'rgb(219, 39, 119)',     // Subtle magenta
-  darkBase: 'rgb(7, 9, 14)',         // Deep dark foundation
-  ambientGlow: 'rgba(30, 58, 138, 0.42)',
-  secondaryGlow: 'rgba(14, 165, 233, 0.30)',
-  accentGlow: 'rgba(124, 58, 237, 0.35)',
-  ribbonGlow: 'rgba(219, 39, 119, 0.22)',
+  primary: 'rgb(24, 76, 170)',        // Deep navy blue
+  secondary: 'rgb(6, 182, 212)',      // Cyan / sky
+  accent: 'rgb(147, 51, 234)',        // Violet
+  tertiary: 'rgb(236, 72, 153)',      // Subtle magenta
+  darkBase: 'rgb(7, 9, 14)',          // Deep dark foundation
+  ambientGlow: 'rgba(24, 76, 170, 0.65)',
+  secondaryGlow: 'rgba(6, 182, 212, 0.55)',
+  accentGlow: 'rgba(147, 51, 234, 0.58)',
+  ribbonGlow: 'rgba(236, 72, 153, 0.42)',
   contrastText: '#ffffff',
 }
 
@@ -157,10 +177,10 @@ export function generatePaletteFromHsl(
     accent: toRgbString(accR, accG, accB),
     tertiary: toRgbString(tertR, tertG, tertB),
     darkBase: toRgbString(darkR, darkG, darkB),
-    ambientGlow: toRgbaString(primR, primG, primB, 0.38),
-    secondaryGlow: toRgbaString(secR, secG, secB, 0.28),
-    accentGlow: toRgbaString(accR, accG, accB, 0.32),
-    ribbonGlow: toRgbaString(tertR, tertG, tertB, 0.20),
+    ambientGlow: toRgbaString(primR, primG, primB, 0.65),
+    secondaryGlow: toRgbaString(secR, secG, secB, 0.55),
+    accentGlow: toRgbaString(accR, accG, accB, 0.58),
+    ribbonGlow: toRgbaString(tertR, tertG, tertB, 0.42),
     contrastText: '#ffffff',
   }
 }
@@ -353,59 +373,44 @@ export async function extractArtworkPalette(
     return generateFallbackPalette(seed)
   }
 
-  let loadedImg: HTMLImageElement | null = null
-
-  // Candidate URLs in order of preference
-  const candidates: string[] = [artworkUrl]
-  if (artworkUrl.includes('c.saavncdn.com')) {
-    // Add wsrv mirror fallback for JioSaavn CDN outages
-    try {
-      const parsed = new URL(artworkUrl)
-      candidates.push(`https://wsrv.nl/?url=${encodeURIComponent(parsed.host + parsed.pathname)}&w=150&h=150&output=webp`)
-    } catch {
-      // Ignore URL parse error
-    }
+  // Candidate URLs in order of preference (same-origin proxy first, then wsrv mirror, then direct)
+  const candidates: string[] = []
+  const proxy = getSaavnProxyCandidate(artworkUrl)
+  if (proxy && proxy !== artworkUrl) {
+    candidates.push(proxy)
   }
+  const mirror = getSaavnMirrorCandidate(artworkUrl)
+  if (mirror && mirror !== artworkUrl) {
+    candidates.push(mirror)
+  }
+  candidates.push(artworkUrl)
 
   for (const candidate of candidates) {
     try {
-      loadedImg = await tryLoadImage(candidate)
-      if (loadedImg) break
+      const loadedImg = await tryLoadImage(candidate)
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d', { willReadFrequently: true })
+      if (!context) continue
+
+      const size = 48 // 48x48 provides fast analysis (~2304 pixels) with rich color fidelity
+      canvas.width = size
+      canvas.height = size
+      context.drawImage(loadedImg, 0, 0, size, size)
+
+      const imageData = context.getImageData(0, 0, size, size)
+      const palette = analyzeImagePixels(imageData.data)
+
+      paletteCache.set(cacheKey, palette)
+      return palette
     } catch {
+      // If canvas gets tainted or image fails to load, gracefully proceed to next candidate
       continue
     }
   }
 
-  if (!loadedImg) {
-    const fallback = generateFallbackPalette(seed)
-    paletteCache.set(cacheKey, fallback)
-    return fallback
-  }
-
-  try {
-    const canvas = document.createElement('canvas')
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) {
-      const fallback = generateFallbackPalette(seed)
-      paletteCache.set(cacheKey, fallback)
-      return fallback
-    }
-
-    const size = 48 // 48x48 provides fast analysis (~2304 pixels) with rich color fidelity
-    canvas.width = size
-    canvas.height = size
-    context.drawImage(loadedImg, 0, 0, size, size)
-
-    const imageData = context.getImageData(0, 0, size, size)
-    const palette = analyzeImagePixels(imageData.data)
-
-    paletteCache.set(cacheKey, palette)
-    return palette
-  } catch {
-    const fallback = generateFallbackPalette(seed)
-    paletteCache.set(cacheKey, fallback)
-    return fallback
-  }
+  const fallback = generateFallbackPalette(seed)
+  paletteCache.set(cacheKey, fallback)
+  return fallback
 }
 
 /**
