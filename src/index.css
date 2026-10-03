@@ -1038,9 +1038,27 @@ input {
   overflow: visible;
 }
 
-/* Wave Path: broad flowing liquid light curve */
-.player-wave-path {
+/* Wave Body: silky translucent liquid light curtain (crisp, attractive, NOT a muddy blur) */
+.player-wave-body {
+  filter: blur(8px);
   transform-origin: center center;
+  transition: fill 1100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Wave Crest: crisp, radiant glowing contour defining the wave structure */
+.player-wave-crest {
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.45)) drop-shadow(0 0 14px currentColor);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 1100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Internal ridge: delicate luminous contour line */
+.player-wave-ridge {
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 4px currentColor);
+  transition: stroke 1100ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Smooth color morphing on SVG gradient stops */
@@ -1048,57 +1066,53 @@ input {
   transition: stop-color 1100ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Wave 1: Primary Dominant Wave (Upper-Left & Canopy Sweep) */
+/* Wave 1: Primary Dominant Wave (Upper Canopy Flow) */
 .player-aurora-primary {
-  width: min(150vw, 1100px);
-  height: min(90vh, 700px);
-  top: -12%;
-  left: -15%;
-  filter: blur(48px);
-  animation: auroraFloatPrimary 15s ease-in-out infinite alternate;
+  width: min(140vw, 1050px);
+  height: min(70vh, 550px);
+  top: -6%;
+  left: -10%;
+  animation: auroraFloatPrimary 16s ease-in-out infinite alternate;
 }
 
-/* Wave 2: Secondary Offset Wave (Upper-Right & Mid-Right Flow) */
+/* Wave 2: Secondary Offset Wave (Right-Side Serpentine Cascade) */
 .player-aurora-secondary {
-  width: min(140vw, 1000px);
-  height: min(95vh, 750px);
-  top: 5%;
-  right: -20%;
-  filter: blur(52px);
-  animation: auroraFloatSecondary 19s ease-in-out infinite alternate;
+  width: min(130vw, 950px);
+  height: min(80vh, 650px);
+  top: 8%;
+  right: -15%;
+  animation: auroraFloatSecondary 20s ease-in-out infinite alternate;
 }
 
-/* Wave 3: Accent Wave (Lower-Left & Bottom Sweep) */
+/* Wave 3: Accent Wave (Lower Horizon & Controls Sweep) */
 .player-aurora-accent {
-  width: min(145vw, 1050px);
-  height: min(85vh, 650px);
-  bottom: -12%;
-  left: -15%;
-  filter: blur(42px);
-  animation: auroraFloatAccent 23s ease-in-out infinite alternate;
+  width: min(140vw, 1000px);
+  height: min(65vh, 500px);
+  bottom: -6%;
+  left: -10%;
+  animation: auroraFloatAccent 24s ease-in-out infinite alternate;
 }
 
-/* Wave 4: Tertiary / Supporting Ribbon Wave (Diagonal Cross-Current) */
+/* Wave 4: Tertiary / Supporting Ribbon Wave (Diagonal Cross-Flow) */
 .player-aurora-ribbon {
-  width: min(160vw, 1200px);
-  height: min(90vh, 720px);
-  bottom: -8%;
-  right: -18%;
-  filter: blur(58px);
-  animation: auroraFloatRibbon 27s ease-in-out infinite alternate;
+  width: min(150vw, 1100px);
+  height: min(75vh, 600px);
+  top: 20%;
+  left: -15%;
+  animation: auroraFloatRibbon 28s ease-in-out infinite alternate;
 }
 
-/* Vignette overlay: softly protects the center album artwork while keeping surrounding wave light vibrant */
+/* Vignette overlay: cleanly highlights the album artwork in the center-top (38% Y) without washing out */
 .player-aurora-vignette {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
   background: radial-gradient(
-    ellipse 75% 65% at 50% 38%,
-    rgba(6, 8, 12, 0.35) 0%,
-    rgba(6, 8, 12, 0.15) 50%,
-    transparent 85%
+    circle at 50% 38%,
+    rgba(7, 9, 14, 0.40) 0%,
+    rgba(7, 9, 14, 0.15) 45%,
+    transparent 75%
   );
 }
 
@@ -1110,10 +1124,10 @@ input {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(5, 7, 10, 0.45) 0%,
-    transparent 18%,
-    transparent 70%,
-    rgba(4, 5, 8, 0.70) 100%
+    rgba(5, 7, 10, 0.40) 0%,
+    transparent 16%,
+    transparent 72%,
+    rgba(4, 5, 8, 0.65) 100%
   );
 }
 

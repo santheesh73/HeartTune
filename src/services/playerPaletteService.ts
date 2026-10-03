@@ -23,6 +23,10 @@ export interface PlayerPalette {
   secondaryGlow: string  // CSS RGBA string for secondary glow
   accentGlow: string     // CSS RGBA string for accent glow
   ribbonGlow: string     // CSS RGBA string for ambient ribbon glow
+  primaryCrest?: string  // Bright luminous crest highlight RGB
+  secondaryCrest?: string // Bright luminous crest highlight RGB
+  accentCrest?: string   // Bright luminous crest highlight RGB
+  tertiaryCrest?: string // Bright luminous crest highlight RGB
   contrastText: string   // '#ffffff'
 }
 
@@ -32,10 +36,14 @@ export const DEFAULT_HEARTTUNE_PALETTE: PlayerPalette = {
   accent: 'rgb(147, 51, 234)',        // Violet
   tertiary: 'rgb(236, 72, 153)',      // Subtle magenta
   darkBase: 'rgb(7, 9, 14)',          // Deep dark foundation
-  ambientGlow: 'rgba(24, 76, 170, 0.65)',
-  secondaryGlow: 'rgba(6, 182, 212, 0.55)',
-  accentGlow: 'rgba(147, 51, 234, 0.58)',
-  ribbonGlow: 'rgba(236, 72, 153, 0.42)',
+  ambientGlow: 'rgba(24, 76, 170, 0.70)',
+  secondaryGlow: 'rgba(6, 182, 212, 0.60)',
+  accentGlow: 'rgba(147, 51, 234, 0.65)',
+  ribbonGlow: 'rgba(236, 72, 153, 0.48)',
+  primaryCrest: 'rgb(96, 165, 250)',   // Luminous sky blue crest
+  secondaryCrest: 'rgb(103, 232, 249)', // Luminous cyan crest
+  accentCrest: 'rgb(216, 180, 254)',   // Luminous violet crest
+  tertiaryCrest: 'rgb(244, 114, 182)', // Luminous rose crest
   contrastText: '#ffffff',
 }
 
@@ -118,6 +126,8 @@ export function toRgbaString(r: number, g: number, b: number, a: number): string
 
 /**
  * Generates an atmospheric, dark-grounded player palette from base HSL color coordinates.
+ * Adjusts lightness intelligently by hue so warm tones (peach, amber, gold) glow vibrantly
+ * without turning into muddy brown, while cool tones (cyan, blue, violet) remain rich and deep.
  */
 export function generatePaletteFromHsl(
   h: number,
@@ -126,25 +136,39 @@ export function generatePaletteFromHsl(
   secondaryH?: number,
   accentH?: number
 ): PlayerPalette {
+  // Hue-aware lightness helper to avoid muddy browns for warm hues (18° - 68°)
+  const getOptimalLightness = (hue: number, baseL: number): number => {
+    const normalizedH = ((hue % 360) + 360) % 360
+    if (normalizedH >= 18 && normalizedH <= 68) {
+      // Warm amber/peach/gold: maintain high luminosity (0.54 - 0.65) to eliminate muddy brown smudges
+      return clamp(Math.max(baseL, 0.54), 0.54, 0.65)
+    }
+    if (normalizedH > 68 && normalizedH <= 160) {
+      // Emerald / lime / green: 0.42 - 0.55
+      return clamp(baseL, 0.42, 0.55)
+    }
+    // Cyan, blue, violet, magenta: 0.40 - 0.54
+    return clamp(baseL, 0.40, 0.54)
+  }
+
   // Ensure saturation is lively without over-saturating into pure neon
   const primaryS = clamp(s * 1.15, 0.55, 0.92)
-  // Ensure lightness remains controlled: bright enough to glow, dark enough for contrast
-  const primaryL = clamp(l, 0.38, 0.52)
+  const primaryL = getOptimalLightness(h, l)
 
   const secH = secondaryH !== undefined ? secondaryH : (h + 38) % 360
   const secS = clamp(primaryS * 0.92, 0.50, 0.88)
-  const secL = clamp(primaryL + 0.04, 0.40, 0.56)
+  const secL = getOptimalLightness(secH, primaryL + 0.04)
 
   const accH = accentH !== undefined ? accentH : (h + 130) % 360
   const accS = clamp(primaryS * 1.10, 0.60, 0.96)
-  const accL = clamp(primaryL + 0.02, 0.42, 0.58)
+  const accL = getOptimalLightness(accH, primaryL + 0.02)
 
   const tertH = (secH + 45) % 360
   const tertS = clamp(primaryS * 0.85, 0.45, 0.85)
-  const tertL = clamp(primaryL - 0.04, 0.35, 0.48)
+  const tertL = getOptimalLightness(tertH, primaryL - 0.04)
 
   // Critical requirement: Dark Base must be deep black/near-black with a very subtle tint
-  // of the primary color, never washed out or bright
+  // of the primary color, never washed out or bright (luminance < 0.10)
   const [darkR, darkG, darkB] = hslToRgb(h, primaryS * 0.35, 0.045)
 
   const [primR, primG, primB] = hslToRgb(h, primaryS, primaryL)
@@ -152,16 +176,26 @@ export function generatePaletteFromHsl(
   const [accR, accG, accB] = hslToRgb(accH, accS, accL)
   const [tertR, tertG, tertB] = hslToRgb(tertH, tertS, tertL)
 
+  // Bright, radiant crest highlight colors for crisp glowing wave contours
+  const [primCrestR, primCrestG, primCrestB] = hslToRgb(h, clamp(primaryS * 0.85, 0.4, 0.8), Math.min(primaryL + 0.22, 0.84))
+  const [secCrestR, secCrestG, secCrestB] = hslToRgb(secH, clamp(secS * 0.85, 0.4, 0.8), Math.min(secL + 0.22, 0.84))
+  const [accCrestR, accCrestG, accCrestB] = hslToRgb(accH, clamp(accS * 0.85, 0.4, 0.8), Math.min(accL + 0.22, 0.84))
+  const [tertCrestR, tertCrestG, tertCrestB] = hslToRgb(tertH, clamp(tertS * 0.85, 0.4, 0.8), Math.min(tertL + 0.20, 0.80))
+
   return {
     primary: toRgbString(primR, primG, primB),
     secondary: toRgbString(secR, secG, secB),
     accent: toRgbString(accR, accG, accB),
     tertiary: toRgbString(tertR, tertG, tertB),
     darkBase: toRgbString(darkR, darkG, darkB),
-    ambientGlow: toRgbaString(primR, primG, primB, 0.65),
-    secondaryGlow: toRgbaString(secR, secG, secB, 0.55),
-    accentGlow: toRgbaString(accR, accG, accB, 0.58),
-    ribbonGlow: toRgbaString(tertR, tertG, tertB, 0.42),
+    ambientGlow: toRgbaString(primR, primG, primB, 0.70),
+    secondaryGlow: toRgbaString(secR, secG, secB, 0.60),
+    accentGlow: toRgbaString(accR, accG, accB, 0.65),
+    ribbonGlow: toRgbaString(tertR, tertG, tertB, 0.48),
+    primaryCrest: toRgbString(primCrestR, primCrestG, primCrestB),
+    secondaryCrest: toRgbString(secCrestR, secCrestG, secCrestB),
+    accentCrest: toRgbString(accCrestR, accCrestG, accCrestB),
+    tertiaryCrest: toRgbString(tertCrestR, tertCrestG, tertCrestB),
     contrastText: '#ffffff',
   }
 }
@@ -182,6 +216,10 @@ export function generateMonochromePalette(averageL = 0.5): PlayerPalette {
       secondaryGlow: 'rgba(56, 189, 248, 0.28)',
       accentGlow: 'rgba(129, 140, 248, 0.30)',
       ribbonGlow: 'rgba(100, 116, 139, 0.22)',
+      primaryCrest: 'rgb(148, 163, 184)',
+      secondaryCrest: 'rgb(125, 211, 252)',
+      accentCrest: 'rgb(199, 210, 254)',
+      tertiaryCrest: 'rgb(148, 163, 184)',
       contrastText: '#ffffff',
     }
   }
@@ -196,6 +234,10 @@ export function generateMonochromePalette(averageL = 0.5): PlayerPalette {
     secondaryGlow: 'rgba(99, 102, 241, 0.30)',
     accentGlow: 'rgba(139, 92, 246, 0.32)',
     ribbonGlow: 'rgba(59, 130, 246, 0.24)',
+    primaryCrest: 'rgb(100, 116, 139)',
+    secondaryCrest: 'rgb(165, 180, 252)',
+    accentCrest: 'rgb(196, 181, 253)',
+    tertiaryCrest: 'rgb(147, 197, 253)',
     contrastText: '#ffffff',
   }
 }

@@ -183,6 +183,8 @@ test('DynamicPlayerBackground component: implements multi-layer wave architectur
   assert.match(src, /player-wave-path-secondary/, 'secondary wave SVG path rendered')
   assert.match(src, /player-wave-path-accent/, 'accent wave SVG path rendered')
   assert.match(src, /player-wave-path-ribbon/, 'ribbon wave SVG path rendered')
+  assert.match(src, /player-wave-crest/, 'luminous wave crest contour rendered')
+  assert.match(src, /player-wave-body/, 'silky wave body curtain rendered')
   assert.match(src, /player-aurora-vignette/, 'vignette overlay rendered')
   assert.match(src, /player-aurora-readability-overlay/, 'readability contrast overlay rendered')
 
@@ -208,6 +210,8 @@ test('CSS Architecture: index.css includes GPU-accelerated wave animations and r
   assert.match(css, /\.player-aurora-root/, 'player-aurora-root defined')
   assert.match(css, /\.player-wave-stage/, 'player-wave-stage defined')
   assert.match(css, /\.player-wave-svg/, 'player-wave-svg defined')
+  assert.match(css, /\.player-wave-crest/, 'player-wave-crest defined with radiant drop shadow')
+  assert.match(css, /\.player-wave-body/, 'player-wave-body defined with silky light filter')
   assert.match(css, /\.player-wave-stop/, 'player-wave-stop defined with transition')
   assert.match(css, /@keyframes auroraFloatPrimary/, 'auroraFloatPrimary keyframe animation defined')
   assert.match(css, /@keyframes auroraFloatSecondary/, 'auroraFloatSecondary keyframe animation defined')

@@ -19,19 +19,29 @@ interface DynamicPlayerBackgroundProps {
 /**
  * DynamicPlayerBackground
  *
- * Implements a continuous, artwork-driven animated WAVE / AURORA background
+ * Implements a crisp, attractive, continuously animated WAVE / AURORA background
  * for the Hearttune Now Playing player.
  *
- * Architectural highlights:
- * 1. Waves are continuously flowing organic light shapes (broad, soft, blurred bezier paths).
- * 2. Unsynchronized motion across Wave 1 (primary), Wave 2 (secondary), Wave 3 (accent), Wave 4 (tertiary).
- * 3. NO MOTION RESET on track changes: wave containers remain persistently mounted in the DOM so
- *    their infinite keyframe animations continue without visible jumps or resets.
- * 4. Colors morph smoothly via CSS stop-color transitions over 1100ms.
- * 5. Monotonic request ID prevents stale asynchronous extractions from overwriting newer tracks.
- * 6. Dual-keyed cache (songId + artworkUrl) provides zero-latency transitions for queued/replayed songs.
- * 7. Protected center vignette layer keeps album artwork and player controls crisp and readable.
- * 8. Zero audio analysis, zero CPU JS loops: 100% GPU compositor-driven for buttery mobile playback.
+ * Visual & Architectural Highlights:
+ * 1. Definitive Wave Silhouettes:
+ *    Instead of a hazy/muddy blur, each wave features a luminous, glowing crest
+ *    contour line (player-wave-crest) and a silky translucent liquid light curtain
+ *    (player-wave-body) with subtle internal ridges.
+ * 2. Multi-Wave Composition:
+ *    - Wave 1 (Primary): Flowing upper canopy wave.
+ *    - Wave 2 (Secondary): Cascading right-side serpentine wave.
+ *    - Wave 3 (Accent): Undulating lower horizon wave sweeping behind controls.
+ *    - Wave 4 (Tertiary): Diagonal cross-flow ambient ribbon.
+ * 3. Continuous Motion Without Jumps:
+ *    Wave elements remain permanently mounted in the DOM. Their GPU keyframe motion
+ *    never resets when tracks change.
+ * 4. Smooth 1100ms Color Morphing:
+ *    Colors interpolate smoothly through CSS SVG gradient stops and crest strokes.
+ * 5. Concurrency & Cache Safety:
+ *    Monotonic request IDs prevent stale async extractions from overwriting newer tracks,
+ *    and dual-keyed cache guarantees instant zero-latency playback transitions.
+ * 6. Zero Audio Analysis / Pure GPU Performance:
+ *    Independent of audio engine; buttery 60-120fps motion on mobile without battery drain.
  */
 export function DynamicPlayerBackground({
   song,
@@ -154,9 +164,18 @@ export function DynamicPlayerBackground({
         '--aurora-secondary-glow': currentPalette.secondaryGlow,
         '--aurora-accent-glow': currentPalette.accentGlow,
         '--aurora-ribbon-glow': currentPalette.ribbonGlow,
+        '--aurora-primary-crest': currentPalette.primaryCrest || currentPalette.primary,
+        '--aurora-secondary-crest': currentPalette.secondaryCrest || currentPalette.secondary,
+        '--aurora-accent-crest': currentPalette.accentCrest || currentPalette.accent,
+        '--aurora-tertiary-crest': currentPalette.tertiaryCrest || currentPalette.tertiary,
       } as React.CSSProperties),
     [currentPalette]
   )
+
+  const primaryCrestColor = currentPalette.primaryCrest || currentPalette.primary
+  const secondaryCrestColor = currentPalette.secondaryCrest || currentPalette.secondary
+  const accentCrestColor = currentPalette.accentCrest || currentPalette.accent
+  const tertiaryCrestColor = currentPalette.tertiaryCrest || currentPalette.tertiary
 
   return (
     <div
@@ -177,7 +196,7 @@ export function DynamicPlayerBackground({
           All 4 wave containers remain permanently mounted.
           Their GPU keyframe motion continues continuously without resetting on track changes. */}
       <div className="player-wave-stage">
-        {/* Wave 1: Primary Dominant Wave (Upper-Left & Canopy Sweep) */}
+        {/* Wave 1: Primary Dominant Wave (Upper Canopy Flow) */}
         <div className="player-wave player-aurora-primary">
           <svg
             viewBox="0 0 1440 900"
@@ -186,25 +205,25 @@ export function DynamicPlayerBackground({
             className="player-wave-svg"
           >
             <defs>
-              <linearGradient id="aurora-grad-primary" x1="20%" y1="0%" x2="80%" y2="100%">
+              <linearGradient id="aurora-grad-primary" x1="0%" y1="0%" x2="0%" y2="100%">
                 <stop
                   offset="0%"
                   stopColor={currentPalette.primary}
-                  stopOpacity="0.88"
+                  stopOpacity="0.75"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
-                  offset="45%"
+                  offset="40%"
                   stopColor={currentPalette.ambientGlow}
-                  stopOpacity="0.65"
+                  stopOpacity="0.48"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
-                  offset="85%"
+                  offset="80%"
                   stopColor={currentPalette.ambientGlow}
-                  stopOpacity="0.22"
+                  stopOpacity="0.15"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
@@ -216,16 +235,63 @@ export function DynamicPlayerBackground({
                   style={stopTransitionStyle}
                 />
               </linearGradient>
+
+              <linearGradient id="aurora-crest-primary" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="transparent" stopOpacity="0" />
+                <stop
+                  offset="15%"
+                  stopColor={primaryCrestColor}
+                  stopOpacity="0.80"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="50%"
+                  stopColor={primaryCrestColor}
+                  stopOpacity="1"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="85%"
+                  stopColor={primaryCrestColor}
+                  stopOpacity="0.80"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop offset="100%" stopColor="transparent" stopOpacity="0" />
+              </linearGradient>
             </defs>
+
+            {/* Silky translucent wave curtain */}
             <path
-              className="player-wave-path player-wave-path-primary"
-              d="M-100,-100 L1600,-100 L1600,280 C1300,160 1060,420 780,270 C520,130 300,340 -100,200 Z"
+              className="player-wave-body player-wave-path-primary"
+              d="M-80,-60 L1520,-60 L1520,240 C1280,140 1020,320 740,200 C480,90 240,280 -80,170 Z"
               fill="url(#aurora-grad-primary)"
+            />
+
+            {/* Luminous, crisp wave crest line */}
+            <path
+              className="player-wave-crest"
+              d="M-80,170 C240,280 480,90 740,200 C1020,320 1280,140 1520,240"
+              fill="none"
+              stroke="url(#aurora-crest-primary)"
+              strokeWidth="2.2"
+            />
+
+            {/* Delicate internal contour ridge */}
+            <path
+              className="player-wave-ridge"
+              d="M-80,100 C240,190 480,40 740,130 C1020,230 1280,80 1520,160"
+              fill="none"
+              stroke="url(#aurora-crest-primary)"
+              strokeWidth="1.2"
+              strokeOpacity="0.38"
             />
           </svg>
         </div>
 
-        {/* Wave 2: Secondary Offset Wave (Upper-Right & Mid-Right Flow) */}
+        {/* Wave 2: Secondary Offset Wave (Right-Side Cascade) */}
         <div className="player-wave player-aurora-secondary">
           <svg
             viewBox="0 0 1440 900"
@@ -234,25 +300,25 @@ export function DynamicPlayerBackground({
             className="player-wave-svg"
           >
             <defs>
-              <linearGradient id="aurora-grad-secondary" x1="100%" y1="10%" x2="0%" y2="90%">
+              <linearGradient id="aurora-grad-secondary" x1="100%" y1="0%" x2="0%" y2="100%">
                 <stop
                   offset="0%"
                   stopColor={currentPalette.secondary}
-                  stopOpacity="0.82"
+                  stopOpacity="0.72"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
-                  offset="50%"
+                  offset="45%"
                   stopColor={currentPalette.secondaryGlow}
-                  stopOpacity="0.55"
+                  stopOpacity="0.45"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
-                  offset="85%"
+                  offset="80%"
                   stopColor={currentPalette.secondaryGlow}
-                  stopOpacity="0.18"
+                  stopOpacity="0.14"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
@@ -264,16 +330,63 @@ export function DynamicPlayerBackground({
                   style={stopTransitionStyle}
                 />
               </linearGradient>
+
+              <linearGradient id="aurora-crest-secondary" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="transparent" stopOpacity="0" />
+                <stop
+                  offset="20%"
+                  stopColor={secondaryCrestColor}
+                  stopOpacity="0.80"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="55%"
+                  stopColor={secondaryCrestColor}
+                  stopOpacity="1"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="85%"
+                  stopColor={secondaryCrestColor}
+                  stopOpacity="0.75"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop offset="100%" stopColor="transparent" stopOpacity="0" />
+              </linearGradient>
             </defs>
+
+            {/* Silky wave curtain */}
             <path
-              className="player-wave-path player-wave-path-secondary"
-              d="M1600,-80 L750,-80 C880,160 680,390 940,540 C1180,680 1360,460 1600,600 Z"
+              className="player-wave-body player-wave-path-secondary"
+              d="M1520,-50 L1520,950 L950,950 C1160,780 1380,620 1240,430 C1100,240 1320,110 1520,-50 Z"
               fill="url(#aurora-grad-secondary)"
+            />
+
+            {/* Luminous crest line */}
+            <path
+              className="player-wave-crest"
+              d="M1520,-50 C1320,110 1100,240 1240,430 C1380,620 1160,780 950,950"
+              fill="none"
+              stroke="url(#aurora-crest-secondary)"
+              strokeWidth="2.2"
+            />
+
+            {/* Internal ridge */}
+            <path
+              className="player-wave-ridge"
+              d="M1520,60 C1380,190 1200,310 1320,490 C1440,670 1260,820 1060,950"
+              fill="none"
+              stroke="url(#aurora-crest-secondary)"
+              strokeWidth="1.2"
+              strokeOpacity="0.38"
             />
           </svg>
         </div>
 
-        {/* Wave 3: Accent Wave (Lower-Left & Bottom Sweep) */}
+        {/* Wave 3: Accent Wave (Lower Horizon & Controls Sweep) */}
         <div className="player-wave player-aurora-accent">
           <svg
             viewBox="0 0 1440 900"
@@ -282,25 +395,25 @@ export function DynamicPlayerBackground({
             className="player-wave-svg"
           >
             <defs>
-              <linearGradient id="aurora-grad-accent" x1="15%" y1="100%" x2="85%" y2="20%">
+              <linearGradient id="aurora-grad-accent" x1="0%" y1="100%" x2="0%" y2="0%">
                 <stop
                   offset="0%"
                   stopColor={currentPalette.accent}
-                  stopOpacity="0.85"
+                  stopOpacity="0.75"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
                   offset="45%"
                   stopColor={currentPalette.accentGlow}
-                  stopOpacity="0.58"
+                  stopOpacity="0.48"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
                   offset="80%"
                   stopColor={currentPalette.accentGlow}
-                  stopOpacity="0.22"
+                  stopOpacity="0.16"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
@@ -312,16 +425,63 @@ export function DynamicPlayerBackground({
                   style={stopTransitionStyle}
                 />
               </linearGradient>
+
+              <linearGradient id="aurora-crest-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="transparent" stopOpacity="0" />
+                <stop
+                  offset="15%"
+                  stopColor={accentCrestColor}
+                  stopOpacity="0.80"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="50%"
+                  stopColor={accentCrestColor}
+                  stopOpacity="1"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="85%"
+                  stopColor={accentCrestColor}
+                  stopOpacity="0.80"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop offset="100%" stopColor="transparent" stopOpacity="0" />
+              </linearGradient>
             </defs>
+
+            {/* Silky wave curtain */}
             <path
-              className="player-wave-path player-wave-path-accent"
-              d="M-120,1020 L-120,560 C160,670 360,450 660,610 C960,770 1240,580 1600,740 L1600,1020 Z"
+              className="player-wave-body player-wave-path-accent"
+              d="M-80,620 C220,490 480,710 820,570 C1160,450 1380,660 1520,550 L1520,960 L-80,960 Z"
               fill="url(#aurora-grad-accent)"
+            />
+
+            {/* Luminous crest line */}
+            <path
+              className="player-wave-crest"
+              d="M-80,620 C220,490 480,710 820,570 C1160,450 1380,660 1520,550"
+              fill="none"
+              stroke="url(#aurora-crest-accent)"
+              strokeWidth="2.2"
+            />
+
+            {/* Internal ridge */}
+            <path
+              className="player-wave-ridge"
+              d="M-80,710 C220,600 480,790 820,670 C1160,560 1380,740 1520,650"
+              fill="none"
+              stroke="url(#aurora-crest-accent)"
+              strokeWidth="1.2"
+              strokeOpacity="0.38"
             />
           </svg>
         </div>
 
-        {/* Wave 4: Tertiary / Supporting Ribbon Wave (Diagonal Cross-Current) */}
+        {/* Wave 4: Tertiary / Supporting Ribbon Wave (Diagonal Cross-Flow) */}
         <div className="player-wave player-aurora-ribbon">
           <svg
             viewBox="0 0 1440 900"
@@ -330,25 +490,25 @@ export function DynamicPlayerBackground({
             className="player-wave-svg"
           >
             <defs>
-              <linearGradient id="aurora-grad-ribbon" x1="0%" y1="50%" x2="100%" y2="50%">
+              <linearGradient id="aurora-grad-ribbon" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop
                   offset="0%"
                   stopColor={currentPalette.tertiary}
-                  stopOpacity="0.75"
+                  stopOpacity="0.65"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
                   offset="50%"
                   stopColor={currentPalette.ribbonGlow}
-                  stopOpacity="0.48"
+                  stopOpacity="0.40"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
                 <stop
                   offset="85%"
                   stopColor={currentPalette.ribbonGlow}
-                  stopOpacity="0.18"
+                  stopOpacity="0.14"
                   className="player-wave-stop"
                   style={stopTransitionStyle}
                 />
@@ -360,23 +520,60 @@ export function DynamicPlayerBackground({
                   style={stopTransitionStyle}
                 />
               </linearGradient>
+
+              <linearGradient id="aurora-crest-ribbon" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="transparent" stopOpacity="0" />
+                <stop
+                  offset="20%"
+                  stopColor={tertiaryCrestColor}
+                  stopOpacity="0.75"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="50%"
+                  stopColor={tertiaryCrestColor}
+                  stopOpacity="0.95"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop
+                  offset="85%"
+                  stopColor={tertiaryCrestColor}
+                  stopOpacity="0.75"
+                  className="player-wave-stop"
+                  style={stopTransitionStyle}
+                />
+                <stop offset="100%" stopColor="transparent" stopOpacity="0" />
+              </linearGradient>
             </defs>
+
+            {/* Silky ribbon body */}
             <path
-              className="player-wave-path player-wave-path-ribbon"
-              d="M-150,360 C240,240 480,580 840,430 C1200,280 1380,620 1650,510 C1650,700 1320,830 960,700 C600,570 300,790 -150,640 Z"
+              className="player-wave-body player-wave-path-ribbon"
+              d="M-80,340 C260,200 520,500 880,340 C1220,190 1380,460 1520,350 L1520,490 C1380,620 1200,360 880,500 C520,650 240,380 -80,520 Z"
               fill="url(#aurora-grad-ribbon)"
+            />
+
+            {/* Luminous crest line */}
+            <path
+              className="player-wave-crest"
+              d="M-80,340 C260,200 520,500 880,340 C1220,190 1380,460 1520,350"
+              fill="none"
+              stroke="url(#aurora-crest-ribbon)"
+              strokeWidth="2.0"
             />
           </svg>
         </div>
       </div>
 
       {/* Layer 5: Dark Center Vignette Layer
-          Protects the album artwork focal point at center (around 38% Y)
-          while leaving surrounding glowing waves vibrant */}
+          Subtly clears the center for the album artwork to pop crisply in 3D
+          while leaving the surrounding glowing wave crests vibrant */}
       <div className="player-aurora-vignette" />
 
       {/* Layer 6: Readability Overlay
-          Ensures the top status bar / header and bottom playback controls stay crisp & readable */}
+          Ensures the top status bar / header and bottom playback controls stay sharp */}
       <div className="player-aurora-readability-overlay" />
     </div>
   )
