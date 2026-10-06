@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Play, Shuffle, Heart, Share2, Download, Loader2, ListPlus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { getAlbum } from '../api/saavn'
+import { getAlbum, searchAlbums } from '../api/saavn'
 import { useLibrary } from '../context/LibraryContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import type { Album } from '../types'
@@ -26,7 +26,30 @@ export default function AlbumPage() {
 
   const { data: album = null, isLoading: loading } = useQuery<Album | null>({
     queryKey: ['album', id],
-    queryFn: () => (id ? getAlbum(id) : null),
+    queryFn: async () => {
+      if (!id) return null
+
+      let albumData = await getAlbum(id).catch(() => null)
+
+      // Fallback: If album not found by ID or ID is an album name, search by name!
+      if (!albumData) {
+        try {
+          const decoded = decodeURIComponent(id).trim()
+          const searchRes = await searchAlbums(decoded, 1, 5)
+          if (searchRes?.results?.length) {
+            const clean = decoded.toLowerCase()
+            const match = searchRes.results.find((a) => a.name.toLowerCase().trim() === clean) || searchRes.results[0]
+            if (match?.id) {
+              albumData = await getAlbum(match.id).catch(() => null)
+            }
+          }
+        } catch {
+          // ignore fallback error
+        }
+      }
+
+      return albumData
+    },
     enabled: Boolean(id),
     staleTime: 15 * 60 * 1000,
     gcTime: 60 * 60 * 1000,

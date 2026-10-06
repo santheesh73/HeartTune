@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Play, Shuffle, Heart, Share2, BadgeCheck, Users, Info } from 'lucide-react'
-import { getArtist, getArtistSongs, getArtistAlbums } from '../api/saavn'
+import { getArtist, getArtistSongs, getArtistAlbums, searchArtists } from '../api/saavn'
 import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import AlbumCard from '../components/AlbumCard'
@@ -30,15 +30,38 @@ export default function ArtistPage() {
     queryKey: ['artist-full', id],
     queryFn: async () => {
       if (!id) return null
-      const [artistData, songsData, albumsData] = await Promise.all([
-        getArtist(id).catch(() => null),
-        getArtistSongs(id, 1, 10).catch(() => ({ songs: [] })),
-        getArtistAlbums(id, 1, 12).catch(() => ({ albums: [] })),
+
+      let resolvedId = id
+      let artistData = await getArtist(resolvedId).catch(() => null)
+
+      // Fallback: If artist not found by ID or ID is a name/slug, search by name!
+      if (!artistData) {
+        try {
+          const decoded = decodeURIComponent(id).trim()
+          const searchRes = await searchArtists(decoded, 1, 5)
+          if (searchRes?.results?.length) {
+            const clean = decoded.toLowerCase()
+            const match = searchRes.results.find((a) => a.name.toLowerCase().trim() === clean) || searchRes.results[0]
+            if (match?.id) {
+              resolvedId = match.id
+              artistData = await getArtist(resolvedId).catch(() => null)
+            }
+          }
+        } catch {
+          // ignore fallback search error
+        }
+      }
+
+      if (!artistData) return null
+
+      const [songsData, albumsData] = await Promise.all([
+        getArtistSongs(resolvedId, 1, 10).catch(() => ({ songs: [] })),
+        getArtistAlbums(resolvedId, 1, 12).catch(() => ({ albums: [] })),
       ])
       return {
-        artist: artistData || null,
-        topSongs: artistData?.topSongs || songsData?.songs || [],
-        albums: artistData?.topAlbums || albumsData?.albums || [],
+        artist: artistData,
+        topSongs: artistData?.topSongs?.length ? artistData.topSongs : (songsData?.songs || []),
+        albums: artistData?.topAlbums?.length ? artistData.topAlbums : (albumsData?.albums || []),
         singles: artistData?.singles || [],
       }
     },
