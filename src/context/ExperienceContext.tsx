@@ -32,7 +32,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const { currentSong } = usePlayer()
 
   const [palette, setPalette] = useState<PlayerPalette>(DEFAULT_HEARTTUNE_PALETTE)
-  const [isVisualizerEnabled, setIsVisualizerEnabled] = useState(true)
+  const [isVisualizerEnabled, setIsVisualizerEnabled] = useState(false)
   const [visualizerMode, setVisualizerModeState] = useState<VisualizerMode>(() => {
     if (typeof window !== 'undefined') {
       try {

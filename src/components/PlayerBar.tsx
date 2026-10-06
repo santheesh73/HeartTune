@@ -16,7 +16,6 @@ import {
   ListMusic,
   Mic2,
   Sparkles,
-  Waves,
   X,
   Trash2,
 } from 'lucide-react'
@@ -91,10 +90,6 @@ export default function PlayerBar() {
 
   const {
     palette,
-    isVisualizerEnabled,
-    toggleVisualizer,
-    visualizerMode,
-    cycleVisualizerMode,
     isSmartMixEnabled,
     toggleSmartMix,
   } = useExperience()
@@ -607,22 +602,6 @@ export default function PlayerBar() {
                     <p className="context">{currentSong.album?.name || 'HeartTune'}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
-                      className={`icon-btn fullscreen-visualizer-btn ${isVisualizerEnabled ? 'active' : ''}`}
-                      onClick={cycleVisualizerMode}
-                      title={
-                        !isVisualizerEnabled
-                          ? 'Visualizer: Off'
-                          : visualizerMode === 'wave'
-                          ? 'Visualizer: Wave (Click for Aurora)'
-                          : visualizerMode === 'aurora'
-                          ? 'Visualizer: Aurora (Click for Spectrum Bars)'
-                          : 'Visualizer: Spectrum Bars (Click for Wave)'
-                      }
-                      aria-label="Toggle visualizer mode"
-                    >
-                      <Waves size={22} color={isVisualizerEnabled ? 'var(--song-accent-light, #ff446c)' : 'white'} />
-                    </button>
                     <button
                       className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
                       onClick={() => setShowLyrics((v) => !v)}

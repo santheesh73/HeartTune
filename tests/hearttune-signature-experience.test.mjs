@@ -280,7 +280,7 @@ test('Visualizer Modes: supports wave, aurora, and bars rendering with interacti
   assert.ok(freshVisualizerSource.includes('renderAuroraMode('), 'Implements renderAuroraMode')
   assert.ok(freshVisualizerSource.includes('renderBarsMode('), 'Implements renderBarsMode')
   assert.ok(freshExperienceSource.includes('cycleVisualizerMode'), 'ExperienceContext provides cycleVisualizerMode')
-  assert.ok(freshPlayerBarSource.includes('fullscreen-visualizer-btn'), 'PlayerBar includes fullscreen-visualizer-btn button')
+  assert.ok(freshPlayerBarSource.includes('fullscreen-lyrics-btn'), 'PlayerBar includes fullscreen-lyrics-btn button')
 })
 
 test('Color Environment: PlayerBar themedStyle dynamically binds to ExperienceContext palette', () => {
