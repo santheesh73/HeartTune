@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Heart, Download, Loader2, Trash2, Plus, ListStart, ListEnd, ListPlus, Play, Pause } from 'lucide-react'
+import { Heart, Download, Loader2, Trash2, Plus, ListStart, ListEnd, ListPlus, Play, Pause, MoreVertical } from 'lucide-react'
 import { getArtistNames } from '../api/saavn'
 import { formatDuration } from '../utils/format'
 import type { Song } from '../types'
@@ -9,6 +9,7 @@ import { useLibrary } from '../context/LibraryContext'
 import { triggerQueueToast } from '../utils/queueToast'
 import SongArtwork from './SongArtwork'
 import AddToPlaylistModal from './AddToPlaylistModal'
+import SongActionSheet from './SongActionSheet'
 
 interface SongRowProps {
   song: Song
@@ -60,6 +61,7 @@ export default function SongRow({
   const [isOverThreshold, setIsOverThreshold] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
+  const [isActionSheetOpen, setIsActionSheetOpen] = useState(false)
 
   const isCurrent = currentSong?.id === song.id
   const isResolving = loadingSongId === song.id
@@ -213,46 +215,62 @@ export default function SongRow({
       <span className="song-row-album">{typeof song.album === 'string' ? song.album : song.album?.name || ''}</span>
       <span className="song-row-duration">{formatDuration(song.duration)}</span>
 
-      {showMobileDownload ? (
-        <button
-          className={`icon-btn song-row-mobile-download ${isAppDownloaded ? 'downloaded' : isLocalDownloaded ? 'downloaded-local' : ''}`}
-          onClick={(event) => {
-            event.stopPropagation()
-            handleDownload(event)
-          }}
-          disabled={downloading}
-          title={
-            isAppDownloaded && isLocalDownloaded
-              ? 'Downloaded in app & on device'
-              : isAppDownloaded
-              ? 'Available offline in Hearttune'
-              : isLocalDownloaded
-              ? 'Saved on device'
-              : 'Download'
-          }
-          aria-label={`Download options for ${song.name}`}
-        >
-          {downloading ? (
-            <Loader2 size={18} className="spin" />
-          ) : (
-            <Download size={18} />
-          )}
-        </button>
-      ) : null}
+      {/* Mobile action bar with three dots options button */}
+      <div className="song-row-mobile-actions">
+        {showMobileDownload ? (
+          <button
+            className={`icon-btn song-row-mobile-download ${isAppDownloaded ? 'downloaded' : isLocalDownloaded ? 'downloaded-local' : ''}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              handleDownload(event)
+            }}
+            disabled={downloading}
+            title={
+              isAppDownloaded && isLocalDownloaded
+                ? 'Downloaded in app & on device'
+                : isAppDownloaded
+                ? 'Available offline in Hearttune'
+                : isLocalDownloaded
+                ? 'Saved on device'
+                : 'Download'
+            }
+            aria-label={`Download options for ${song.name}`}
+          >
+            {downloading ? (
+              <Loader2 size={18} className="spin" />
+            ) : (
+              <Download size={18} />
+            )}
+          </button>
+        ) : null}
 
-      {showMobileRemove && onRemove ? (
+        {showMobileRemove && onRemove ? (
+          <button
+            className="icon-btn song-row-mobile-remove"
+            onClick={(event) => {
+              event.stopPropagation()
+              onRemove()
+            }}
+            title={removeTitle}
+            aria-label={`${removeTitle}: ${song.name}`}
+          >
+            <Trash2 size={18} />
+          </button>
+        ) : null}
+
         <button
-          className="icon-btn song-row-mobile-remove"
+          type="button"
+          className="icon-btn song-row-more-btn"
           onClick={(event) => {
             event.stopPropagation()
-            onRemove()
+            setIsActionSheetOpen(true)
           }}
-          title={removeTitle}
-          aria-label={`${removeTitle}: ${song.name}`}
+          title="More options"
+          aria-label={`More options for ${song.name}`}
         >
-          <Trash2 size={18} />
+          <MoreVertical size={18} />
         </button>
-      ) : null}
+      </div>
 
       {showActions && (
         <div className="song-row-actions">
@@ -343,6 +361,19 @@ export default function SongRow({
               )}
             </button>
           )}
+
+          <button
+            type="button"
+            className="icon-btn song-row-desktop-more"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsActionSheetOpen(true)
+            }}
+            title="More options"
+            aria-label={`More options for ${song.name}`}
+          >
+            <MoreVertical size={18} />
+          </button>
         </div>
       )}
 
@@ -353,6 +384,18 @@ export default function SongRow({
           song={song}
         />
       )}
+
+      <SongActionSheet
+        isOpen={isActionSheetOpen}
+        onClose={() => setIsActionSheetOpen(false)}
+        song={song}
+        queue={queue}
+        onPlay={onPlay ? () => onPlay(song) : undefined}
+        onAddToPlaylist={() => setIsAddToPlaylistModalOpen(true)}
+        onRemove={onRemove}
+        removeTitle={removeTitle}
+        hideHeart={hideHeart}
+      />
     </motion.div>
   </div>
   )

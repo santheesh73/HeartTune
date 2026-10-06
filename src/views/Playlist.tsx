@@ -165,6 +165,7 @@ export default function PlaylistPage() {
             song={song} 
             index={i} 
             queue={songs} 
+            removeTitle="Remove from playlist"
             onRemove={() => handleRemoveSong(song.id)}
           />
         ))}

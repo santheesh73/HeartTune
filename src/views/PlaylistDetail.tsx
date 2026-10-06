@@ -386,6 +386,7 @@ export default function PlaylistDetail() {
               song={song}
               index={index}
               queue={songs}
+              removeTitle="Remove from playlist"
               onRemove={playlist.user_id === user?.id ? () => void handleRemoveSong(song.id) : undefined}
             />
           ))}

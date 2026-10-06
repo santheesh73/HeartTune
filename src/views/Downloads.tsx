@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Download, Play, Search, X, Smartphone, FolderDown } from 'lucide-react'
+import { Download, Play, Search, X, Smartphone, FolderDown, Trash2 } from 'lucide-react'
 import { getAllDownloads } from '../utils/downloads'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
@@ -9,7 +9,7 @@ import { getSongs } from '../api/saavn'
 import { getDownloads } from '../services/downloadService'
 import { getErrorMessage, isOffline, isOfflineError } from '../services/serviceUtils'
 import { mapRecordToSong } from '../services/songRecord'
-import { getLocalDownloadRecords, type LocalDownloadedSongRecord } from '../services/downloadManager'
+import { getLocalDownloadRecords, removeLocalDownloadRecord, type LocalDownloadedSongRecord } from '../services/downloadManager'
 import type { DownloadMetadata, Song } from '../types'
 import SongRow from '../components/SongRow'
 
@@ -338,7 +338,6 @@ export default function Downloads() {
                 song={entry.song}
                 index={i}
                 queue={songs}
-                showMobileRemove
                 compactDesktopActions
                 showCompactQueue
                 hideDesktopDownload
@@ -398,6 +397,39 @@ export default function Downloads() {
                 <div style={{ color: 'rgba(255, 255, 255, 0.5)', fontSize: '0.82rem', flexShrink: 0 }}>
                   {(record.fileSize / (1024 * 1024)).toFixed(1)} MB
                 </div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => {
+                    removeLocalDownloadRecord(record.songId)
+                    setLocalRecords(getLocalDownloadRecords())
+                  }}
+                  title="Remove device file record"
+                  aria-label={`Remove ${record.title} from device list`}
+                  style={{
+                    color: 'rgba(255, 255, 255, 0.45)',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '6px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    transition: 'color 0.15s, background-color 0.15s',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.color = '#f87171'
+                    e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)'
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.color = 'rgba(255, 255, 255, 0.45)'
+                    e.currentTarget.style.backgroundColor = 'transparent'
+                  }}
+                >
+                  <Trash2 size={16} />
+                </button>
               </div>
             ))}
           </div>

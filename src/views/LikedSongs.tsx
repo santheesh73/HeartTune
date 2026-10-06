@@ -67,8 +67,6 @@ export default function LikedSongs() {
               song={song}
               index={i}
               queue={likedSongs}
-              showMobileDownload
-              showMobileRemove
               compactDesktopActions
               showCompactQueue
               hideHeart

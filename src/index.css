@@ -3087,12 +3087,33 @@ input {
 
 .song-row:hover .song-row-actions { opacity: 1; }
 
+.song-row-mobile-actions {
+  display: none;
+}
+
 .song-row-mobile-download {
   display: none;
 }
 
 .song-row-mobile-remove {
   display: none;
+}
+
+.song-row-more-btn {
+  display: none;
+}
+
+.song-row-desktop-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.75;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+.song-row-desktop-more:hover {
+  opacity: 1;
+  color: #fff;
 }
 
 @media (min-width: 901px) {
@@ -4679,13 +4700,51 @@ input {
     overflow-y: auto;
   }
 
-  .song-list-header,
+  .song-list-header {
+    display: none;
+  }
+
   .song-row {
-    grid-template-columns: 32px 1fr 60px 80px;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
   }
 
   .song-row-album,
-  .song-list-header span:nth-child(3) { display: none; }
+  .song-row-duration,
+  .song-list-header span:nth-child(3),
+  .song-list-header span:nth-child(4),
+  .song-row-actions {
+    display: none;
+  }
+
+  .song-row-mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-self: end;
+    align-self: center;
+    flex-shrink: 0;
+  }
+
+  .song-row-more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    color: rgba(255, 255, 255, 0.7);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .song-row-more-btn:hover,
+  .song-row-more-btn:active {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+  }
 
   .playlist-hero h1,
   .album-hero h1 { font-size: 1.3rem; }
@@ -4976,22 +5035,16 @@ input {
   }
 
   .song-row {
-    grid-template-columns: 28px minmax(0, 1fr) 56px;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     gap: 8px;
     padding: 7px 9px;
     touch-action: pan-y;
   }
 
-  .song-row.mobile-download-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-
-  .song-row.mobile-remove-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-
+  .song-row.mobile-download-row,
+  .song-row.mobile-remove-row,
   .song-row.mobile-download-row.mobile-remove-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
   }
 
   .song-row-duration,
@@ -6636,5 +6689,288 @@ input {
     bottom: calc(var(--mobile-bottom-nav-height, 68px) + var(--player-height, 70px) + env(safe-area-inset-bottom) + 12px);
   }
 }
+
+/* ==========================================================================
+   Song Action Sheet (Downup pop slide bottom sheet for songs)
+   ========================================================================== */
+.song-action-sheet-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.song-action-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  z-index: 1;
+}
+
+.song-action-sheet-container {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 520px;
+  background: linear-gradient(180deg, rgba(28, 28, 36, 0.98) 0%, rgba(18, 18, 24, 0.99) 100%);
+  -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: none;
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.85);
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 16px));
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.song-action-sheet-handle-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 12px;
+  cursor: grab;
+}
+
+.song-action-sheet-handle {
+  width: 44px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.song-action-sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 6px 12px;
+}
+
+.song-action-sheet-cover-wrap {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.song-action-sheet-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.song-action-sheet-playing-badge {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.song-action-sheet-playing-badge span {
+  width: 3px;
+  height: 14px;
+  background: #f43f5e;
+  border-radius: 2px;
+  animation: equalizer 0.8s ease-in-out infinite alternate;
+}
+
+.song-action-sheet-playing-badge span:nth-child(2) {
+  height: 18px;
+  animation-delay: 0.2s;
+}
+
+.song-action-sheet-playing-badge span:nth-child(3) {
+  height: 10px;
+  animation-delay: 0.4s;
+}
+
+.song-action-sheet-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.song-action-sheet-title {
+  margin: 0 0 3px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+.song-action-sheet-artist {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-action-sheet-submeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.song-action-sheet-album-tag {
+  max-width: 160px;
+}
+
+.song-action-sheet-offline-pill {
+  padding: 2px 7px;
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 10px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.song-action-sheet-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.song-action-sheet-close-btn:hover,
+.song-action-sheet-close-btn:active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.song-action-sheet-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 0 0 8px;
+}
+
+.song-action-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px;
+  max-height: 52vh;
+}
+
+.song-action-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: transparent;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.18s ease, transform 0.12s ease;
+  user-select: none;
+}
+
+.song-action-sheet-item:hover,
+.song-action-sheet-item:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.song-action-sheet-item:active {
+  background: rgba(255, 255, 255, 0.11);
+  transform: scale(0.99);
+}
+
+.song-action-sheet-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.song-action-sheet-icon-box.active {
+  background: rgba(244, 63, 94, 0.15);
+  border-color: rgba(244, 63, 94, 0.3);
+}
+
+.song-action-sheet-icon-box.liked {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(244, 63, 94, 0.25);
+}
+
+.song-action-sheet-icon-box.downloaded {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.song-action-sheet-icon-box.destructive {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.song-action-sheet-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.song-action-sheet-item-label {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1.25;
+}
+
+.song-action-sheet-item-label.destructive {
+  color: #f87171;
+}
+
+.song-action-sheet-item-sub {
+  font-size: 0.77rem;
+  color: rgba(255, 255, 255, 0.48);
+  line-height: 1.2;
+}
+
+.song-action-sheet-check {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 
 
