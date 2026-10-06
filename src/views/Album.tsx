@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { getAppCacheSync, getAppCache, setAppCache } from '../utils/appCache'
 import { motion } from 'framer-motion'
 import { Play, Shuffle, Heart, Share2, Download, Loader2, ListPlus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -23,6 +24,16 @@ export default function AlbumPage() {
 
   const { playSong } = usePlayer()
   const { isAlbumLiked, toggleLikedAlbum } = useLibrary()
+  const cacheKey = id ? `album_cache_${id}` : ''
+  const [cachedAlbum, setCachedAlbum] = useState<Album | null>(() => (cacheKey ? getAppCacheSync<Album>(cacheKey) : null))
+
+  useEffect(() => {
+    if (cacheKey && !cachedAlbum) {
+      void getAppCache<Album>(cacheKey).then((cached) => {
+        if (cached) setCachedAlbum(cached)
+      })
+    }
+  }, [cacheKey, cachedAlbum])
 
   const { data: album = null, isLoading: loading } = useQuery<Album | null>({
     queryKey: ['album', id],
@@ -48,12 +59,23 @@ export default function AlbumPage() {
         }
       }
 
+      if (albumData && cacheKey) {
+        void setAppCache(cacheKey, albumData)
+      }
+
       return albumData
     },
     enabled: Boolean(id),
     staleTime: 15 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
+    initialData: () => {
+      if (cacheKey) {
+        const sync = getAppCacheSync<Album>(cacheKey)
+        if (sync) return sync
+      }
+      return cachedAlbum || undefined
+    },
   })
 
   if (loading) {

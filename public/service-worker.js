@@ -54,27 +54,24 @@ function isFontRequest(requestUrl) {
   )
 }
 
-async function networkFirst(request) {
-  const cache = await caches.open(PAGE_CACHE)
+async function appShellNavigation(request) {
+  const staticCache = await caches.open(STATIC_CACHE)
+  const cachedShell = (await staticCache.match('/')) || (await staticCache.match(OFFLINE_URL))
 
-  try {
-    const response = await fetch(request)
-    if (response.ok) {
-      cache.put(request, response.clone())
-    }
-    return response
-  } catch {
-    const cachedResponse = await cache.match(request)
-    if (cachedResponse) {
-      return cachedResponse
-    }
-    // Fall back to root App Shell first when offline
-    const shellResponse = await caches.match('/')
-    if (shellResponse) {
-      return shellResponse
-    }
-    return caches.match(OFFLINE_URL)
-  }
+  const networkPromise = fetch(request)
+    .then(async (response) => {
+      if (response && response.ok) {
+        const pageCache = await caches.open(PAGE_CACHE)
+        await pageCache.put(request, response.clone())
+      }
+      return response
+    })
+    .catch(async () => {
+      return cachedShell || caches.match(OFFLINE_URL)
+    })
+
+  // Return instant cached App Shell if available, with background network synchronization
+  return cachedShell || networkPromise
 }
 
 async function cacheFirst(request, cacheName) {
@@ -147,7 +144,7 @@ self.addEventListener('fetch', (event) => {
   if (requestUrl.origin !== self.location.origin) return
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request))
+    event.respondWith(appShellNavigation(request))
     return
   }
 

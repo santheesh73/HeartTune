@@ -179,13 +179,41 @@ interface PlayerContextType {
   setIsPlayerExpanded: React.Dispatch<React.SetStateAction<boolean>>
 }
 
-interface PlayerProgressContextType {
-  progress: number
-  duration: number
+type ProgressListener = (state: { progress: number; duration: number }) => void
+
+class PlayerProgressStore {
+  private state = { progress: 0, duration: 0 }
+  private listeners = new Set<ProgressListener>()
+
+  getState() {
+    return this.state
+  }
+
+  update(progress: number, duration?: number) {
+    this.state.progress = progress
+    if (typeof duration === 'number' && duration > 0) {
+      this.state.duration = duration
+    }
+    this.listeners.forEach((listener) => {
+      try {
+        listener(this.state)
+      } catch {
+        // Safe catch
+      }
+    })
+  }
+
+  subscribe(listener: ProgressListener) {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
 }
 
+export const playerProgressStore = new PlayerProgressStore()
+
 const PlayerContext = createContext<PlayerContextType | null>(null)
-const PlayerProgressContext = createContext<PlayerProgressContextType | null>(null)
 
 const CACHE_EXPIRY = 60 * 60 * 1000 // 1 hour
 
@@ -339,8 +367,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<Song[]>(initialState?.queue || [])
   const [queueIndex, setQueueIndex] = useState(initialState?.queueIndex || 0)
   const [isPlaying, setIsPlaying] = useState(false)
-  const [progress, setProgress] = useState(initialState?.progress || 0)
-  const [duration, setDuration] = useState(initialState?.currentSong?.duration || 0)
+  const durationRef = useRef(initialState?.currentSong?.duration || 0)
+  const progressRef = useRef(initialState?.progress || 0)
+
+  useEffect(() => {
+    if (initialState?.progress || initialState?.currentSong?.duration) {
+      playerProgressStore.update(initialState?.progress || 0, initialState?.currentSong?.duration || 0)
+    }
+  }, [initialState])
+
+  const setProgress = useCallback((time: number) => {
+    progressRef.current = time
+    playerProgressStore.update(time, durationRef.current)
+  }, [])
+
+  const setDuration = useCallback((d: number) => {
+    durationRef.current = d
+    playerProgressStore.update(progressRef.current, d)
+  }, [])
+
+  // Preload current song artwork immediately on startup and when currentSong changes
+  useEffect(() => {
+    if (currentSong?.image && currentSong.image.length > 0 && typeof window !== 'undefined') {
+      const artworkUrl = currentSong.image.find((i) => i.quality === '500x500')?.url || currentSong.image[0]?.url
+      if (artworkUrl) {
+        const img = new Image()
+        img.src = artworkUrl
+      }
+    }
+  }, [currentSong?.id])
+
   const [volume, setVolumeState] = useState(0.8)
   const [shuffle, setShuffle] = useState(initialState?.shuffle || false)
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>(initialState?.repeat || 'off')
@@ -356,7 +412,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const repeatRef = useRef(repeat)
   const languageRef = useRef(language)
   const currentSongRef = useRef<Song | null>(currentSong)
-  const progressRef = useRef(progress)
   const isPlayingRef = useRef(isPlaying)
   const isExplicitlyPausedRef = useRef(false)
   const userRef = useRef(user)
@@ -2350,21 +2405,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     toggleShuffle, toggleRepeat, moveInQueue, playSongNext, playSongLater, clearQueue, reorderQueue
   ])
 
-  const progressValue = useMemo(() => ({
-    progress,
-    duration,
-  }), [progress, duration])
-
   return (
     <PlayerContext.Provider value={memoizedValue}>
-      <PlayerProgressContext.Provider value={progressValue}>
-        {children}
-        {/* 
-          Mount the audio element permanently in the DOM with playsInline and preload="auto".
-          This is absolutely critical for mobile lock-screen background playback and Media Session API.
-        */}
-        <audio ref={audioRef} preload="auto" playsInline />
-      </PlayerProgressContext.Provider>
+      {children}
+      {/* 
+        Mount the audio element permanently in the DOM with playsInline and preload="auto".
+        This is absolutely critical for mobile lock-screen background playback and Media Session API.
+      */}
+      <audio ref={audioRef} preload="auto" playsInline />
     </PlayerContext.Provider>
   )
 }
@@ -2376,7 +2424,13 @@ export function usePlayer() {
 }
 
 export function usePlayerProgress() {
-  const ctx = useContext(PlayerProgressContext)
-  if (!ctx) throw new Error('usePlayerProgress must be used within PlayerProvider')
-  return ctx
+  const [state, setState] = useState(() => playerProgressStore.getState())
+
+  useEffect(() => {
+    return playerProgressStore.subscribe((next) => {
+      setState({ ...next })
+    })
+  }, [])
+
+  return state
 }

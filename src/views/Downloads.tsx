@@ -38,7 +38,7 @@ export default function Downloads() {
   const [localRecords, setLocalRecords] = useState<LocalDownloadedSongRecord[]>(() => getLocalDownloadRecords())
   const [destinationTab, setDestinationTab] = useState<'app' | 'device'>('app')
   const [searchQuery, setSearchQuery] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => getLocalDownloadRecords().length === 0)
   const [localError, setLocalError] = useState<string | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const { playSong } = usePlayer()
@@ -60,7 +60,7 @@ export default function Downloads() {
   }, [])
 
   const loadDownloads = useCallback(async (isInitial = false) => {
-    if (isInitial) {
+    if (isInitial && entries.length === 0 && getLocalDownloadRecords().length === 0) {
       setLoading(true)
     }
     setLocalError(null)
