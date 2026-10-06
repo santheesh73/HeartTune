@@ -373,8 +373,7 @@ export default function PlaylistDetail() {
         </div>
       ) : (
         <div className="song-list">
-          <div className="song-list-header">
-            <span>#</span>
+          <div className="song-list-header no-index">
             <span>Title</span>
             <span>Album</span>
             <span>Duration</span>
@@ -385,6 +384,7 @@ export default function PlaylistDetail() {
               key={`${playlist.id}-${song.id}`}
               song={song}
               index={index}
+              hideIndex
               queue={songs}
               removeTitle="Remove from playlist"
               onRemove={playlist.user_id === user?.id ? () => void handleRemoveSong(song.id) : undefined}

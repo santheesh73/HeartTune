@@ -54,8 +54,7 @@ export default function LikedSongs() {
         </div>
       ) : !likedSongsLoading ? (
         <div className="song-list">
-          <div className="song-list-header">
-            <span>#</span>
+          <div className="song-list-header no-index">
             <span>Title</span>
             <span>Album</span>
             <span>Duration</span>
@@ -66,6 +65,7 @@ export default function LikedSongs() {
               key={song.id}
               song={song}
               index={i}
+              hideIndex
               queue={likedSongs}
               compactDesktopActions
               showCompactQueue

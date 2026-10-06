@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Download, Play, Search, X, Smartphone, FolderDown, Trash2 } from 'lucide-react'
 import { getAllDownloads } from '../utils/downloads'
@@ -35,7 +35,7 @@ function mergeTrackedSong(record: DownloadMetadata, fullSong: Song | undefined) 
 
 export default function Downloads() {
   const [entries, setEntries] = useState<DownloadListEntry[]>([])
-  const [localRecords, setLocalRecords] = useState<LocalDownloadedSongRecord[]>([])
+  const [localRecords, setLocalRecords] = useState<LocalDownloadedSongRecord[]>(() => getLocalDownloadRecords())
   const [destinationTab, setDestinationTab] = useState<'app' | 'device'>('app')
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -45,24 +45,47 @@ export default function Downloads() {
   const { removeDownloaded, refreshDownloads, downloadCount, downloadMetadataError } = useLibrary()
   const { user } = useAuth()
 
-  const loadDownloads = useCallback(async () => {
-    setLoading(true)
+  const isMountedRef = useRef(true)
+  const refreshDownloadsRef = useRef(refreshDownloads)
+
+  useEffect(() => {
+    refreshDownloadsRef.current = refreshDownloads
+  }, [refreshDownloads])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  const loadDownloads = useCallback(async (isInitial = false) => {
+    if (isInitial) {
+      setLoading(true)
+    }
     setLocalError(null)
     setCloudError(null)
 
     try {
       const localDownloads = await getAllDownloads()
+      if (!isMountedRef.current) return
+
       const nextEntries: DownloadListEntry[] = localDownloads.map((entry) => ({
         id: entry.id,
         song: entry.song,
       }))
       const seenIds = new Set(nextEntries.map((entry) => entry.id))
+
       setEntries(nextEntries)
+      setLocalRecords(getLocalDownloadRecords())
+      // Data is ready, dismiss skeleton loader immediately
       setLoading(false)
 
       if (user && !isOffline()) {
         try {
           const metadata = await getDownloads(user.id)
+          if (!isMountedRef.current) return
+
           const missingRecords = metadata.filter((record) => !seenIds.has(record.song_id))
 
           if (missingRecords.length > 0) {
@@ -73,17 +96,19 @@ export default function Downloads() {
               song: mapRecordToSong(record),
             }))
 
-            nextEntries.push(...initialTrackedEntries)
-            setEntries([...nextEntries])
+            const merged = [...nextEntries, ...initialTrackedEntries]
+            setEntries(merged)
 
             // Best-effort enrichment: try to fetch full catalog song objects to enrich images/details,
             // but NEVER let catalog API errors (e.g. 429 rate limit or offline) fail the view or hide downloads.
             if (!isOffline()) {
               try {
                 const fullSongs = await getSongs(missingRecords.map((record) => record.song_id))
+                if (!isMountedRef.current) return
+
                 if (fullSongs && fullSongs.length > 0) {
                   const fullSongsById = new Map(fullSongs.map((song) => [song.id, song]))
-                  const enriched = nextEntries.map((entry) => {
+                  const enriched = merged.map((entry) => {
                     const record = missingRecords.find((r) => r.song_id === entry.id)
                     if (!record) return entry
                     return {
@@ -99,34 +124,44 @@ export default function Downloads() {
             }
           }
         } catch (error) {
+          if (!isMountedRef.current) return
           if (!isOfflineError(error)) {
             setCloudError(getErrorMessage(error, 'Unable to load downloads from your account'))
           }
         }
       }
 
-      await refreshDownloads()
-      setLocalRecords(getLocalDownloadRecords())
-    } catch (error) {
-      if (entries.length === 0) {
-        setEntries([])
+      // Sync library download count in the background without re-triggering this view
+      try {
+        await refreshDownloadsRef.current?.()
+      } catch {
+        // Silently ignore background count sync failure
       }
+    } catch (error) {
+      if (!isMountedRef.current) return
       setLocalError(getErrorMessage(error, 'Unable to open downloaded songs on this device'))
     } finally {
-      setLoading(false)
+      if (isMountedRef.current) {
+        setLoading(false)
+      }
     }
-  }, [entries.length, refreshDownloads, user])
+  }, [user?.id])
 
   useEffect(() => {
-    void loadDownloads()
+    let active = true
+
+    void loadDownloads(true)
 
     const handleConnectionChange = () => {
-      void loadDownloads()
+      if (active) {
+        void loadDownloads(false)
+      }
     }
 
     window.addEventListener('online', handleConnectionChange)
     window.addEventListener('offline', handleConnectionChange)
     return () => {
+      active = false
       window.removeEventListener('online', handleConnectionChange)
       window.removeEventListener('offline', handleConnectionChange)
     }
@@ -185,58 +220,25 @@ export default function Downloads() {
       {cloudError ? <p className="login-error">{cloudError}</p> : null}
 
       {/* Destination Filter Tabs */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '10px',
-          margin: '20px 0 16px',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-          paddingBottom: '12px',
-          overflowX: 'auto',
-        }}
-      >
+      <div className="downloads-destination-tabs">
         <button
           type="button"
           onClick={() => setDestinationTab('app')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 16px',
-            borderRadius: '20px',
-            border: 'none',
-            background: destinationTab === 'app' ? '#e11d48' : 'rgba(255, 255, 255, 0.08)',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease',
-          }}
+          className={`downloads-tab-btn downloads-tab-app ${destinationTab === 'app' ? 'active' : ''}`}
         >
-          <Smartphone size={16} />
-          Offline in Hearttune ({entries.length})
+          <Smartphone className="downloads-tab-icon" />
+          <span>Offline in Hearttune</span>
+          <span className="downloads-tab-badge">({entries.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setDestinationTab('device')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 16px',
-            borderRadius: '20px',
-            border: 'none',
-            background: destinationTab === 'device' ? '#3b82f6' : 'rgba(255, 255, 255, 0.08)',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease',
-          }}
+          className={`downloads-tab-btn downloads-tab-device ${destinationTab === 'device' ? 'active' : ''}`}
         >
-          <FolderDown size={16} />
-          Saved to Device ({localRecords.length})
+          <FolderDown className="downloads-tab-icon" />
+          <span>Saved to Device</span>
+          <span className="downloads-tab-badge">({localRecords.length})</span>
         </button>
       </div>
 
@@ -304,7 +306,7 @@ export default function Downloads() {
         </div>
       )}
 
-      {loading ? (
+      {loading && entries.length === 0 && destinationTab === 'app' ? (
         <div className="loading-list">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="skeleton-row" />
@@ -325,8 +327,7 @@ export default function Downloads() {
           </div>
         ) : (
           <div className="song-list">
-            <div className="song-list-header">
-              <span>#</span>
+            <div className="song-list-header no-index">
               <span>Title</span>
               <span>Album</span>
               <span>Duration</span>
@@ -337,6 +338,7 @@ export default function Downloads() {
                 key={entry.id}
                 song={entry.song}
                 index={i}
+                hideIndex
                 queue={songs}
                 compactDesktopActions
                 showCompactQueue
@@ -363,14 +365,13 @@ export default function Downloads() {
           </div>
         ) : (
           <div className="song-list">
-            <div className="song-list-header">
-              <span>#</span>
+            <div className="song-list-header no-index">
               <span>Title / Filename</span>
               <span>Album</span>
               <span>Size</span>
               <span />
             </div>
-            {filteredLocalRecords.map((record, i) => (
+            {filteredLocalRecords.map((record) => (
               <div
                 key={record.songId}
                 style={{
@@ -383,9 +384,6 @@ export default function Downloads() {
                   gap: '14px',
                 }}
               >
-                <span style={{ color: 'rgba(255, 255, 255, 0.4)', width: '24px', fontSize: '0.85rem' }}>
-                  {i + 1}
-                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: '0.92rem', color: '#fff' }}>
                     {record.title}

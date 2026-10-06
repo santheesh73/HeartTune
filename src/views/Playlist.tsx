@@ -152,8 +152,7 @@ export default function PlaylistPage() {
       </div>
 
       <div className="song-list">
-        <div className="song-list-header">
-          <span>#</span>
+        <div className="song-list-header no-index">
           <span>Title</span>
           <span>Album</span>
           <span>Duration</span>
@@ -164,6 +163,7 @@ export default function PlaylistPage() {
             key={song.id} 
             song={song} 
             index={i} 
+            hideIndex
             queue={songs} 
             removeTitle="Remove from playlist"
             onRemove={() => handleRemoveSong(song.id)}
