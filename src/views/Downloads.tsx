@@ -220,58 +220,25 @@ export default function Downloads() {
       {cloudError ? <p className="login-error">{cloudError}</p> : null}
 
       {/* Destination Filter Tabs */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '10px',
-          margin: '20px 0 16px',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-          paddingBottom: '12px',
-          overflowX: 'auto',
-        }}
-      >
+      <div className="downloads-destination-tabs">
         <button
           type="button"
           onClick={() => setDestinationTab('app')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 16px',
-            borderRadius: '20px',
-            border: 'none',
-            background: destinationTab === 'app' ? '#e11d48' : 'rgba(255, 255, 255, 0.08)',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease',
-          }}
+          className={`downloads-tab-btn downloads-tab-app ${destinationTab === 'app' ? 'active' : ''}`}
         >
-          <Smartphone size={16} />
-          Offline in Hearttune ({entries.length})
+          <Smartphone className="downloads-tab-icon" />
+          <span>Offline in Hearttune</span>
+          <span className="downloads-tab-badge">({entries.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setDestinationTab('device')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 16px',
-            borderRadius: '20px',
-            border: 'none',
-            background: destinationTab === 'device' ? '#3b82f6' : 'rgba(255, 255, 255, 0.08)',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease',
-          }}
+          className={`downloads-tab-btn downloads-tab-device ${destinationTab === 'device' ? 'active' : ''}`}
         >
-          <FolderDown size={16} />
-          Saved to Device ({localRecords.length})
+          <FolderDown className="downloads-tab-icon" />
+          <span>Saved to Device</span>
+          <span className="downloads-tab-badge">({localRecords.length})</span>
         </button>
       </div>
 
