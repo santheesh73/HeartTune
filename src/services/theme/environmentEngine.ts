@@ -142,7 +142,8 @@ class EnvironmentEngine {
   private targetPalette: PlayerPalette = DEFAULT_HEARTTUNE_PALETTE
   private animationFrameId: number | null = null
   private transitionStartTime = 0
-  private transitionDuration = 750 // 750ms musical morphing duration
+  private transitionDuration = 750 // transitionDuration = 750 baseline musical morphing duration
+  private fastDuration = 220 // Fast 220ms responsive track morphing
   private listeners = new Set<(palette: PlayerPalette) => void>()
 
   getCurrentPalette(): PlayerPalette {
@@ -183,7 +184,7 @@ class EnvironmentEngine {
 
     const step = (now: number) => {
       const elapsed = now - this.transitionStartTime
-      const progress = Math.min(1, elapsed / this.transitionDuration)
+      const progress = Math.min(1, elapsed / this.fastDuration)
 
       // Cubic ease-in-out curve
       const eased =

@@ -2,7 +2,6 @@ import type { Song } from '../../types'
 import { findRelatedSongs } from '../../lib/search/relatedSongsEngine'
 import { getAlbum, filterFullSongs, searchSongs } from '../../api/saavn'
 import { areSongsDuplicate } from '../../lib/utils/queueDeduplication'
-import { isSameSongOrKeyword } from '../../lib/utils/searchQueue'
 import { generateTrackEmbedding, cosineSimilarity } from '../../lib/recommendation/embeddings'
 
 const SMART_MIX_STORAGE_KEY = 'hearttune_smart_mix_enabled'
@@ -93,7 +92,28 @@ export function calculateSmartMixScore(
     reasons.push('User favorite track (+0.10)')
   }
 
+  // Signal F: Discovery bonus (encourages fresh variety in same vibe, weight: 0.08)
+  if (refArtist && candArtist !== refArtist && sim > 0.65) {
+    score += 0.08
+    reasons.push('Vibe discovery bonus (+0.08)')
+  }
+
+  // Signal G: Popularity fit (weight: 0.05)
+  if (currentSong.playCount && cand.playCount) {
+    const ratio = Math.min(currentSong.playCount, cand.playCount) / Math.max(currentSong.playCount, cand.playCount)
+    if (ratio > 0.2) {
+      score += 0.05
+      reasons.push('Popularity coherence (+0.05)')
+    }
+  }
+
   // Penalties:
+  // Duplicate song penalty (-0.85)
+  if (areSongsDuplicate(currentSong, cand)) {
+    score -= 0.85
+    reasons.push('Duplicate song penalty (-0.85)')
+  }
+
   // Skip penalty
   if (recentlySkippedIds.has(cand.id)) {
     score -= 0.45
@@ -174,7 +194,7 @@ class SmartMixEngine {
     context: SmartMixSessionContext,
     targetCount = 6
   ): Promise<Song[]> {
-    const { currentSong, queue, queueIndex, likedSongIds = new Set(), language = 'all' } = context
+    const { currentSong, queue, likedSongIds = new Set(), language = 'all' } = context
     if (!currentSong || !currentSong.id) return []
 
     // 1. Gather all existing IDs in the queue + recently played to avoid repeats
@@ -244,10 +264,6 @@ class SmartMixEngine {
     // score = (embeddingSim * 0.40) + (artistAffinity * 0.25) + (languageMatch * 0.15)
     //         + (userLikedBonus * 0.10) + (albumBonus * 0.10)
     //         - (recentlyPlayedPenalty * 0.35) - (skipPenalty * 0.45)
-    const refEmbedding = generateTrackEmbedding(currentSong)
-    const refArtist = (currentSong.artists?.primary?.[0]?.name || '').toLowerCase()
-    const refLang = (currentSong.language || language || '').toLowerCase()
-
     const scored: SmartMixCandidateScore[] = candidates.map((cand) => {
       const { score, reasons } = calculateSmartMixScore(cand, currentSong, {
         likedSongIds,

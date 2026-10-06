@@ -21,13 +21,15 @@ import {
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
-import { extractSongTheme, type SongTheme } from '../utils/theme'
+import { extractSongTheme, getCachedSongTheme, type SongTheme } from '../utils/theme'
+import { extractArtworkPalette } from '../services/playerPaletteService'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
 import { lyricsService } from '../services/lyrics'
+import { smartMixEngine } from '../services/smartmix/smartMixEngine'
 import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
-import { useEffect, useState, useMemo, type CSSProperties } from 'react'
+import { useEffect, useState, useMemo, useCallback, type CSSProperties } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { getArtworkUrl } from '../utils/artwork'
 import { subscribeOpenQueue } from '../utils/queueToast'
@@ -60,6 +62,7 @@ export default function PlayerBar() {
     volume,
     shuffle,
     repeat,
+    addToQueue,
     playQueueAt,
     removeFromQueue,
     clearQueue,
@@ -85,9 +88,38 @@ export default function PlayerBar() {
     downloadingIds,
     openDownloadChooser,
   } = useLibrary()
-  const { isSmartMixEnabled, toggleSmartMix } = useExperience()
+
+  const {
+    palette,
+    isSmartMixEnabled,
+    toggleSmartMix,
+  } = useExperience()
+
   const [muted, setMuted] = useState(false)
   const [prevVolume, setPrevVolume] = useState(volume)
+  const [vibeLoading, setVibeLoading] = useState(false)
+
+  const handleContinueVibe = useCallback(async () => {
+    if (!currentSong) return
+    setVibeLoading(true)
+    try {
+      const vibeTracks = await smartMixEngine.getNextVibeTracks(
+        {
+          currentSong,
+          queue,
+          queueIndex,
+        },
+        6
+      )
+      for (const track of vibeTracks) {
+        addToQueue(track)
+      }
+    } catch (err) {
+      console.warn('[PlayerBar] Failed to continue vibe:', err)
+    } finally {
+      setVibeLoading(false)
+    }
+  }, [currentSong, queue, queueIndex, addToQueue])
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -102,15 +134,19 @@ export default function PlayerBar() {
       window.removeEventListener('message', handleMessage)
     }
   }, [setExpanded])
-  const [theme, setTheme] = useState<SongTheme>(DEFAULT_THEME)
+  const image = currentSong ? getArtworkUrl(currentSong.image, '150x150') : ''
+  const fullscreenImage = currentSong ? getArtworkUrl(currentSong.image, '500x500') : image
+  const [theme, setTheme] = useState<SongTheme>(() => {
+    const art = currentSong ? getArtworkUrl(currentSong.image, '150x150') || getArtworkUrl(currentSong.image, '500x500') : ''
+    const cached = currentSong ? getCachedSongTheme(art, `${currentSong.id}-${currentSong.name}`) : null
+    return cached || DEFAULT_THEME
+  })
   const [showQueue, setShowQueue] = useState(false)
   const [showFullscreenQueue, setShowFullscreenQueue] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
   const [sheetExpanded, setSheetExpanded] = useState(false)
   const sheetDragControls = useDragControls()
 
-  const image = currentSong ? getArtworkUrl(currentSong.image, '150x150') : ''
-  const fullscreenImage = currentSong ? getArtworkUrl(currentSong.image, '500x500') : image
   const upcomingQueue = useMemo(() => {
     return queue
       .filter((_, index) => index > queueIndex)
@@ -121,10 +157,16 @@ export default function PlayerBar() {
       )
   }, [queue, queueIndex])
 
-  // Prefetch lyrics for the immediate next track in queue (Section 37)
+  // Prefetch lyrics and color themes for the immediate next track in queue (Section 37)
   useEffect(() => {
     if (upcomingQueue.length > 0 && upcomingQueue[0]) {
-      void lyricsService.prefetchNextTrackLyrics(upcomingQueue[0])
+      const nextSong = upcomingQueue[0]
+      void lyricsService.prefetchNextTrackLyrics(nextSong)
+      const nextArt = getArtworkUrl(nextSong.image, '150x150') || getArtworkUrl(nextSong.image, '500x500')
+      if (nextArt) {
+        void extractSongTheme(nextArt, `${nextSong.id}-${nextSong.name}`)
+        void extractArtworkPalette(nextArt, nextSong.id, nextSong.name)
+      }
     }
   }, [upcomingQueue])
 
@@ -188,14 +230,19 @@ export default function PlayerBar() {
   useEffect(() => {
     if (!currentSong) return
 
+    const art = image || fullscreenImage || ''
+    const seed = `${currentSong.id}-${currentSong.name}`
+
+    // Synchronous immediate cache hit (0ms)
+    const cached = getCachedSongTheme(art, seed)
+    if (cached) {
+      setTheme(cached)
+    }
+
     let cancelled = false
 
     const updateTheme = async () => {
-      const nextTheme = await extractSongTheme(
-        fullscreenImage || image,
-        `${currentSong.id}-${currentSong.name}`
-      )
-
+      const nextTheme = await extractSongTheme(art, seed)
       if (!cancelled) setTheme(nextTheme)
     }
 
@@ -204,7 +251,7 @@ export default function PlayerBar() {
     return () => {
       cancelled = true
     }
-  }, [currentSong, fullscreenImage, image])
+  }, [currentSong?.id, image, fullscreenImage])
 
   if (!currentSong) return null
   const liked = isLiked(currentSong.id)
@@ -229,14 +276,14 @@ export default function PlayerBar() {
 
   const activeTheme = currentSong ? theme : DEFAULT_THEME
   const themedStyle = {
-    '--song-accent': activeTheme.accent,
-    '--song-accent-light': activeTheme.accentLight || activeTheme.accent,
-    '--song-accent-dark': activeTheme.accentDark || activeTheme.accent,
-    '--song-accent-soft': activeTheme.accentSoft,
-    '--song-accent-glow': activeTheme.accentGlow,
-    '--song-accent-contrast': activeTheme.accentContrast || '#ffffff',
-    '--song-secondary': activeTheme.secondary || activeTheme.accent,
-    '--song-secondary-glow': activeTheme.secondaryGlow || activeTheme.accentGlow,
+    '--song-accent': activeTheme.accent || palette?.accent,
+    '--song-accent-light': activeTheme.accentLight || palette?.primaryCrest || activeTheme.accent,
+    '--song-accent-dark': activeTheme.accentDark || palette?.darkBase || activeTheme.accent,
+    '--song-accent-soft': activeTheme.accentSoft || palette?.ambientGlow,
+    '--song-accent-glow': activeTheme.accentGlow || palette?.accentGlow,
+    '--song-accent-contrast': activeTheme.accentContrast || palette?.contrastText || '#ffffff',
+    '--song-secondary': activeTheme.secondary || palette?.secondary || activeTheme.accent,
+    '--song-secondary-glow': activeTheme.secondaryGlow || palette?.secondaryGlow || activeTheme.accentGlow,
     '--song-surface': activeTheme.surface,
     '--song-surface-strong': activeTheme.surfaceStrong,
     '--song-surface-soft': activeTheme.surfaceSoft || activeTheme.surface,
@@ -454,7 +501,10 @@ export default function PlayerBar() {
                 </button>
                 <button
                   className={`icon-btn ${showLyrics ? 'active' : ''}`}
-                  onClick={() => setShowLyrics((value) => !value)}
+                  onClick={() => {
+                    setExpanded(true)
+                    setShowLyrics(true)
+                  }}
                   title="Lyrics"
                   aria-label="Lyrics"
                 >
@@ -477,6 +527,10 @@ export default function PlayerBar() {
                     setMuted(false)
                   }}
                   className="volume-slider"
+                  style={{
+                    background: `linear-gradient(to right, var(--song-accent, var(--red-primary)) 0%, var(--song-accent, var(--red-primary)) ${(muted ? 0 : volume) * 100}%, rgba(255, 255, 255, 0.16) ${(muted ? 0 : volume) * 100}%, rgba(255, 255, 255, 0.16) 100%)`,
+                  }}
+                  aria-label="Volume"
                 />
               </div>
             </>
@@ -591,84 +645,93 @@ export default function PlayerBar() {
                 </div>
 
                 <div className="player-fullscreen-main w-full flex flex-col flex-1 min-h-0">
-                  <div className="player-fullscreen-stage">
-                    <div className="player-fullscreen-middle flex-1">
-                      <motion.div
-                        className="player-fullscreen-art-shell"
-                        animate={{ scale: [1, 1.015, 1] }}
-                        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                        whileHover={{ scale: 1.05 }}
-                      >
-                        <SongArtwork
-                          images={currentSong.image}
-                          alt={`${currentSong.name} album artwork`}
-                          className="player-fullscreen-artwork"
-                          size="500x500"
-                          loading="eager"
-                          songId={currentSong.id}
-                        />
-                      </motion.div>
+                  {showLyrics ? (
+                    <div className="player-fullscreen-stage !p-0 !overflow-hidden flex-1 min-h-0 w-full flex flex-col">
+                      <LyricsPanel isOpen={showLyrics} onClose={() => setShowLyrics(false)} />
                     </div>
-                  </div>
+                  ) : (
+                    <>
+                      <div className="player-fullscreen-stage">
+                        <div className="player-fullscreen-middle flex-1">
+                          <motion.div
+                            className="player-fullscreen-art-shell"
+                            animate={{ scale: [1, 1.015, 1] }}
+                            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+                            whileHover={{ scale: 1.05 }}
+                          >
+                            <SongArtwork
+                              images={currentSong.image}
+                              alt={`${currentSong.name} album artwork`}
+                              className="player-fullscreen-artwork"
+                              size="500x500"
+                              loading="eager"
+                              songId={currentSong.id}
+                            />
+                          </motion.div>
+                        </div>
+                      </div>
+
+                      <div className="player-fullscreen-info-row">
+                        <div className="player-fullscreen-middle-info">
+                          <h2 className="title">{currentSong.name}</h2>
+                          <p className="artist">{getArtistNames(currentSong)}</p>
+                        </div>
+                        <div className="player-fullscreen-actions">
+                          <button
+                            className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setShowLyrics((v) => !v)
+                            }}
+                            title="Lyrics"
+                            aria-label="Lyrics"
+                          >
+                            <Mic2 size={24} />
+                          </button>
+                          <button
+                            className={`icon-btn fullscreen-download-btn ${
+                              isAppDownloaded
+                                ? 'downloaded'
+                                : isLocalDownloaded
+                                ? 'downloaded-local'
+                                : ''
+                            }`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              openDownloadChooser(currentSong)
+                            }}
+                            disabled={isCurrentSongDownloading}
+                            title={
+                              isAppDownloaded && isLocalDownloaded
+                                ? 'Downloaded in app & on device'
+                                : isAppDownloaded
+                                ? 'Available offline in Hearttune'
+                                : isLocalDownloaded
+                                ? 'Saved on device'
+                                : 'Download'
+                            }
+                            aria-label={`Download options for ${currentSong.name}`}
+                          >
+                            {isCurrentSongDownloading ? (
+                              <Loader2 size={24} className="spin" />
+                            ) : (
+                              <Download size={24} />
+                            )}
+                          </button>
+                          <button
+                            className={`icon-btn fullscreen-heart-btn ${liked ? 'liked' : ''}`}
+                            onClick={() => void toggleLike(currentSong)}
+                            title={liked ? 'Remove from liked' : 'Like song'}
+                            aria-label={liked ? 'Remove from liked' : 'Like song'}
+                          >
+                            <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   <div className="player-fullscreen-bottom">
-                    <div className="player-fullscreen-info-row">
-                      <div className="player-fullscreen-middle-info">
-                        <h2 className="title">{currentSong.name}</h2>
-                        <p className="artist">{getArtistNames(currentSong)}</p>
-                      </div>
-                      <div className="player-fullscreen-actions">
-                        <button
-                          className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setShowLyrics((v) => !v)
-                          }}
-                          title="Lyrics"
-                          aria-label="Lyrics"
-                        >
-                          <Mic2 size={24} />
-                        </button>
-                        <button
-                          className={`icon-btn fullscreen-download-btn ${
-                            isAppDownloaded
-                              ? 'downloaded'
-                              : isLocalDownloaded
-                              ? 'downloaded-local'
-                              : ''
-                          }`}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            openDownloadChooser(currentSong)
-                          }}
-                          disabled={isCurrentSongDownloading}
-                          title={
-                            isAppDownloaded && isLocalDownloaded
-                              ? 'Downloaded in app & on device'
-                              : isAppDownloaded
-                              ? 'Available offline in Hearttune'
-                              : isLocalDownloaded
-                              ? 'Saved on device'
-                              : 'Download'
-                          }
-                          aria-label={`Download options for ${currentSong.name}`}
-                        >
-                          {isCurrentSongDownloading ? (
-                            <Loader2 size={24} className="spin" />
-                          ) : (
-                            <Download size={24} />
-                          )}
-                        </button>
-                        <button
-                          className={`icon-btn fullscreen-heart-btn ${liked ? 'liked' : ''}`}
-                          onClick={() => void toggleLike(currentSong)}
-                          title={liked ? 'Remove from liked' : 'Like song'}
-                          aria-label={liked ? 'Remove from liked' : 'Like song'}
-                        >
-                          <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
-                        </button>
-                      </div>
-                    </div>
 
                     <div className="player-fullscreen-progress">
                       <div className="player-fullscreen-progress-row">
@@ -876,7 +939,21 @@ export default function PlayerBar() {
 
                         {/* Up Next Section */}
                         <div className="fullscreen-queue-section">
-                          <h4 className="fullscreen-queue-section-title">Up Next</h4>
+                          <div className="flex items-center justify-between mb-2">
+                            <h4 className="fullscreen-queue-section-title !mb-0">Up Next</h4>
+                            {upcomingQueue.length > 0 && currentSong && (
+                              <button
+                                type="button"
+                                className="flex items-center gap-1 text-[11px] font-semibold text-[var(--song-accent-light,#ff446c)] hover:underline active:scale-95 transition"
+                                onClick={handleContinueVibe}
+                                disabled={vibeLoading}
+                                title="Add more contextually aligned songs to queue"
+                              >
+                                {vibeLoading ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                                <span>Add Vibe Songs</span>
+                              </button>
+                            )}
+                          </div>
                           {upcomingQueue.length ? (
                             <SortableQueueList
                               items={upcomingQueue}
@@ -888,7 +965,20 @@ export default function PlayerBar() {
                               className="fullscreen-queue-list"
                             />
                           ) : (
-                            <p className="player-queue-empty">Your queue is empty. Add songs from any album, artist, or playlist.</p>
+                            <div className="py-8 text-center px-4 rounded-2xl bg-white/[0.02] border border-white/5 my-2 flex flex-col items-center">
+                              <p className="player-queue-empty mb-3">Your queue is empty.</p>
+                              {currentSong && (
+                                <button
+                                  type="button"
+                                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold tracking-wide uppercase bg-[var(--song-accent,var(--color-primary))] text-white shadow-lg hover:brightness-110 active:scale-95 transition"
+                                  onClick={handleContinueVibe}
+                                  disabled={vibeLoading}
+                                >
+                                  {vibeLoading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                                  <span>Continue the Vibe</span>
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -899,7 +989,6 @@ export default function PlayerBar() {
             </motion.div>
           )}
         </AnimatePresence>
-        <LyricsPanel isOpen={showLyrics} onClose={() => setShowLyrics(false)} />
       </>
     </AnimatePresence>
   )

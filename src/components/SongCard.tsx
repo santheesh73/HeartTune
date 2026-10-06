@@ -3,10 +3,13 @@ import { ListPlus, Play, Pause, ListMusic, MoreVertical, Loader2 } from 'lucide-
 import { getArtistNames } from '../api/saavn'
 import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { triggerQueueToast } from '../utils/queueToast'
 import SongArtwork from './SongArtwork'
 import AddToPlaylistModal from './AddToPlaylistModal'
+import { getArtworkUrl } from '../utils/artwork'
+import { extractSongTheme } from '../utils/theme'
+import { extractArtworkPalette } from '../services/playerPaletteService'
 
 interface SongCardProps {
   song: Song
@@ -22,6 +25,25 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const isCurrent = currentSong?.id === song.id
   const isResolving = loadingSongId === song.id
+
+  // Pre-warm theme cache for eager cards
+  useEffect(() => {
+    if (eager) {
+      const art = getArtworkUrl(song.image, '150x150')
+      if (art) {
+        void extractSongTheme(art, `${song.id}-${song.name}`)
+        void extractArtworkPalette(art, song.id, song.name)
+      }
+    }
+  }, [eager, song.id, song.image, song.name])
+
+  const prewarmTheme = () => {
+    const art = getArtworkUrl(song.image, '150x150') || getArtworkUrl(song.image, '500x500')
+    if (art) {
+      void extractSongTheme(art, `${song.id}-${song.name}`)
+      void extractArtworkPalette(art, song.id, song.name)
+    }
+  }
 
   const handleAddToQueue = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -43,6 +65,7 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
       transition={{ delay: Math.min(index, 6) * 0.03 }}
       role="button"
       tabIndex={0}
+      onPointerEnter={prewarmTheme}
       onClick={() => {
         setIsMenuOpen(false)
         if (isCurrent) {

@@ -31,19 +31,19 @@ export interface PlayerPalette {
 }
 
 export const DEFAULT_HEARTTUNE_PALETTE: PlayerPalette = {
-  primary: 'rgb(24, 76, 170)',        // Deep navy blue
-  secondary: 'rgb(6, 182, 212)',      // Cyan / sky
-  accent: 'rgb(147, 51, 234)',        // Violet
-  tertiary: 'rgb(236, 72, 153)',      // Subtle magenta
-  darkBase: 'rgb(7, 9, 14)',          // Deep dark foundation
-  ambientGlow: 'rgba(24, 76, 170, 0.70)',
-  secondaryGlow: 'rgba(6, 182, 212, 0.60)',
-  accentGlow: 'rgba(147, 51, 234, 0.65)',
-  ribbonGlow: 'rgba(236, 72, 153, 0.48)',
-  primaryCrest: 'rgb(96, 165, 250)',   // Luminous sky blue crest
-  secondaryCrest: 'rgb(103, 232, 249)', // Luminous cyan crest
-  accentCrest: 'rgb(216, 180, 254)',   // Luminous violet crest
-  tertiaryCrest: 'rgb(244, 114, 182)', // Luminous rose crest
+  primary: 'rgb(225, 29, 72)',
+  secondary: 'rgb(244, 63, 94)',
+  accent: 'rgb(225, 29, 72)',
+  tertiary: 'rgb(244, 114, 182)',
+  darkBase: 'rgb(14, 8, 11)',
+  ambientGlow: 'rgba(225, 29, 72, 0.45)',
+  secondaryGlow: 'rgba(244, 63, 94, 0.35)',
+  accentGlow: 'rgba(225, 29, 72, 0.42)',
+  ribbonGlow: 'rgba(225, 29, 72, 0.25)',
+  primaryCrest: 'rgb(255, 68, 108)',
+  secondaryCrest: 'rgb(251, 113, 133)',
+  accentCrest: 'rgb(255, 68, 108)',
+  tertiaryCrest: 'rgb(253, 164, 175)',
   contrastText: '#ffffff',
 }
 
@@ -159,7 +159,8 @@ export function generatePaletteFromHsl(
   const secS = clamp(primaryS * 0.92, 0.50, 0.88)
   const secL = getOptimalLightness(secH, primaryL + 0.04)
 
-  const accH = accentH !== undefined ? accentH : (h + 130) % 360
+  // Accent hue: harmonious analogous vibrant tone matching the song card's dominant color
+  const accH = accentH !== undefined ? accentH : (h + 8) % 360
   const accS = clamp(primaryS * 1.10, 0.60, 0.96)
   const accL = getOptimalLightness(accH, primaryL + 0.02)
 
@@ -254,7 +255,7 @@ export function generateFallbackPalette(seed: string): PlayerPalette {
   const h = Math.abs(hash % 360)
   const s = 0.72
   const l = 0.46
-  return generatePaletteFromHsl(h, s, l, (h + 36) % 360, (h + 125) % 360)
+  return generatePaletteFromHsl(h, s, l, (h + 36) % 360, (h + 8) % 360)
 }
 
 /**
@@ -365,7 +366,7 @@ export function analyzeImagePixels(data: Uint8ClampedArray): PlayerPalette {
     secondaryH = distinctSecondary.h / distinctSecondary.weight
   }
 
-  // Find a distinct accent hue (at least 28 degrees circular separation from dominant AND secondary)
+  // Find a distinct accent hue with genuine presence that stays within the song card's harmonious color family
   let accentH: number | undefined
   if (secondaryH !== undefined) {
     const secH = secondaryH
@@ -373,7 +374,8 @@ export function analyzeImagePixels(data: Uint8ClampedArray): PlayerPalette {
       const curH = b.h / b.weight
       const diff1 = Math.min(Math.abs(curH - dominantH), 360 - Math.abs(curH - dominantH))
       const diff2 = Math.min(Math.abs(curH - secH), 360 - Math.abs(curH - secH))
-      return diff1 >= 28 && diff2 >= 28
+      // Only select if it is harmonious with the song card's dominant color family (within 36 degrees)
+      return diff1 >= 8 && diff1 <= 36 && diff2 >= 8 && b.weight >= top.weight * 0.15
     })
     if (distinctAccent) {
       accentH = distinctAccent.h / distinctAccent.weight
@@ -420,6 +422,28 @@ function getCandidateArtworkUrls(artworkUrl: string): string[] {
  * Loads an image via fetch blob or HTMLImageElement ensuring CORS canvas safety.
  */
 async function tryLoadImage(src: string): Promise<HTMLImageElement> {
+  // Fast path: If the browser already decoded this image (e.g. from <img> on page), resolve instantly in 0ms!
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const cachedImg = new Image()
+    cachedImg.crossOrigin = 'anonymous'
+    cachedImg.src = src
+    if (cachedImg.complete && cachedImg.naturalWidth > 0) {
+      try {
+        const testCanvas = document.createElement('canvas')
+        testCanvas.width = 1
+        testCanvas.height = 1
+        const testCtx = testCanvas.getContext('2d')
+        if (testCtx) {
+          testCtx.drawImage(cachedImg, 0, 0, 1, 1)
+          testCtx.getImageData(0, 0, 1, 1)
+          return cachedImg
+        }
+      } catch {
+        // Tainted canvas, fallback to blob fetch
+      }
+    }
+  }
+
   // Method 1: Try fetch + blob URL (completely prevents canvas tainting)
   try {
     const res = await fetch(src, { mode: 'cors', credentials: 'omit' })

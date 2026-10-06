@@ -268,3 +268,46 @@ test('Player Integration: connects visualizer, environment morphing, and smart m
   assert.ok(experienceContextSource.includes('ExperienceContext'), 'Provides ExperienceContext for unified state layer')
   assert.ok(playerBarSource.includes('useExperience()'), 'PlayerBar consumes Smart Mix controls from ExperienceContext')
 })
+
+test('Visualizer Modes: supports wave, aurora, and bars rendering with interactive toggle', () => {
+  // Re-read files to ensure fresh content
+  const freshVisualizerSource = fs.readFileSync(path.join(ROOT, 'src/components/HearttuneWaveVisualizer.tsx'), 'utf8')
+  const freshExperienceSource = fs.readFileSync(path.join(ROOT, 'src/context/ExperienceContext.tsx'), 'utf8')
+  const freshPlayerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
+
+  assert.ok(freshVisualizerSource.includes("mode === 'aurora'"), 'Visualizer handles aurora mode')
+  assert.ok(freshVisualizerSource.includes("mode === 'bars'"), 'Visualizer handles spectrum bars mode')
+  assert.ok(freshVisualizerSource.includes('renderAuroraMode('), 'Implements renderAuroraMode')
+  assert.ok(freshVisualizerSource.includes('renderBarsMode('), 'Implements renderBarsMode')
+  assert.ok(freshExperienceSource.includes('cycleVisualizerMode'), 'ExperienceContext provides cycleVisualizerMode')
+  assert.ok(freshPlayerBarSource.includes('fullscreen-lyrics-btn'), 'PlayerBar includes fullscreen-lyrics-btn button')
+})
+
+test('Color Environment: PlayerBar themedStyle dynamically binds to song theme and ExperienceContext palette', () => {
+  const freshPlayerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
+  assert.ok(
+    freshPlayerBarSource.includes("'--song-accent': activeTheme.accent || palette?.accent") ||
+    freshPlayerBarSource.includes("'--song-accent': palette?.accent"),
+    'PlayerBar binds --song-accent to theme/palette'
+  )
+  assert.ok(
+    freshPlayerBarSource.includes("'--song-secondary': activeTheme.secondary || palette?.secondary") ||
+    freshPlayerBarSource.includes("'--song-secondary': palette?.secondary"),
+    'PlayerBar binds --song-secondary to theme/palette'
+  )
+  assert.ok(
+    freshPlayerBarSource.includes("'--song-accent-contrast': activeTheme.accentContrast || palette?.contrastText") ||
+    freshPlayerBarSource.includes("'--song-accent-contrast': palette?.contrastText"),
+    'PlayerBar binds --song-accent-contrast to theme/palette'
+  )
+})
+
+test('Smart Mix: Continue the Vibe manual queue action and duplicate penalty', () => {
+  const freshPlayerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
+  const freshSmartMixSource = fs.readFileSync(path.join(ROOT, 'src/services/smartmix/smartMixEngine.ts'), 'utf8')
+
+  assert.ok(freshPlayerBarSource.includes('handleContinueVibe'), 'PlayerBar implements handleContinueVibe')
+  assert.ok(freshPlayerBarSource.includes('Continue the Vibe'), 'PlayerBar exposes Continue the Vibe button')
+  assert.ok(freshSmartMixSource.includes('Duplicate song penalty'), 'SmartMix penalizes duplicate songs')
+  assert.ok(freshSmartMixSource.includes('Vibe discovery bonus'), 'SmartMix awards discovery bonus for variety')
+})

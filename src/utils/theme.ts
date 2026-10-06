@@ -152,6 +152,28 @@ export function fallbackTheme(seed: string): SongTheme {
 }
 
 async function tryLoadImage(src: string): Promise<HTMLImageElement> {
+  // Fast path: If image is already complete in browser cache (from <img> in DOM), resolve in 0ms!
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const cachedImg = new Image()
+    cachedImg.crossOrigin = 'anonymous'
+    cachedImg.src = src
+    if (cachedImg.complete && cachedImg.naturalWidth > 0) {
+      try {
+        const testCanvas = document.createElement('canvas')
+        testCanvas.width = 1
+        testCanvas.height = 1
+        const testCtx = testCanvas.getContext('2d')
+        if (testCtx) {
+          testCtx.drawImage(cachedImg, 0, 0, 1, 1)
+          testCtx.getImageData(0, 0, 1, 1)
+          return cachedImg
+        }
+      } catch {
+        // Tainted canvas, fallback to blob fetch
+      }
+    }
+  }
+
   // Method 1: Try fetch + blob URL (completely prevents canvas tainting)
   try {
     const res = await fetch(src, { mode: 'cors', credentials: 'omit' })
@@ -194,14 +216,25 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     }
     img.onerror = () => reject(new Error(`Failed to load ${src}`))
     img.src = src
+    if (img.complete && img.naturalWidth > 0) {
+      resolve(img)
+    }
   })
+}
+
+export function getCachedSongTheme(imageUrl?: string | null, seed?: string | null): SongTheme | null {
+  if (!imageUrl && !seed) return null
+  const key1 = `${imageUrl || ''}|${seed || ''}`
+  const key2 = seed || ''
+  const key3 = imageUrl || ''
+  return themeCache.get(key1) || (key2 ? themeCache.get(key2) : null) || (key3 ? themeCache.get(key3) : null) || null
 }
 
 export async function extractSongTheme(imageUrl: string, seed: string): Promise<SongTheme> {
   if (typeof window === 'undefined') return fallbackTheme(seed)
 
   const cacheKey = `${imageUrl}|${seed}`
-  const cached = themeCache.get(cacheKey)
+  const cached = getCachedSongTheme(imageUrl, seed)
   if (cached) return cached
 
   let loadedImg: HTMLImageElement | null = null
@@ -306,10 +339,13 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
 
     const theme = buildThemeFromHsl(dominantH, dominantS, dominantL, secondaryH)
     themeCache.set(cacheKey, theme)
+    if (seed) themeCache.set(seed, theme)
+    if (imageUrl) themeCache.set(imageUrl, theme)
     return theme
   } catch {
     const fallback = fallbackTheme(seed)
     themeCache.set(cacheKey, fallback)
+    if (seed) themeCache.set(seed, fallback)
     return fallback
   }
 }

@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react'
 import type { Song } from '../types'
 import { getArtworkUrl } from '../lib/utils/artwork'
-import { extractSongTheme, type SongTheme, fallbackTheme } from '../utils/theme'
+import { extractSongTheme, getCachedSongTheme, type SongTheme, fallbackTheme } from '../utils/theme'
 import { usePlayer } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
 import HearttuneWaveVisualizer from './HearttuneWaveVisualizer'
@@ -31,22 +31,26 @@ export function DynamicPlayerBackground({
   showVisualizer = true,
 }: DynamicPlayerBackgroundProps) {
   const { isPlaying } = usePlayer()
-  const { palette, isVisualizerEnabled, visualizerIntensity } = useExperience()
+  const { palette, isVisualizerEnabled, visualizerIntensity, visualizerMode } = useExperience()
 
   const artworkUrl = useMemo(() => {
     if (explicitArtworkUrl) return explicitArtworkUrl
     if (!song) return ''
-    return getArtworkUrl(song.image, '500x500') || getArtworkUrl(song.image, '150x150') || ''
+    return getArtworkUrl(song.image, '150x150') || getArtworkUrl(song.image, '500x500') || ''
   }, [song, explicitArtworkUrl])
 
   const songId = song?.id || ''
   const songName = song?.name || ''
   const seed = `${songId}-${songName}`
 
-  const [theme, setTheme] = useState<SongTheme>(() => fallbackTheme(seed || 'hearttune'))
+  const [theme, setTheme] = useState<SongTheme>(() => getCachedSongTheme(artworkUrl, seed || 'hearttune') || fallbackTheme(seed || 'hearttune'))
 
   useEffect(() => {
     let cancelled = false
+    const cached = getCachedSongTheme(artworkUrl, seed || 'hearttune')
+    if (cached) {
+      setTheme(cached)
+    }
     const loadTheme = async () => {
       const extracted = await extractSongTheme(artworkUrl, seed || 'hearttune')
       if (!cancelled) {
@@ -61,14 +65,14 @@ export function DynamicPlayerBackground({
 
   const backgroundStyle = useMemo(() => {
     return {
-      '--song-accent': palette?.accent || theme.accent,
-      '--song-accent-light': palette?.primaryCrest || theme.accentLight || theme.accent,
+      '--song-accent': theme.accent || palette?.accent,
+      '--song-accent-light': theme.accentLight || palette?.primaryCrest || theme.accent,
       '--song-accent-dark': theme.accentDark || theme.accent,
-      '--song-accent-soft': palette?.ambientGlow || theme.accentSoft,
-      '--song-accent-glow': palette?.accentGlow || theme.accentGlow,
+      '--song-accent-soft': theme.accentSoft || palette?.ambientGlow,
+      '--song-accent-glow': theme.accentGlow || palette?.accentGlow,
       '--song-accent-contrast': theme.accentContrast || '#ffffff',
-      '--song-secondary': palette?.secondary || theme.secondary || theme.accent,
-      '--song-secondary-glow': palette?.secondaryGlow || theme.secondaryGlow || theme.accentGlow,
+      '--song-secondary': theme.secondary || palette?.secondary || theme.accent,
+      '--song-secondary-glow': theme.secondaryGlow || palette?.secondaryGlow || theme.accentGlow,
       '--song-surface': theme.surface,
       '--song-surface-strong': theme.surfaceStrong,
       '--song-surface-soft': theme.surfaceSoft || theme.surface,
@@ -90,6 +94,7 @@ export function DynamicPlayerBackground({
           isPlaying={isPlaying}
           palette={palette}
           intensity={visualizerIntensity}
+          mode={visualizerMode}
           className="opacity-75 mix-blend-screen"
         />
       )}

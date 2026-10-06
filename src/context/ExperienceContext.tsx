@@ -8,10 +8,15 @@ import { audioAnalysisService } from '../services/visualizer/audioAnalysisServic
 import { smartMixEngine } from '../services/smartmix/smartMixEngine'
 import { getArtworkUrl } from '../lib/utils/artwork'
 
+export type VisualizerMode = 'wave' | 'aurora' | 'bars'
+
 export interface ExperienceContextType {
   palette: PlayerPalette
   isVisualizerEnabled: boolean
   toggleVisualizer: () => void
+  visualizerMode: VisualizerMode
+  setVisualizerMode: (mode: VisualizerMode) => void
+  cycleVisualizerMode: () => void
   visualizerIntensity: number
   setVisualizerIntensity: (intensity: number) => void
   isSmartMixEnabled: boolean
@@ -21,11 +26,26 @@ export interface ExperienceContextType {
 
 const ExperienceContext = createContext<ExperienceContextType | null>(null)
 
+const VISUALIZER_MODE_KEY = 'hearttune_visualizer_mode'
+
 export function ExperienceProvider({ children }: { children: ReactNode }) {
   const { currentSong } = usePlayer()
 
   const [palette, setPalette] = useState<PlayerPalette>(DEFAULT_HEARTTUNE_PALETTE)
-  const [isVisualizerEnabled, setIsVisualizerEnabled] = useState(true)
+  const [isVisualizerEnabled, setIsVisualizerEnabled] = useState(false)
+  const [visualizerMode, setVisualizerModeState] = useState<VisualizerMode>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem(VISUALIZER_MODE_KEY)
+        if (stored === 'wave' || stored === 'aurora' || stored === 'bars') {
+          return stored
+        }
+      } catch {
+        // Safe catch
+      }
+    }
+    return 'wave'
+  })
   const [visualizerIntensity, setVisualizerIntensity] = useState(1.0)
   const [isSmartMixEnabled, setIsSmartMixEnabled] = useState(() => smartMixEngine.getIsEnabled())
   const [transitionState, setTransitionState] = useState<'idle' | 'morphing'>('idle')
@@ -42,7 +62,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     if (!currentSong) return
 
     setTransitionState('morphing')
-    const artworkUrl = getArtworkUrl(currentSong.image, '500x500') || getArtworkUrl(currentSong.image, '150x150') || ''
+    const artworkUrl = getArtworkUrl(currentSong.image, '150x150') || getArtworkUrl(currentSong.image, '500x500') || ''
 
     void environmentEngine.transitionToArtwork(artworkUrl, currentSong.id).then(() => {
       setTransitionState('idle')
@@ -51,6 +71,31 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
 
   const toggleVisualizer = useCallback(() => {
     setIsVisualizerEnabled((prev) => !prev)
+  }, [])
+
+  const setVisualizerMode = useCallback((mode: VisualizerMode) => {
+    setVisualizerModeState(mode)
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(VISUALIZER_MODE_KEY, mode)
+      } catch {
+        // Safe catch
+      }
+    }
+  }, [])
+
+  const cycleVisualizerMode = useCallback(() => {
+    setVisualizerModeState((prev) => {
+      const next: VisualizerMode = prev === 'wave' ? 'aurora' : prev === 'aurora' ? 'bars' : 'wave'
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(VISUALIZER_MODE_KEY, next)
+        } catch {
+          // Safe catch
+        }
+      }
+      return next
+    })
   }, [])
 
   const toggleSmartMix = useCallback(() => {
@@ -66,6 +111,9 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       palette,
       isVisualizerEnabled,
       toggleVisualizer,
+      visualizerMode,
+      setVisualizerMode,
+      cycleVisualizerMode,
       visualizerIntensity,
       setVisualizerIntensity,
       isSmartMixEnabled,
@@ -76,6 +124,9 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       palette,
       isVisualizerEnabled,
       toggleVisualizer,
+      visualizerMode,
+      setVisualizerMode,
+      cycleVisualizerMode,
       visualizerIntensity,
       isSmartMixEnabled,
       toggleSmartMix,

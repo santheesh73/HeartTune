@@ -30,7 +30,7 @@ function openDatabase(): Promise<IDBDatabase | null> {
     try {
       const request = indexedDB.open(DB_NAME, DB_VERSION)
 
-      request.onupgradeneeded = (event) => {
+      request.onupgradeneeded = () => {
         const db = request.result
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME, { keyPath: 'key' })
