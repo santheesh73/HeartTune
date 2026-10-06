@@ -2,7 +2,6 @@ import type { Song } from '../../types'
 import { findRelatedSongs } from '../../lib/search/relatedSongsEngine'
 import { getAlbum, filterFullSongs, searchSongs } from '../../api/saavn'
 import { areSongsDuplicate } from '../../lib/utils/queueDeduplication'
-import { isSameSongOrKeyword } from '../../lib/utils/searchQueue'
 import { generateTrackEmbedding, cosineSimilarity } from '../../lib/recommendation/embeddings'
 
 const SMART_MIX_STORAGE_KEY = 'hearttune_smart_mix_enabled'
@@ -195,7 +194,7 @@ class SmartMixEngine {
     context: SmartMixSessionContext,
     targetCount = 6
   ): Promise<Song[]> {
-    const { currentSong, queue, queueIndex, likedSongIds = new Set(), language = 'all' } = context
+    const { currentSong, queue, likedSongIds = new Set(), language = 'all' } = context
     if (!currentSong || !currentSong.id) return []
 
     // 1. Gather all existing IDs in the queue + recently played to avoid repeats
@@ -265,10 +264,6 @@ class SmartMixEngine {
     // score = (embeddingSim * 0.40) + (artistAffinity * 0.25) + (languageMatch * 0.15)
     //         + (userLikedBonus * 0.10) + (albumBonus * 0.10)
     //         - (recentlyPlayedPenalty * 0.35) - (skipPenalty * 0.45)
-    const refEmbedding = generateTrackEmbedding(currentSong)
-    const refArtist = (currentSong.artists?.primary?.[0]?.name || '').toLowerCase()
-    const refLang = (currentSong.language || language || '').toLowerCase()
-
     const scored: SmartMixCandidateScore[] = candidates.map((cand) => {
       const { score, reasons } = calculateSmartMixScore(cand, currentSong, {
         likedSongIds,
