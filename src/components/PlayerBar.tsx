@@ -276,14 +276,14 @@ export default function PlayerBar() {
 
   const activeTheme = currentSong ? theme : DEFAULT_THEME
   const themedStyle = {
-    '--song-accent': palette?.accent || activeTheme.accent,
-    '--song-accent-light': palette?.primaryCrest || activeTheme.accentLight || activeTheme.accent,
-    '--song-accent-dark': palette?.darkBase || activeTheme.accentDark || activeTheme.accent,
-    '--song-accent-soft': palette?.ambientGlow || activeTheme.accentSoft,
-    '--song-accent-glow': palette?.accentGlow || activeTheme.accentGlow,
-    '--song-accent-contrast': palette?.contrastText || activeTheme.accentContrast || '#ffffff',
-    '--song-secondary': palette?.secondary || activeTheme.secondary || activeTheme.accent,
-    '--song-secondary-glow': palette?.secondaryGlow || activeTheme.secondaryGlow || activeTheme.accentGlow,
+    '--song-accent': activeTheme.accent || palette?.accent,
+    '--song-accent-light': activeTheme.accentLight || palette?.primaryCrest || activeTheme.accent,
+    '--song-accent-dark': activeTheme.accentDark || palette?.darkBase || activeTheme.accent,
+    '--song-accent-soft': activeTheme.accentSoft || palette?.ambientGlow,
+    '--song-accent-glow': activeTheme.accentGlow || palette?.accentGlow,
+    '--song-accent-contrast': activeTheme.accentContrast || palette?.contrastText || '#ffffff',
+    '--song-secondary': activeTheme.secondary || palette?.secondary || activeTheme.accent,
+    '--song-secondary-glow': activeTheme.secondaryGlow || palette?.secondaryGlow || activeTheme.accentGlow,
     '--song-surface': activeTheme.surface,
     '--song-surface-strong': activeTheme.surfaceStrong,
     '--song-surface-soft': activeTheme.surfaceSoft || activeTheme.surface,
@@ -527,6 +527,10 @@ export default function PlayerBar() {
                     setMuted(false)
                   }}
                   className="volume-slider"
+                  style={{
+                    background: `linear-gradient(to right, var(--song-accent, var(--red-primary)) 0%, var(--song-accent, var(--red-primary)) ${(muted ? 0 : volume) * 100}%, rgba(255, 255, 255, 0.16) ${(muted ? 0 : volume) * 100}%, rgba(255, 255, 255, 0.16) 100%)`,
+                  }}
+                  aria-label="Volume"
                 />
               </div>
             </>

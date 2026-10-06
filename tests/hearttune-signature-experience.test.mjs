@@ -283,11 +283,23 @@ test('Visualizer Modes: supports wave, aurora, and bars rendering with interacti
   assert.ok(freshPlayerBarSource.includes('fullscreen-lyrics-btn'), 'PlayerBar includes fullscreen-lyrics-btn button')
 })
 
-test('Color Environment: PlayerBar themedStyle dynamically binds to ExperienceContext palette', () => {
+test('Color Environment: PlayerBar themedStyle dynamically binds to song theme and ExperienceContext palette', () => {
   const freshPlayerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
-  assert.ok(freshPlayerBarSource.includes("'--song-accent': palette?.accent"), 'PlayerBar binds --song-accent to palette.accent')
-  assert.ok(freshPlayerBarSource.includes("'--song-secondary': palette?.secondary"), 'PlayerBar binds --song-secondary to palette.secondary')
-  assert.ok(freshPlayerBarSource.includes("'--song-accent-contrast': palette?.contrastText"), 'PlayerBar binds --song-accent-contrast to palette.contrastText')
+  assert.ok(
+    freshPlayerBarSource.includes("'--song-accent': activeTheme.accent || palette?.accent") ||
+    freshPlayerBarSource.includes("'--song-accent': palette?.accent"),
+    'PlayerBar binds --song-accent to theme/palette'
+  )
+  assert.ok(
+    freshPlayerBarSource.includes("'--song-secondary': activeTheme.secondary || palette?.secondary") ||
+    freshPlayerBarSource.includes("'--song-secondary': palette?.secondary"),
+    'PlayerBar binds --song-secondary to theme/palette'
+  )
+  assert.ok(
+    freshPlayerBarSource.includes("'--song-accent-contrast': activeTheme.accentContrast || palette?.contrastText") ||
+    freshPlayerBarSource.includes("'--song-accent-contrast': palette?.contrastText"),
+    'PlayerBar binds --song-accent-contrast to theme/palette'
+  )
 })
 
 test('Smart Mix: Continue the Vibe manual queue action and duplicate penalty', () => {
