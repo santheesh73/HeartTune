@@ -20,6 +20,7 @@ import {
   Trash2,
   ChevronDown,
   Image as ImageIcon,
+  Activity,
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
@@ -95,6 +96,8 @@ export default function PlayerBar() {
     palette,
     isSmartMixEnabled,
     toggleSmartMix,
+    visualizerMode,
+    cycleVisualizerMode,
   } = useExperience()
 
   const [muted, setMuted] = useState(false)
@@ -765,6 +768,17 @@ export default function PlayerBar() {
                             aria-label={liked ? 'Remove from liked' : 'Like song'}
                           >
                             <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+                          </button>
+                          <button
+                            className="icon-btn fullscreen-visualizer-btn"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              cycleVisualizerMode()
+                            }}
+                            title={`Visualizer: ${visualizerMode.toUpperCase()} (Click to change mode)`}
+                            aria-label={`Visualizer mode ${visualizerMode}`}
+                          >
+                            <Activity size={24} />
                           </button>
                         </div>
                       </div>

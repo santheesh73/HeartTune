@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Heart, Download, Clock, ChevronRight, ListMusic, Plus, DownloadCloud } from 'lucide-react'
+import { Heart, Download, Clock, ChevronRight, ListMusic, Plus, DownloadCloud, WifiOff } from 'lucide-react'
 import { useLibrary } from '../context/LibraryContext'
 import { useAuth } from '../hooks/useAuth'
 import { usePlaylists } from '../hooks/usePlaylists'
@@ -30,6 +30,18 @@ export default function Library() {
   const { data: genericSections = [], isLoading: genericSectionsLoading } = useGenericSections(language)
   
   const [activeFilter, setActiveFilter] = useState<FilterType>('all')
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false)
+    const onOffline = () => setIsOffline(true)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
 
   const ARTIST_SECTION_IDS = new Set(['anirudh', 'arr', 'sai', 'hiphop', 'gv_prakash', 'ilaiyaraaja'])
   const GENRE_SECTION_IDS = new Set(['trending', 'mass_kuthu', 'melody', 'love', 'chill', 'workout', 'party'])
@@ -83,6 +95,55 @@ export default function Library() {
         <h1>Your Library</h1>
         <p>Welcome back, {user?.name}</p>
       </motion.header>
+
+      {/* First-Class Beautiful Offline Sanctuary Experience */}
+      {isOffline && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8 p-6 rounded-2xl border border-white/10"
+          style={{
+            background: 'linear-gradient(135deg, rgba(20, 20, 30, 0.95), rgba(10, 10, 18, 0.98))',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+          }}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+                Offline Mode Active
+              </span>
+            </div>
+            <span className="text-xs text-white/50">Your downloaded music is ready</span>
+          </div>
+
+          <h2 className="text-xl font-bold text-white mb-1">Your Offline Sanctuary</h2>
+          <p className="text-sm text-white/60 mb-5">
+            {downloadCount > 0
+              ? `${downloadCount} songs, lyrics, and playlists saved locally & fully playable without internet.`
+              : 'Listen to downloaded music and synced lyrics on the go.'}
+          </p>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/5">
+              <p className="text-xl font-bold text-white">{downloadCount}</p>
+              <p className="text-xs text-white/50 mt-1">Downloaded Songs</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/5">
+              <p className="text-xl font-bold text-white">{likedSongs.length}</p>
+              <p className="text-xs text-white/50 mt-1">Liked Songs</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/5">
+              <p className="text-xl font-bold text-white">{playlists.length}</p>
+              <p className="text-xs text-white/50 mt-1">Playlists</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/5">
+              <p className="text-xl font-bold text-emerald-400">Available</p>
+              <p className="text-xs text-white/50 mt-1">Offline Audio & Lyrics</p>
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       <div className="library-cards">
         {items.map(({ to, icon: Icon, title, desc, gradient }, i) => (

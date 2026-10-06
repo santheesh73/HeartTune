@@ -1,8 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Smartphone, FolderDown, Check, Loader2, ChevronRight, Ban } from 'lucide-react'
+import { X, Smartphone, FolderDown, Check, Loader2, ChevronRight, Ban, Music, FileText, Image as ImageIcon } from 'lucide-react'
 import type { Song } from '../types'
-import { useLibrary } from '../context/LibraryContext'
+import { useLibrary, type DownloadPackageType } from '../context/LibraryContext'
 import { getArtworkUrl } from '../lib/utils/artwork'
 
 interface DownloadDestinationModalProps {
@@ -25,6 +25,8 @@ export default function DownloadDestinationModal({
     downloadToDevice,
     cancelDownload,
   } = useLibrary()
+
+  const [selectedPackage, setSelectedPackage] = useState<DownloadPackageType>('full')
 
   // Close on Escape key
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function DownloadDestinationModal({
   const handleAppDownloadClick = async () => {
     if (isAppDownloading) return
     try {
-      await downloadInsideApp(song)
+      await downloadInsideApp(song, selectedPackage)
     } catch {
       // Handled in LibraryContext
     }
@@ -244,6 +246,57 @@ export default function DownloadDestinationModal({
                 >
                   {artistName}
                 </p>
+              </div>
+            </div>
+
+            {/* Intelligent Package Choice */}
+            <div style={{ marginBottom: '16px' }}>
+              <p
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                  color: 'rgba(255, 255, 255, 0.5)',
+                  margin: '0 0 8px 4px',
+                }}
+              >
+                Download Package
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                {[
+                  { id: 'audio_only' as const, label: 'Audio only', size: '~6.8 MB', icon: Music },
+                  { id: 'audio_lyrics' as const, label: 'Audio + lyrics', size: '~7.1 MB', icon: FileText },
+                  { id: 'full' as const, label: 'Full experience', size: '~8.2 MB', icon: ImageIcon },
+                ].map((pkg) => {
+                  const isSelected = selectedPackage === pkg.id
+                  const Icon = pkg.icon
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setSelectedPackage(pkg.id)}
+                      style={{
+                        padding: '10px 8px',
+                        borderRadius: '12px',
+                        background: isSelected ? 'rgba(225, 29, 72, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                        border: isSelected ? '1px solid #e11d48' : '1px solid rgba(255, 255, 255, 0.08)',
+                        color: isSelected ? '#fff' : 'rgba(255, 255, 255, 0.7)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '4px',
+                        cursor: 'pointer',
+                        transition: 'all 0.18s ease',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <Icon size={16} color={isSelected ? '#e11d48' : 'currentColor'} />
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, lineHeight: 1.2 }}>{pkg.label}</span>
+                      <span style={{ fontSize: '0.68rem', color: 'rgba(255, 255, 255, 0.45)' }}>{pkg.size}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
 

@@ -3,6 +3,7 @@ import { findRelatedSongs } from '../../lib/search/relatedSongsEngine'
 import { getAlbum, filterFullSongs, searchSongs } from '../../api/saavn'
 import { areSongsDuplicate } from '../../lib/utils/queueDeduplication'
 import { generateTrackEmbedding, cosineSimilarity } from '../../lib/recommendation/embeddings'
+import { offlineRepository } from '../../utils/downloads'
 
 const SMART_MIX_STORAGE_KEY = 'hearttune_smart_mix_enabled'
 const SKIPPED_TRACKS_KEY = 'hearttune_recent_skips'
@@ -205,55 +206,85 @@ class SmartMixEngine {
     }
     existingIds.add(currentSong.id)
 
-    // 2. Multi-source candidate pooling
+    // 2. Multi-source candidate pooling (Online + Offline fallback)
     const candidatePool = new Map<string, Song>()
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine
 
-    // Pool A: Same soundtrack / album tracks (immediate narrative/mood continuity)
-    if (currentSong.album?.id) {
+    if (isOffline) {
+      // Offline mode: populate Smart Mix directly from local downloaded music
       try {
-        const albumData = await getAlbum(currentSong.album.id)
-        if (albumData?.songs && Array.isArray(albumData.songs)) {
-          const fullAlbumSongs = filterFullSongs(albumData.songs)
-          for (const s of fullAlbumSongs) {
-            if (s?.id && !existingIds.has(s.id) && !areSongsDuplicate(currentSong, s)) {
-              candidatePool.set(s.id, s)
-            }
+        const downloaded = await offlineRepository.getDownloadedSongs()
+        for (const entry of downloaded) {
+          if (entry.song?.id && !existingIds.has(entry.song.id) && !areSongsDuplicate(currentSong, entry.song)) {
+            candidatePool.set(entry.song.id, entry.song)
           }
         }
       } catch {
         // Safe catch
       }
-    }
-
-    // Pool B: 32-dimensional vector embedding similarity via relatedSongsEngine
-    try {
-      const related = await findRelatedSongs({
-        referenceSong: currentSong,
-        query: currentSong.name,
-        existingSongIds: existingIds,
-        limit: 16,
-      })
-      for (const s of related) {
-        if (s?.id && !existingIds.has(s.id) && !candidatePool.has(s.id)) {
-          candidatePool.set(s.id, s)
+    } else {
+      // Online mode: multi-tier contextual discovery
+      // Pool A: Same soundtrack / album tracks (immediate narrative/mood continuity)
+      if (currentSong.album?.id) {
+        try {
+          const albumData = await getAlbum(currentSong.album.id)
+          if (albumData?.songs && Array.isArray(albumData.songs)) {
+            const fullAlbumSongs = filterFullSongs(albumData.songs)
+            for (const s of fullAlbumSongs) {
+              if (s?.id && !existingIds.has(s.id) && !areSongsDuplicate(currentSong, s)) {
+                candidatePool.set(s.id, s)
+              }
+            }
+          }
+        } catch {
+          // Safe catch
         }
       }
-    } catch {
-      // Safe catch
-    }
 
-    // Pool C: Language-aligned discovery fallback if pool is sparse
-    if (candidatePool.size < targetCount) {
+      // Pool B: 32-dimensional vector embedding similarity via relatedSongsEngine
       try {
-        const artist = currentSong.artists?.primary?.[0]?.name || ''
-        const searchRes = await searchSongs(`${artist} ${language !== 'all' ? language : ''}`.trim(), 1, 15)
-        for (const s of filterFullSongs(searchRes.results || [])) {
+        const related = await findRelatedSongs({
+          referenceSong: currentSong,
+          query: currentSong.name,
+          existingSongIds: existingIds,
+          limit: 16,
+        })
+        for (const s of related) {
           if (s?.id && !existingIds.has(s.id) && !candidatePool.has(s.id)) {
             candidatePool.set(s.id, s)
           }
         }
       } catch {
         // Safe catch
+      }
+
+      // Pool C: Language-aligned discovery fallback if pool is sparse
+      if (candidatePool.size < targetCount) {
+        try {
+          const artist = currentSong.artists?.primary?.[0]?.name || ''
+          const searchRes = await searchSongs(`${artist} ${language !== 'all' ? language : ''}`.trim(), 1, 15)
+          for (const s of filterFullSongs(searchRes.results || [])) {
+            if (s?.id && !existingIds.has(s.id) && !candidatePool.has(s.id)) {
+              candidatePool.set(s.id, s)
+            }
+          }
+        } catch {
+          // Safe catch
+        }
+      }
+
+      // Fallback: If network failed or yielded zero candidates, fallback to local downloads
+      if (candidatePool.size === 0) {
+        try {
+          const downloaded = await offlineRepository.getDownloadedSongs()
+          for (const entry of downloaded) {
+            if (entry.song?.id && !existingIds.has(entry.song.id) && !areSongsDuplicate(currentSong, entry.song)) {
+              candidatePool.set(entry.song.id, entry.song)
+            }
+          }
+        } catch {
+          // Safe catch
+        }
       }
     }
 
