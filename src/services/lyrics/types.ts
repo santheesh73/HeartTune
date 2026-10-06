@@ -9,6 +9,19 @@ export interface NormalizedLyricLine {
   text: string
 }
 
+export type LyricsLanguageMode = 'original' | 'tamil' | 'tanglish'
+
+export interface LyricsTranslationVariant {
+  trackId: string
+  lyricsHash: string
+  mode: 'tamil' | 'tanglish'
+  lines: NormalizedLyricLine[]
+  plainLyrics?: string
+  status: 'available' | 'failed'
+  cachedAt: number
+  error?: string
+}
+
 export interface NormalizedLyrics {
   trackId: string
   title: string
@@ -23,6 +36,26 @@ export interface NormalizedLyrics {
   providerTrackId?: string | number
   cachedAt: number
   source: 'cache' | 'offline_download' | 'network'
+  tamil?: LyricsTranslationVariant
+  tanglish?: LyricsTranslationVariant
+}
+
+export interface LyricsTranslationRequest {
+  trackId: string
+  lyricsHash: string
+  mode: 'tamil' | 'tanglish'
+  lines: NormalizedLyricLine[]
+  plainLyrics?: string
+  title?: string
+  artist?: string
+}
+
+export interface LyricsTranslationResponse {
+  success: boolean
+  mode: 'tamil' | 'tanglish'
+  lines?: NormalizedLyricLine[]
+  plainLyrics?: string
+  error?: string
 }
 
 export interface TrackLyricsQuery {

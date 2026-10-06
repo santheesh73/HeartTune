@@ -1,9 +1,17 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Mic2, Loader2, RotateCcw, AlertCircle, WifiOff, Image as ImageIcon } from 'lucide-react'
+import { Mic2, Loader2, RotateCcw, AlertCircle, WifiOff, Image as ImageIcon } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
-import { lyricsService, type NormalizedLyrics, findActiveLyricIndex } from '../services/lyrics'
-import { getArtistNames } from '../api/saavn'
+import {
+  lyricsService,
+  lyricsTranslationService,
+  getLyricsModePreference,
+  setLyricsModePreference,
+  subscribeLyricsModePreference,
+  type NormalizedLyrics,
+  type LyricsLanguageMode,
+  findActiveLyricIndex,
+} from '../services/lyrics'
 
 interface LyricsPanelProps {
   isOpen?: boolean
@@ -27,18 +35,108 @@ export default function LyricsPanel({
   const [isOffline, setIsOffline] = useState(false)
   const [userScrolled, setUserScrolled] = useState(false)
 
+  // Language Mode: 'original' | 'tamil' | 'tanglish'
+  const [mode, setMode] = useState<LyricsLanguageMode>(() => getLyricsModePreference())
+  const [translatingMode, setTranslatingMode] = useState<LyricsLanguageMode | null>(null)
+  const [translationError, setTranslationError] = useState<string | null>(null)
+
   const containerRef = useRef<HTMLDivElement>(null)
   const activeLineRef = useRef<HTMLParagraphElement>(null)
   const userScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const translationAbortRef = useRef<AbortController | null>(null)
 
   // Track the ID of the song currently displayed to eliminate race conditions
   const currentSongIdRef = useRef<string | null>(null)
 
+  // Sync preference changes from other components/tabs
+  useEffect(() => {
+    return subscribeLyricsModePreference((newMode) => {
+      setMode(newMode)
+    })
+  }, [])
+
+  // Derived active lines based on selected language mode
+  const displayedLines = useMemo(() => {
+    if (!lyrics) return []
+    if (mode === 'tamil' && lyrics.tamil?.status === 'available' && lyrics.tamil.lines.length > 0) {
+      return lyrics.tamil.lines
+    }
+    if (mode === 'tanglish' && lyrics.tanglish?.status === 'available' && lyrics.tanglish.lines.length > 0) {
+      return lyrics.tanglish.lines
+    }
+    return lyrics.lines
+  }, [lyrics, mode])
+
+  // Derived active plain lyrics
+  const displayedPlainLyrics = useMemo(() => {
+    if (!lyrics) return undefined
+    if (mode === 'tamil' && lyrics.tamil?.plainLyrics) {
+      return lyrics.tamil.plainLyrics
+    }
+    if (mode === 'tanglish' && lyrics.tanglish?.plainLyrics) {
+      return lyrics.tanglish.plainLyrics
+    }
+    return lyrics.plainLyrics
+  }, [lyrics, mode])
+
   // Determine current active lyric line using binary search
+  // Identical timestamps across Original, Tamil, and Tanglish guarantee 100% sync
   const activeIndex = useMemo(() => {
-    if (!lyrics?.synced || !lyrics.lines.length) return -1
-    return findActiveLyricIndex(lyrics.lines, progress * 1000)
-  }, [lyrics, progress])
+    if (!lyrics?.synced || !displayedLines.length) return -1
+    return findActiveLyricIndex(displayedLines, progress * 1000)
+  }, [lyrics, displayedLines, progress])
+
+  // Helper to resolve translation for a mode lazily
+  const resolveTranslationForMode = useCallback(
+    async (
+      targetLyrics: NormalizedLyrics,
+      targetMode: 'tamil' | 'tanglish',
+      songId: string
+    ) => {
+      if (translationAbortRef.current) {
+        translationAbortRef.current.abort()
+      }
+      const controller = new AbortController()
+      translationAbortRef.current = controller
+
+      setTranslatingMode(targetMode)
+      setTranslationError(null)
+
+      try {
+        const variant = await lyricsTranslationService.getOrTranslateLyrics(
+          targetLyrics,
+          targetMode,
+          controller.signal
+        )
+
+        // Race-condition guard: check that current song hasn't changed
+        if (currentSongIdRef.current === songId) {
+          if (variant.status === 'available') {
+            setLyrics((prev) => {
+              if (!prev || prev.trackId !== songId) return prev
+              return {
+                ...prev,
+                [targetMode]: variant,
+              }
+            })
+          } else if (variant.error) {
+            setTranslationError(variant.error)
+          }
+        }
+      } catch {
+        if (currentSongIdRef.current === songId) {
+          setTranslationError(
+            targetMode === 'tamil' ? 'Tamil lyrics unavailable' : 'Tanglish lyrics unavailable'
+          )
+        }
+      } finally {
+        if (currentSongIdRef.current === songId) {
+          setTranslatingMode(null)
+        }
+      }
+    },
+    []
+  )
 
   // Fetch or retrieve lyrics from cache
   const loadLyrics = useCallback(
@@ -63,6 +161,12 @@ export default function LyricsPanel({
             if (typeof navigator !== 'undefined' && !navigator.onLine) {
               setIsOffline(true)
             }
+          } else {
+            // Check user language preference: if preferred mode is tamil or tanglish, lazy load it!
+            const preferredMode = getLyricsModePreference()
+            if (preferredMode === 'tamil' || preferredMode === 'tanglish') {
+              void resolveTranslationForMode(data, preferredMode, songId)
+            }
           }
         }
       } catch {
@@ -75,7 +179,32 @@ export default function LyricsPanel({
         }
       }
     },
-    [currentSong]
+    [currentSong, resolveTranslationForMode]
+  )
+
+  // Handle switching language mode
+  const handleSelectMode = useCallback(
+    (newMode: LyricsLanguageMode) => {
+      setTranslationError(null)
+      setMode(newMode)
+      setLyricsModePreference(newMode)
+
+      if (newMode === 'original' || !lyrics || !currentSong) {
+        return
+      }
+
+      // Check if variant already resolved
+      if (newMode === 'tamil' && lyrics.tamil?.status === 'available') {
+        return
+      }
+      if (newMode === 'tanglish' && lyrics.tanglish?.status === 'available') {
+        return
+      }
+
+      // Otherwise, lazily fetch translation
+      void resolveTranslationForMode(lyrics, newMode, currentSong.id)
+    },
+    [lyrics, currentSong, resolveTranslationForMode]
   )
 
   // React to track change or panel open
@@ -88,11 +217,16 @@ export default function LyricsPanel({
     // Clear previous song lyrics immediately to prevent showing old lyrics
     setLyrics(null)
     setUserScrolled(false)
+    setTranslationError(null)
+    setTranslatingMode(null)
 
     void loadLyrics(songId)
 
     return () => {
       currentSongIdRef.current = null
+      if (translationAbortRef.current) {
+        translationAbortRef.current.abort()
+      }
     }
   }, [isOpen, currentSong, loadLyrics])
 
@@ -112,7 +246,7 @@ export default function LyricsPanel({
       top: Math.max(0, targetScroll),
       behavior: 'smooth',
     })
-  }, [activeIndex, userScrolled])
+  }, [activeIndex, userScrolled, mode])
 
   // Detect manual user scrolling to temporarily pause auto-scroll
   const handleUserScroll = useCallback(() => {
@@ -180,7 +314,7 @@ export default function LyricsPanel({
       }`}
     >
       {/* Top Embedded Control Header */}
-      <div className="relative z-10 flex items-center justify-between pb-3 px-2 sm:px-4 border-b border-white/10 flex-shrink-0">
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-3 px-2 sm:px-4 border-b border-white/10 flex-shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="text-xs uppercase font-extrabold tracking-wider text-white/50">
             Lyrics
@@ -194,6 +328,80 @@ export default function LyricsPanel({
             <span className="flex-shrink-0 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white/60">
               Unsynced
             </span>
+          )}
+        </div>
+
+        {/* Compact Hearttune-Native Lyrics Selector: [ Original ] [ தமிழ் ] [ Tanglish ] */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div
+            className="flex items-center p-0.5 rounded-full bg-white/10 border border-white/10 backdrop-blur-sm shadow-inner"
+            role="tablist"
+            aria-label="Lyrics language selector"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'original'}
+              aria-label="Original lyrics"
+              onClick={() => handleSelectMode('original')}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 outline-none ${
+                mode === 'original'
+                  ? 'bg-[var(--song-accent,#e11d48)] text-white shadow-md'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Original
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'tamil'}
+              aria-label="Tamil lyrics"
+              onClick={() => handleSelectMode('tamil')}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 outline-none ${
+                mode === 'tamil'
+                  ? 'bg-[var(--song-accent,#e11d48)] text-white shadow-md'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              தமிழ்
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'tanglish'}
+              aria-label="Tanglish lyrics"
+              onClick={() => handleSelectMode('tanglish')}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 outline-none ${
+                mode === 'tanglish'
+                  ? 'bg-[var(--song-accent,#e11d48)] text-white shadow-md'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Tanglish
+            </button>
+          </div>
+
+          {/* Subtle status indicator during lazy translation */}
+          {translatingMode && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-white/80 text-[11px] font-semibold border border-white/10 animate-pulse">
+              <Loader2 size={12} className="animate-spin text-[var(--song-accent,#e11d48)]" />
+              <span>{translatingMode === 'tamil' ? 'தமிழ் • Translating…' : 'Tanglish • Translating…'}</span>
+            </div>
+          )}
+
+          {/* Subtle failure & retry banner */}
+          {translationError && (
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-semibold border border-amber-500/30">
+              <span>{translationError}</span>
+              <button
+                type="button"
+                onClick={() => handleSelectMode(mode)}
+                className="underline font-bold hover:text-white ml-0.5"
+              >
+                Retry
+              </button>
+            </div>
           )}
         </div>
 
@@ -245,9 +453,9 @@ export default function LyricsPanel({
               Lyrics for this song have not been cached yet.
             </p>
           </div>
-        ) : lyrics?.synced && lyrics.lines.length > 0 ? (
+        ) : displayedLines.length > 0 ? (
           <div className="space-y-6 sm:space-y-8 py-[25vh]">
-            {lyrics.lines.map((line, i) => {
+            {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
               const isPast = i < activeIndex
 
@@ -271,9 +479,9 @@ export default function LyricsPanel({
               )
             })}
           </div>
-        ) : lyrics?.plainLyrics ? (
+        ) : displayedPlainLyrics ? (
           <div className="space-y-6 py-6 max-w-xl mx-auto">
-            {lyrics.plainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
+            {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
                 key={i}
                 className="text-lg sm:text-xl leading-relaxed text-white/80 font-medium text-left select-text"
