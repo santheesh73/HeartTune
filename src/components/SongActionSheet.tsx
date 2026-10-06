@@ -22,7 +22,7 @@ import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
 import { triggerQueueToast } from '../utils/queueToast'
-import { getArtistNames } from '../api/saavn'
+import { getArtistNames, getSong, searchArtists, searchAlbums } from '../api/saavn'
 import { formatDuration } from '../utils/format'
 import SongArtwork from './SongArtwork'
 
@@ -71,6 +71,8 @@ export default function SongActionSheet({
 
   const [copied, setCopied] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const [navigatingArtist, setNavigatingArtist] = useState(false)
+  const [navigatingAlbum, setNavigatingAlbum] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -192,16 +194,112 @@ export default function SongActionSheet({
     }
   }
 
-  const handleNavigateArtist = () => {
-    if (!primaryArtistId) return
-    onClose()
-    navigate(`/artist/${primaryArtistId}`)
+  const handleNavigateArtist = async () => {
+    if (navigatingArtist) return
+    setNavigatingArtist(true)
+
+    try {
+      let targetArtistId = primaryArtistId
+      const primaryArtistName = song.artists?.primary?.[0]?.name || artistNames.split(',')[0].trim()
+
+      const isDummyId = !targetArtistId || targetArtistId === '0' || targetArtistId === '1' || targetArtistId === song.id
+
+      // 1. If ID is dummy or missing, try resolving from full song cache / API
+      if (isDummyId && song.id) {
+        try {
+          const fullSong = await getSong(song.id)
+          const resolved = fullSong?.artists?.primary?.[0]?.id
+          if (resolved && resolved !== '0' && resolved !== '1') {
+            targetArtistId = resolved
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // 2. If still dummy, search for the artist by name
+      if ((!targetArtistId || targetArtistId === '0' || targetArtistId === '1') && primaryArtistName && primaryArtistName !== 'Unknown Artist') {
+        try {
+          const searchRes = await searchArtists(primaryArtistName, 1, 5)
+          if (searchRes?.results?.length) {
+            const clean = primaryArtistName.toLowerCase().trim()
+            const match = searchRes.results.find((a) => a.name.toLowerCase().trim() === clean) || searchRes.results[0]
+            if (match?.id) {
+              targetArtistId = match.id
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const finalArtistRef = targetArtistId && targetArtistId !== '0' && targetArtistId !== '1'
+        ? targetArtistId
+        : encodeURIComponent(primaryArtistName)
+
+      if (finalArtistRef) {
+        onClose()
+        navigate(`/artist/${finalArtistRef}`)
+      }
+    } catch (err) {
+      console.error('Failed to navigate to artist:', err)
+    } finally {
+      setNavigatingArtist(false)
+    }
   }
 
-  const handleNavigateAlbum = () => {
-    if (!albumId) return
-    onClose()
-    navigate(`/album/${albumId}`)
+  const handleNavigateAlbum = async () => {
+    if (navigatingAlbum) return
+    setNavigatingAlbum(true)
+
+    try {
+      let targetAlbumId = albumId
+      const cleanAlbumName = albumName.trim()
+
+      const isDummyAlbumId = !targetAlbumId || targetAlbumId === song.id || targetAlbumId === cleanAlbumName
+
+      // 1. If ID is dummy or matching name, try resolving from full song cache / API
+      if (isDummyAlbumId && song.id) {
+        try {
+          const fullSong = await getSong(song.id)
+          const resolved = fullSong?.album?.id
+          if (resolved && resolved !== fullSong.name && resolved !== cleanAlbumName) {
+            targetAlbumId = resolved
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // 2. If still dummy, search for the album by name
+      if ((!targetAlbumId || targetAlbumId === song.id || targetAlbumId === cleanAlbumName) && cleanAlbumName && cleanAlbumName !== 'Unknown Album') {
+        try {
+          const searchRes = await searchAlbums(cleanAlbumName, 1, 5)
+          if (searchRes?.results?.length) {
+            const clean = cleanAlbumName.toLowerCase().trim()
+            const match = searchRes.results.find((a) => a.name.toLowerCase().trim() === clean) || searchRes.results[0]
+            if (match?.id) {
+              targetAlbumId = match.id
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const finalAlbumRef = targetAlbumId && targetAlbumId !== cleanAlbumName && targetAlbumId !== song.id
+        ? targetAlbumId
+        : encodeURIComponent(cleanAlbumName)
+
+      if (finalAlbumRef) {
+        onClose()
+        navigate(`/album/${finalAlbumRef}`)
+      }
+    } catch (err) {
+      console.error('Failed to navigate to album:', err)
+    } finally {
+      setNavigatingAlbum(false)
+    }
   }
 
   // Determine if this is Liked Songs page removal vs standard
@@ -434,15 +532,20 @@ export default function SongActionSheet({
                 {isAnyDownloaded && <Check size={18} className="text-emerald-400 song-action-sheet-check" />}
               </button>
 
-              {/* Navigate to Artist (Optional convenience) */}
-              {primaryArtistId && (
+              {/* Navigate to Artist */}
+              {artistNames && artistNames !== 'Unknown Artist' && (
                 <button
                   type="button"
                   className="song-action-sheet-item"
                   onClick={handleNavigateArtist}
+                  disabled={navigatingArtist}
                 >
                   <div className="song-action-sheet-icon-box">
-                    <User size={20} className="text-amber-400" />
+                    {navigatingArtist ? (
+                      <Loader2 size={20} className="animate-spin text-amber-400" />
+                    ) : (
+                      <User size={20} className="text-amber-400" />
+                    )}
                   </div>
                   <div className="song-action-sheet-item-text">
                     <span className="song-action-sheet-item-label">View artist</span>
@@ -451,15 +554,20 @@ export default function SongActionSheet({
                 </button>
               )}
 
-              {/* Navigate to Album (Optional convenience) */}
-              {albumId && (
+              {/* Navigate to Album */}
+              {albumName && albumName !== 'Unknown Album' && (
                 <button
                   type="button"
                   className="song-action-sheet-item"
                   onClick={handleNavigateAlbum}
+                  disabled={navigatingAlbum}
                 >
                   <div className="song-action-sheet-icon-box">
-                    <Disc3 size={20} className="text-pink-400" />
+                    {navigatingAlbum ? (
+                      <Loader2 size={20} className="animate-spin text-pink-400" />
+                    ) : (
+                      <Disc3 size={20} className="text-pink-400" />
+                    )}
                   </div>
                   <div className="song-action-sheet-item-text">
                     <span className="song-action-sheet-item-label">View album</span>

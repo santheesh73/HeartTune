@@ -16,10 +16,20 @@ function cleanText(value: unknown): string {
 
 function formatImages(url?: string) {
   if (!url) return []
+  const clean = String(url).trim()
+  if (!clean) return []
+  const hasDimension = /(?:500|300|250|150|50)x(?:500|300|250|150|50)/i.test(clean)
+  if (hasDimension) {
+    return [
+      { quality: '50x50', url: clean.replace(/(?:500|300|250|150|50)x(?:500|300|250|150|50)/i, '50x50') },
+      { quality: '150x150', url: clean.replace(/(?:500|300|250|150|50)x(?:500|300|250|150|50)/i, '150x150') },
+      { quality: '500x500', url: clean.replace(/(?:500|300|250|150|50)x(?:500|300|250|150|50)/i, '500x500') },
+    ]
+  }
   return [
-    { quality: '50x50', url: url.replace(/150x150/, '50x50') },
-    { quality: '150x150', url },
-    { quality: '500x500', url: url.replace(/150x150/, '500x500') },
+    { quality: '50x50', url: clean },
+    { quality: '150x150', url: clean },
+    { quality: '500x500', url: clean },
   ]
 }
 
@@ -202,20 +212,27 @@ function formatSong(raw: Record<string, unknown>): Song {
 
 function formatAlbum(raw: Record<string, unknown>): Album {
   const rawSongs = Array.isArray(raw.songs) ? (raw.songs as Record<string, unknown>[]) : []
+  const imgUrl = String(raw.image || raw.imageUrl || raw.img || '')
+  const albumTitle = cleanText(raw.name || raw.title || raw.album || '')
+  const artistText = cleanText(
+    raw.primary_artists || raw.primaryArtists || raw.music || raw.artist || raw.singers || ''
+  )
+  const primaryArtists = artistText
+    .split(',')
+    .map((name, i) => ({ id: `artist-${i}`, name: name.trim() }))
+    .filter((a) => Boolean(a.name))
+
   return {
-    id: String(raw.id || raw.albumid || ''),
-    name: cleanText(raw.name || raw.title || ''),
+    id: String(raw.id || raw.albumid || raw.album_id || ''),
+    name: albumTitle,
     year: raw.year ? String(raw.year) : undefined,
     language: cleanText(raw.language || '').toLowerCase(),
-    songCount: rawSongs.length || Number(raw.numsongs || 0),
-    url: String(raw.perma_url || ''),
+    songCount: rawSongs.length || Number(raw.numsongs || raw.numSongs || 0),
+    url: String(raw.perma_url || raw.url || ''),
     artists: {
-      primary: cleanText(raw.primary_artists || '')
-        .split(',')
-        .map((name, i) => ({ id: `artist-${i}`, name: name.trim() }))
-        .filter((a) => Boolean(a.name)),
+      primary: primaryArtists.length ? primaryArtists : [{ id: 'unknown', name: 'Unknown Artist' }],
     },
-    image: formatImages(String(raw.image || '')),
+    image: formatImages(imgUrl),
     songs: rawSongs.map(formatSong),
   }
 }
