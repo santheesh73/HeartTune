@@ -1131,6 +1131,161 @@ input {
   pointer-events: none;
 }
 
+/* Atmospheric dark readability layer for lyrics mode */
+.player-lyrics-backdrop-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 85% 70% at 50% 45%, rgba(7, 7, 10, 0.70) 0%, rgba(4, 4, 7, 0.90) 100%),
+    linear-gradient(180deg, rgba(8, 8, 12, 0.75) 0%, rgba(5, 5, 8, 0.84) 50%, rgba(3, 3, 6, 0.95) 100%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  pointer-events: none;
+  transition: opacity 500ms ease;
+  z-index: 1;
+}
+
+/* Quiet Lyrics Header */
+.player-fullscreen-topbar-lyrics {
+  min-height: 48px;
+  padding: 0 4px;
+}
+
+.player-lyrics-header-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: min(65vw, 420px);
+  margin: 0 auto;
+}
+
+.player-lyrics-header-text .lyrics-header-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.25;
+}
+
+.player-lyrics-header-text .lyrics-header-artist {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.52);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.2;
+}
+
+/* Centered Lyrics Viewport with top & bottom edge fade mask */
+.lyrics-viewport-container {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
+  scrollbar-width: none;
+}
+
+.lyrics-viewport-container::-webkit-scrollbar {
+  display: none;
+}
+
+/* Dedicated Tamil & Latin Typography Rules */
+.lyrics-lang-tamil {
+  font-family: 'Mukta Malar', 'Noto Sans Tamil', 'Latha', 'Tamil Sangam MN', system-ui, -apple-system, sans-serif;
+  line-height: 1.55 !important;
+}
+
+.lyrics-lang-latin {
+  font-family: inherit;
+  line-height: 1.35;
+}
+
+/* Slim 3px Progress Bar in Lyrics Mode */
+.player-fullscreen-bottom-lyrics {
+  gap: 8px !important;
+  padding-bottom: max(6px, env(safe-area-inset-bottom)) !important;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress {
+  gap: 0;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress-bar {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+  transition: height 150ms ease;
+  cursor: pointer;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress-bar:hover {
+  height: 5px;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress-bar .progress-fill {
+  background: var(--song-accent, #ff2d55);
+  border-radius: 9999px;
+  height: 100%;
+  position: relative;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress-bar .progress-thumb {
+  display: none;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-progress-bar:hover .progress-thumb {
+  display: block;
+}
+
+.player-fullscreen-bottom-lyrics .time {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.52);
+  letter-spacing: 0.02em;
+  min-width: 32px;
+}
+
+.player-fullscreen-bottom-lyrics .player-fullscreen-controls {
+  gap: clamp(14px, 3.5vw, 28px);
+}
+
+.player-fullscreen-bottom-lyrics .control-btn {
+  opacity: 0.65;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.player-fullscreen-bottom-lyrics .control-btn:hover {
+  opacity: 1;
+}
+
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-line-active {
+    transform: none !important;
+    transition: opacity 150ms ease !important;
+  }
+}
+
+
 .player-fullscreen-content-wrapper {
   position: relative;
   z-index: 1;

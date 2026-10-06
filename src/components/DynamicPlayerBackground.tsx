@@ -13,6 +13,7 @@ interface DynamicPlayerBackgroundProps {
   artworkUrl?: string
   className?: string
   showVisualizer?: boolean
+  dimmed?: boolean
 }
 
 /**
@@ -29,6 +30,7 @@ export function DynamicPlayerBackground({
   artworkUrl: explicitArtworkUrl,
   className = '',
   showVisualizer = true,
+  dimmed = false,
 }: DynamicPlayerBackgroundProps) {
   const { isPlaying } = usePlayer()
   const { palette, isVisualizerEnabled, visualizerIntensity, visualizerMode } = useExperience()
@@ -93,13 +95,18 @@ export function DynamicPlayerBackground({
         <HearttuneWaveVisualizer
           isPlaying={isPlaying}
           palette={palette}
-          intensity={visualizerIntensity}
+          intensity={dimmed ? visualizerIntensity * 0.3 : visualizerIntensity}
           mode={visualizerMode}
-          className="opacity-75 mix-blend-screen"
+          className={
+            dimmed
+              ? 'opacity-30 mix-blend-screen transition-opacity duration-500'
+              : 'opacity-75 mix-blend-screen transition-opacity duration-500'
+          }
         />
       )}
 
       <div className="player-fullscreen-overlay" />
+      {dimmed && <div className="player-lyrics-backdrop-overlay" />}
     </div>
   )
 }

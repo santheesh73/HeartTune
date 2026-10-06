@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Mic2, Loader2, RotateCcw, AlertCircle, WifiOff, Image as ImageIcon } from 'lucide-react'
+import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2 } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import {
   lyricsService,
@@ -10,6 +10,7 @@ import {
   subscribeLyricsModePreference,
   type NormalizedLyrics,
   type LyricsLanguageMode,
+  type NormalizedLyricLine,
   findActiveLyricIndex,
 } from '../services/lyrics'
 
@@ -20,6 +21,41 @@ interface LyricsPanelProps {
   containerClassName?: string
 }
 
+/**
+ * Isolated progress tracker to prevent high-frequency re-renders of the lyrics DOM.
+ * Only notifies parent when active line index actually changes.
+ */
+function ActiveIndexTracker({
+  lines,
+  synced,
+  onIndexChange,
+}: {
+  lines: NormalizedLyricLine[]
+  synced: boolean
+  onIndexChange: (idx: number) => void
+}) {
+  const { progress } = usePlayerProgress()
+  const lastIndexRef = useRef(-1)
+
+  useEffect(() => {
+    if (!synced || !lines.length) {
+      if (lastIndexRef.current !== -1) {
+        lastIndexRef.current = -1
+        onIndexChange(-1)
+      }
+      return
+    }
+
+    const newIndex = findActiveLyricIndex(lines, progress * 1000)
+    if (newIndex !== lastIndexRef.current) {
+      lastIndexRef.current = newIndex
+      onIndexChange(newIndex)
+    }
+  }, [progress, lines, synced, onIndexChange])
+
+  return null
+}
+
 export default function LyricsPanel({
   isOpen = true,
   onClose,
@@ -27,13 +63,13 @@ export default function LyricsPanel({
   containerClassName,
 }: LyricsPanelProps) {
   const { currentSong, seek } = usePlayer()
-  const { progress } = usePlayerProgress()
 
   const [lyrics, setLyrics] = useState<NormalizedLyrics | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isOffline, setIsOffline] = useState(false)
   const [userScrolled, setUserScrolled] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
 
   // Language Mode: 'original' | 'tamil' | 'tanglish'
   const [mode, setMode] = useState<LyricsLanguageMode>(() => getLyricsModePreference())
@@ -44,8 +80,6 @@ export default function LyricsPanel({
   const activeLineRef = useRef<HTMLParagraphElement>(null)
   const userScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const translationAbortRef = useRef<AbortController | null>(null)
-
-  // Track the ID of the song currently displayed to eliminate race conditions
   const currentSongIdRef = useRef<string | null>(null)
 
   // Sync preference changes from other components/tabs
@@ -79,12 +113,9 @@ export default function LyricsPanel({
     return lyrics.plainLyrics
   }, [lyrics, mode])
 
-  // Determine current active lyric line using binary search
-  // Identical timestamps across Original, Tamil, and Tanglish guarantee 100% sync
-  const activeIndex = useMemo(() => {
-    if (!lyrics?.synced || !displayedLines.length) return -1
-    return findActiveLyricIndex(displayedLines, progress * 1000)
-  }, [lyrics, displayedLines, progress])
+  const handleActiveIndexChange = useCallback((newIdx: number) => {
+    setActiveIndex(newIdx)
+  }, [])
 
   // Helper to resolve translation for a mode lazily
   const resolveTranslationForMode = useCallback(
@@ -109,7 +140,6 @@ export default function LyricsPanel({
           controller.signal
         )
 
-        // Race-condition guard: check that current song hasn't changed
         if (currentSongIdRef.current === songId) {
           if (variant.status === 'available') {
             setLyrics((prev) => {
@@ -154,7 +184,6 @@ export default function LyricsPanel({
       try {
         const data = await lyricsService.getLyricsForSong(currentSong)
 
-        // Ensure response matches currently playing song
         if (currentSongIdRef.current === songId) {
           setLyrics(data)
           if (!data) {
@@ -162,7 +191,6 @@ export default function LyricsPanel({
               setIsOffline(true)
             }
           } else {
-            // Check user language preference: if preferred mode is tamil or tanglish, lazy load it!
             const preferredMode = getLyricsModePreference()
             if (preferredMode === 'tamil' || preferredMode === 'tanglish') {
               void resolveTranslationForMode(data, preferredMode, songId)
@@ -193,7 +221,6 @@ export default function LyricsPanel({
         return
       }
 
-      // Check if variant already resolved
       if (newMode === 'tamil' && lyrics.tamil?.status === 'available') {
         return
       }
@@ -201,7 +228,6 @@ export default function LyricsPanel({
         return
       }
 
-      // Otherwise, lazily fetch translation
       void resolveTranslationForMode(lyrics, newMode, currentSong.id)
     },
     [lyrics, currentSong, resolveTranslationForMode]
@@ -214,8 +240,8 @@ export default function LyricsPanel({
     const songId = currentSong.id
     currentSongIdRef.current = songId
 
-    // Clear previous song lyrics immediately to prevent showing old lyrics
     setLyrics(null)
+    setActiveIndex(-1)
     setUserScrolled(false)
     setTranslationError(null)
     setTranslatingMode(null)
@@ -230,7 +256,7 @@ export default function LyricsPanel({
     }
   }, [isOpen, currentSong, loadLyrics])
 
-  // Smooth auto-scroll centering active line in viewport
+  // Smooth auto-scroll keeping the active line in focal zone (40–55% of viewport height)
   useEffect(() => {
     if (userScrolled || activeIndex < 0 || !activeLineRef.current || !containerRef.current) {
       return
@@ -239,12 +265,17 @@ export default function LyricsPanel({
     const container = containerRef.current
     const activeElement = activeLineRef.current
 
+    // Position active line around 44% of container height
     const targetScroll =
-      activeElement.offsetTop - container.clientHeight / 2 + activeElement.clientHeight / 2
+      activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     container.scrollTo({
       top: Math.max(0, targetScroll),
-      behavior: 'smooth',
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
     })
   }, [activeIndex, userScrolled, mode])
 
@@ -258,7 +289,7 @@ export default function LyricsPanel({
 
     userScrollTimeoutRef.current = setTimeout(() => {
       setUserScrolled(false)
-    }, 4500)
+    }, 5000)
   }, [])
 
   const resumeAutoScroll = useCallback(() => {
@@ -271,11 +302,15 @@ export default function LyricsPanel({
       const container = containerRef.current
       const activeElement = activeLineRef.current
       const targetScroll =
-        activeElement.offsetTop - container.clientHeight / 2 + activeElement.clientHeight / 2
+        activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
       container.scrollTo({
         top: Math.max(0, targetScroll),
-        behavior: 'smooth',
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
       })
     }
   }, [])
@@ -303,38 +338,41 @@ export default function LyricsPanel({
 
   if (!isOpen) return null
 
+  const isTamil = mode === 'tamil'
+
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.28, ease: 'easeOut' }}
+    <div
       className={`player-fullscreen-lyrics-embedded flex-1 min-h-0 w-full flex flex-col relative select-none overflow-hidden ${
         containerClassName || className
       }`}
     >
-      {/* Top Embedded Control Header */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-3 px-2 sm:px-4 border-b border-white/10 flex-shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="text-xs uppercase font-extrabold tracking-wider text-white/50">
-            Lyrics
-          </span>
-          {lyrics?.synced && (
-            <span className="flex-shrink-0 text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-[var(--song-accent,#e11d48)]/25 text-[var(--song-accent-light,#ff446c)] border border-[var(--song-accent,#e11d48)]/40 shadow-sm">
-              Synced
-            </span>
-          )}
-          {lyrics && !lyrics.synced && (
-            <span className="flex-shrink-0 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white/60">
-              Unsynced
-            </span>
-          )}
+      <ActiveIndexTracker
+        lines={displayedLines}
+        synced={Boolean(lyrics?.synced)}
+        onIndexChange={handleActiveIndexChange}
+      />
+
+      {/* Quiet Top Sub-Header: Language Pills & Subtle Synced Indicator */}
+      <div className="relative z-20 flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b border-white/[0.06] flex-shrink-0 w-full max-w-[820px] mx-auto">
+        {/* Subtle Sync Indicator */}
+        <div className="flex items-center gap-2 min-w-0">
+          {lyrics?.synced ? (
+            <div className="flex items-center gap-1.5 text-white/50 text-[11px] font-medium tracking-wide">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--song-accent,#ff2d55)] animate-pulse" />
+              <span>Synced</span>
+            </div>
+          ) : lyrics ? (
+            <div className="flex items-center gap-1.5 text-white/35 text-[11px] font-medium tracking-wide">
+              <span className="w-1.5 h-1.5 rounded-full bg-white/30" />
+              <span>Unsynced</span>
+            </div>
+          ) : null}
         </div>
 
-        {/* Compact Hearttune-Native Lyrics Selector: [ Original ] [ தமிழ் ] [ Tanglish ] */}
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* Minimal Pill Language Selector: [ Original ] [ தமிழ் ] [ Tanglish ] */}
+        <div className="flex items-center gap-2">
           <div
-            className="flex items-center p-0.5 rounded-full bg-white/10 border border-white/10 backdrop-blur-sm shadow-inner"
+            className="flex items-center p-0.5 rounded-full bg-white/[0.08] border border-white/10 backdrop-blur-md shadow-sm"
             role="tablist"
             aria-label="Lyrics language selector"
           >
@@ -344,10 +382,10 @@ export default function LyricsPanel({
               aria-selected={mode === 'original'}
               aria-label="Original lyrics"
               onClick={() => handleSelectMode('original')}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 outline-none ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 outline-none ${
                 mode === 'original'
-                  ? 'bg-[var(--song-accent,#e11d48)] text-white shadow-md'
-                  : 'text-white/70 hover:text-white hover:bg-white/10'
+                  ? 'bg-white/20 text-white shadow-sm font-bold'
+                  : 'text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
               Original
@@ -358,10 +396,10 @@ export default function LyricsPanel({
               aria-selected={mode === 'tamil'}
               aria-label="Tamil lyrics"
               onClick={() => handleSelectMode('tamil')}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 outline-none ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 outline-none ${
                 mode === 'tamil'
-                  ? 'bg-[var(--song-accent,#e11d48)] text-white shadow-md'
-                  : 'text-white/70 hover:text-white hover:bg-white/10'
+                  ? 'bg-white/20 text-white shadow-sm font-bold'
+                  : 'text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
               தமிழ்
@@ -372,10 +410,10 @@ export default function LyricsPanel({
               aria-selected={mode === 'tanglish'}
               aria-label="Tanglish lyrics"
               onClick={() => handleSelectMode('tanglish')}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 outline-none ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 outline-none ${
                 mode === 'tanglish'
-                  ? 'bg-[var(--song-accent,#e11d48)] text-white shadow-md'
-                  : 'text-white/70 hover:text-white hover:bg-white/10'
+                  ? 'bg-white/20 text-white shadow-sm font-bold'
+                  : 'text-white/60 hover:text-white hover:bg-white/5'
               }`}
             >
               Tanglish
@@ -384,15 +422,15 @@ export default function LyricsPanel({
 
           {/* Subtle status indicator during lazy translation */}
           {translatingMode && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-white/80 text-[11px] font-semibold border border-white/10 animate-pulse">
-              <Loader2 size={12} className="animate-spin text-[var(--song-accent,#e11d48)]" />
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-white/70 text-[11px] font-medium border border-white/10 animate-pulse">
+              <Loader2 size={11} className="animate-spin text-[var(--song-accent-light,#ff446c)]" />
               <span>{translatingMode === 'tamil' ? 'தமிழ் • Translating…' : 'Tanglish • Translating…'}</span>
             </div>
           )}
 
           {/* Subtle failure & retry banner */}
           {translationError && (
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-semibold border border-amber-500/30">
+            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-medium border border-amber-500/30">
               <span>{translationError}</span>
               <button
                 type="button"
@@ -404,26 +442,14 @@ export default function LyricsPanel({
             </div>
           )}
         </div>
-
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 text-white/90 hover:text-white transition active:scale-95 border border-white/10"
-            title="Switch back to album artwork card"
-          >
-            <ImageIcon size={13} />
-            <span>Show Artwork</span>
-          </button>
-        )}
       </div>
 
-      {/* Embedded Scrolling Lyrics Stream */}
+      {/* Focused Centered Lyrics Viewport with Top & Bottom Fade Mask */}
       <div
         ref={containerRef}
         onWheel={handleUserScroll}
         onTouchMove={handleUserScroll}
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-10 py-6 scrollbar-hide scroll-smooth"
+        className="lyrics-viewport-container relative z-10 px-4 sm:px-8 py-6 scroll-smooth"
       >
         {!currentSong ? (
           <div className="flex h-full items-center justify-center text-white/40 text-center text-sm font-medium">
@@ -431,33 +457,34 @@ export default function LyricsPanel({
           </div>
         ) : loading ? (
           <div className="flex h-full flex-col items-center justify-center text-white/60 gap-4">
-            <Loader2 size={36} className="animate-spin text-[var(--song-accent,#e11d48)]" />
-            <p className="text-sm font-semibold tracking-wide">Finding lyrics...</p>
+            <Loader2 size={32} className="animate-spin text-[var(--song-accent,#ff2d55)]" />
+            <p className="text-sm font-medium tracking-wide">Finding lyrics...</p>
           </div>
         ) : error ? (
           <div className="flex h-full flex-col items-center justify-center text-center gap-3">
-            <AlertCircle size={32} className="text-red-400" />
+            <AlertCircle size={30} className="text-red-400" />
             <p className="text-white/80 font-medium text-sm">{error}</p>
             <button
               onClick={() => loadLyrics(currentSong.id, true)}
-              className="mt-2 px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-full bg-white/10 hover:bg-white/20 text-white transition active:scale-95"
+              className="mt-2 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider rounded-full bg-white/10 hover:bg-white/20 text-white transition active:scale-95"
             >
               Try again
             </button>
           </div>
         ) : isOffline && !lyrics ? (
           <div className="flex h-full flex-col items-center justify-center text-center gap-3">
-            <WifiOff size={32} className="text-white/40" />
+            <WifiOff size={30} className="text-white/40" />
             <p className="text-white/75 font-medium">Lyrics unavailable offline</p>
             <p className="text-xs text-white/40 max-w-xs">
               Lyrics for this song have not been cached yet.
             </p>
           </div>
         ) : displayedLines.length > 0 ? (
-          <div className="space-y-6 sm:space-y-8 py-[25vh]">
+          <div className={`space-y-6 sm:space-y-8 py-[28vh] ${isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'}`}>
             {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
-              const isPast = i < activeIndex
+              const dist = activeIndex >= 0 ? Math.abs(i - activeIndex) : 999
+              const isNearby = dist <= 2
 
               return (
                 <p
@@ -466,12 +493,12 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold leading-relaxed tracking-tight transition-all duration-300 text-left outline-none ${
+                  className={`cursor-pointer select-none tracking-tight transition-all duration-300 text-left outline-none ${
                     isActive
-                      ? 'text-white scale-[1.04] origin-left drop-shadow-[0_4px_24px_rgba(255,255,255,0.35)] font-black'
-                      : isPast
-                      ? 'text-white/25 hover:text-white/50'
-                      : 'text-white/45 hover:text-white/75'
+                      ? 'lyrics-line-active text-white text-[28px] sm:text-[34px] md:text-[38px] font-bold scale-[1.025] origin-left drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
+                      : isNearby
+                      ? 'text-white/60 hover:text-white/85 text-[22px] sm:text-[26px] md:text-[28px] font-semibold'
+                      : 'text-white/30 hover:text-white/60 text-[20px] sm:text-[24px] md:text-[26px] font-medium'
                   }`}
                 >
                   {line.text || '♪'}
@@ -484,7 +511,9 @@ export default function LyricsPanel({
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
                 key={i}
-                className="text-lg sm:text-xl leading-relaxed text-white/80 font-medium text-left select-text"
+                className={`text-lg sm:text-xl leading-relaxed text-white/80 font-medium text-left select-text ${
+                  isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
+                }`}
               >
                 {paragraph.split('\n').map((line, j) => (
                   <span key={j} className="block py-0.5">
@@ -496,11 +525,11 @@ export default function LyricsPanel({
           </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center text-center gap-3">
-            <Mic2 size={32} className="text-white/30" />
+            <Mic2 size={30} className="text-white/30" />
             <p className="text-white/70 font-medium">Lyrics unavailable</p>
             <button
               onClick={() => loadLyrics(currentSong.id, true)}
-              className="mt-2 px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-full bg-white/10 hover:bg-white/20 text-white transition active:scale-95"
+              className="mt-2 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider rounded-full bg-white/10 hover:bg-white/20 text-white transition active:scale-95"
             >
               Try again
             </button>
@@ -508,25 +537,26 @@ export default function LyricsPanel({
         )}
       </div>
 
-      {/* Floating "Jump to current line" button when user scrolls manually */}
+      {/* Floating subtle "Jump to current" button when manually scrolled */}
       <AnimatePresence>
         {userScrolled && lyrics?.synced && activeIndex >= 0 && (
           <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 15 }}
-            className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-auto"
+            initial={{ opacity: 0, y: 12, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            transition={{ duration: 0.2 }}
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto"
           >
             <button
               onClick={resumeAutoScroll}
-              className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md text-white text-xs sm:text-sm font-semibold shadow-xl border border-white/20 transition active:scale-95"
+              className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-xl text-white text-xs sm:text-sm font-semibold shadow-2xl border border-white/20 transition-all"
             >
-              <RotateCcw size={14} />
-              <span>Sync to current lyric</span>
+              <RotateCcw size={13} />
+              <span>Jump to current</span>
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   )
 }
