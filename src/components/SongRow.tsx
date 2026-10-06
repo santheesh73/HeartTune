@@ -24,6 +24,7 @@ interface SongRowProps {
   showCompactQueue?: boolean
   hideAddToQueue?: boolean
   hideHeart?: boolean
+  hideIndex?: boolean
   removeTitle?: string
   onRemove?: () => void
   onDownloadComplete?: () => void
@@ -42,6 +43,7 @@ export default function SongRow({
   compactDesktopActions = false,
   showCompactQueue = false,
   hideHeart = false,
+  hideIndex = false,
   removeTitle = 'Remove from playlist',
   onRemove,
   onDownloadComplete,
@@ -143,7 +145,7 @@ export default function SongRow({
       </div>
 
       <motion.div
-        className={`song-row ${isCurrent ? 'active' : ''} ${swipeEnabled ? 'swipe-enabled' : ''} ${showMobileDownload ? 'mobile-download-row' : ''} ${showMobileRemove ? 'mobile-remove-row' : ''}`}
+        className={`song-row ${isCurrent ? 'active' : ''} ${hideIndex ? 'no-index' : ''} ${swipeEnabled ? 'swipe-enabled' : ''} ${showMobileDownload ? 'mobile-download-row' : ''} ${showMobileRemove ? 'mobile-remove-row' : ''}`}
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ delay: index * 0.03 }}
@@ -180,32 +182,53 @@ export default function SongRow({
         }}
       >
 
-      <span className="song-row-index">
-        {isResolving ? (
-          <div className="index-number flex items-center justify-center">
-            <Loader2 size={16} className="animate-spin text-rose-500" />
-          </div>
-        ) : isCurrent && isPlaying ? (
-          <>
-            <div className="equalizer index-number">
-              <span /><span /><span />
+      {!hideIndex && (
+        <span className="song-row-index">
+          {isResolving ? (
+            <div className="index-number flex items-center justify-center">
+              <Loader2 size={16} className="animate-spin text-rose-500" />
             </div>
-            <button className="play-icon-btn" onClick={handlePlay} aria-label="Pause song">
-              <Pause size={16} fill="currentColor" />
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="index-number">{index + 1}</span>
-            <button className="play-icon-btn" onClick={handlePlay} aria-label="Play song">
-              <Play size={16} fill="currentColor" />
-            </button>
-          </>
-        )}
-      </span>
+          ) : isCurrent && isPlaying ? (
+            <>
+              <div className="equalizer index-number">
+                <span /><span /><span />
+              </div>
+              <button className="play-icon-btn" onClick={handlePlay} aria-label="Pause song">
+                <Pause size={16} fill="currentColor" />
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="index-number">{index + 1}</span>
+              <button className="play-icon-btn" onClick={handlePlay} aria-label="Play song">
+                <Play size={16} fill="currentColor" />
+              </button>
+            </>
+          )}
+        </span>
+      )}
 
       <div className="song-row-info" onClick={handlePlay}>
-        <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} />
+        <div className="song-row-thumb-wrap">
+          <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} />
+          {hideIndex && (
+            isResolving ? (
+              <div className="song-row-thumb-overlay is-resolving" aria-hidden="true">
+                <Loader2 size={16} className="animate-spin text-rose-500" />
+              </div>
+            ) : isCurrent && isPlaying ? (
+              <div className="song-row-thumb-overlay is-playing" aria-label="Now playing">
+                <div className="equalizer">
+                  <span /><span /><span />
+                </div>
+              </div>
+            ) : (
+              <div className="song-row-thumb-overlay hover-play" aria-hidden="true">
+                <Play size={16} fill="currentColor" />
+              </div>
+            )
+          )}
+        </div>
         <div>
           <p className={`song-row-title ${isCurrent ? 'playing' : ''}`}>{song.name || ''}</p>
           <p className="song-row-artist">{getArtistNames(song)}</p>

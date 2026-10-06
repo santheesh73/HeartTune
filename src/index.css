@@ -2839,11 +2839,20 @@ input {
   align-items: center;
 }
 
+.song-list-header.no-index {
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
+}
+
 .song-list-header span:first-child {
   text-align: center;
 }
 
-.song-list-header span:nth-child(4) {
+.song-list-header.no-index span:first-child {
+  text-align: left;
+}
+
+.song-list-header span:nth-child(4),
+.song-list-header.no-index span:nth-child(3) {
   text-align: right;
 }
 
@@ -2919,6 +2928,10 @@ input {
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.song-row.no-index {
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
 }
 
 .song-row:hover {
@@ -3011,12 +3024,65 @@ input {
   min-width: 0;
 }
 
+.song-row-thumb-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.song-row-thumb-wrap .song-row-thumb {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+
 .song-row-thumb {
   width: 40px;
   height: 40px;
   border-radius: 6px;
   object-fit: cover;
   background: rgba(255, 255, 255, 0.05);
+}
+
+.song-row-thumb-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.song-row-thumb-overlay.hover-play {
+  opacity: 0;
+}
+
+.song-row:hover .song-row-thumb-overlay.hover-play {
+  opacity: 1;
+}
+
+.song-row-thumb-overlay.is-playing,
+.song-row-thumb-overlay.is-resolving {
+  opacity: 1;
+}
+
+.song-row-thumb-overlay .equalizer {
+  height: 14px;
+  gap: 2px;
+}
+
+.song-row-thumb-overlay .equalizer span {
+  width: 2.5px;
+  background: #f43f5e;
 }
 
 .song-row-title {
@@ -3120,6 +3186,11 @@ input {
   .liked-page .song-list-header,
   .liked-page .song-row {
     grid-template-columns: 40px minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
+  }
+
+  .liked-page .song-list-header.no-index,
+  .liked-page .song-row.no-index {
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 0.95fr) 72px 240px;
   }
 
   .liked-page .song-row-actions {
@@ -4708,6 +4779,10 @@ input {
     grid-template-columns: 32px minmax(0, 1fr) auto;
   }
 
+  .song-row.no-index {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
   .song-row-album,
   .song-row-duration,
   .song-list-header span:nth-child(3),
@@ -5039,6 +5114,10 @@ input {
     gap: 8px;
     padding: 7px 9px;
     touch-action: pan-y;
+  }
+
+  .song-row.no-index {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .song-row.mobile-download-row,

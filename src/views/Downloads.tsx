@@ -325,8 +325,7 @@ export default function Downloads() {
           </div>
         ) : (
           <div className="song-list">
-            <div className="song-list-header">
-              <span>#</span>
+            <div className="song-list-header no-index">
               <span>Title</span>
               <span>Album</span>
               <span>Duration</span>
@@ -337,6 +336,7 @@ export default function Downloads() {
                 key={entry.id}
                 song={entry.song}
                 index={i}
+                hideIndex
                 queue={songs}
                 compactDesktopActions
                 showCompactQueue
@@ -363,14 +363,13 @@ export default function Downloads() {
           </div>
         ) : (
           <div className="song-list">
-            <div className="song-list-header">
-              <span>#</span>
+            <div className="song-list-header no-index">
               <span>Title / Filename</span>
               <span>Album</span>
               <span>Size</span>
               <span />
             </div>
-            {filteredLocalRecords.map((record, i) => (
+            {filteredLocalRecords.map((record) => (
               <div
                 key={record.songId}
                 style={{
@@ -383,9 +382,6 @@ export default function Downloads() {
                   gap: '14px',
                 }}
               >
-                <span style={{ color: 'rgba(255, 255, 255, 0.4)', width: '24px', fontSize: '0.85rem' }}>
-                  {i + 1}
-                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: '0.92rem', color: '#fff' }}>
                     {record.title}
