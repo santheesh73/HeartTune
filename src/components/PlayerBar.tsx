@@ -16,6 +16,7 @@ import {
   ListMusic,
   Mic2,
   Sparkles,
+  Waves,
   X,
   Trash2,
 } from 'lucide-react'
@@ -25,9 +26,10 @@ import { extractSongTheme, type SongTheme } from '../utils/theme'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
 import { lyricsService } from '../services/lyrics'
+import { smartMixEngine } from '../services/smartmix/smartMixEngine'
 import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
-import { useEffect, useState, useMemo, type CSSProperties } from 'react'
+import { useEffect, useState, useMemo, useCallback, type CSSProperties } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { getArtworkUrl } from '../utils/artwork'
 import { subscribeOpenQueue } from '../utils/queueToast'
@@ -60,6 +62,7 @@ export default function PlayerBar() {
     volume,
     shuffle,
     repeat,
+    addToQueue,
     playQueueAt,
     removeFromQueue,
     clearQueue,
@@ -85,9 +88,42 @@ export default function PlayerBar() {
     downloadingIds,
     openDownloadChooser,
   } = useLibrary()
-  const { isSmartMixEnabled, toggleSmartMix } = useExperience()
+
+  const {
+    palette,
+    isVisualizerEnabled,
+    toggleVisualizer,
+    visualizerMode,
+    cycleVisualizerMode,
+    isSmartMixEnabled,
+    toggleSmartMix,
+  } = useExperience()
+
   const [muted, setMuted] = useState(false)
   const [prevVolume, setPrevVolume] = useState(volume)
+  const [vibeLoading, setVibeLoading] = useState(false)
+
+  const handleContinueVibe = useCallback(async () => {
+    if (!currentSong) return
+    setVibeLoading(true)
+    try {
+      const vibeTracks = await smartMixEngine.getNextVibeTracks(
+        {
+          currentSong,
+          queue,
+          queueIndex,
+        },
+        6
+      )
+      for (const track of vibeTracks) {
+        addToQueue(track)
+      }
+    } catch (err) {
+      console.warn('[PlayerBar] Failed to continue vibe:', err)
+    } finally {
+      setVibeLoading(false)
+    }
+  }, [currentSong, queue, queueIndex, addToQueue])
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -229,14 +265,14 @@ export default function PlayerBar() {
 
   const activeTheme = currentSong ? theme : DEFAULT_THEME
   const themedStyle = {
-    '--song-accent': activeTheme.accent,
-    '--song-accent-light': activeTheme.accentLight || activeTheme.accent,
-    '--song-accent-dark': activeTheme.accentDark || activeTheme.accent,
-    '--song-accent-soft': activeTheme.accentSoft,
-    '--song-accent-glow': activeTheme.accentGlow,
-    '--song-accent-contrast': activeTheme.accentContrast || '#ffffff',
-    '--song-secondary': activeTheme.secondary || activeTheme.accent,
-    '--song-secondary-glow': activeTheme.secondaryGlow || activeTheme.accentGlow,
+    '--song-accent': palette?.accent || activeTheme.accent,
+    '--song-accent-light': palette?.primaryCrest || activeTheme.accentLight || activeTheme.accent,
+    '--song-accent-dark': palette?.darkBase || activeTheme.accentDark || activeTheme.accent,
+    '--song-accent-soft': palette?.ambientGlow || activeTheme.accentSoft,
+    '--song-accent-glow': palette?.accentGlow || activeTheme.accentGlow,
+    '--song-accent-contrast': palette?.contrastText || activeTheme.accentContrast || '#ffffff',
+    '--song-secondary': palette?.secondary || activeTheme.secondary || activeTheme.accent,
+    '--song-secondary-glow': palette?.secondaryGlow || activeTheme.secondaryGlow || activeTheme.accentGlow,
     '--song-surface': activeTheme.surface,
     '--song-surface-strong': activeTheme.surfaceStrong,
     '--song-surface-soft': activeTheme.surfaceSoft || activeTheme.surface,
@@ -569,6 +605,22 @@ export default function PlayerBar() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
+                      className={`icon-btn fullscreen-visualizer-btn ${isVisualizerEnabled ? 'active' : ''}`}
+                      onClick={cycleVisualizerMode}
+                      title={
+                        !isVisualizerEnabled
+                          ? 'Visualizer: Off'
+                          : visualizerMode === 'wave'
+                          ? 'Visualizer: Wave (Click for Aurora)'
+                          : visualizerMode === 'aurora'
+                          ? 'Visualizer: Aurora (Click for Spectrum Bars)'
+                          : 'Visualizer: Spectrum Bars (Click for Wave)'
+                      }
+                      aria-label="Toggle visualizer mode"
+                    >
+                      <Waves size={22} color={isVisualizerEnabled ? 'var(--song-accent-light, #ff446c)' : 'white'} />
+                    </button>
+                    <button
                       className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
                       onClick={() => setShowLyrics((v) => !v)}
                       title={showLyrics ? 'Close lyrics' : 'View lyrics'}
@@ -876,7 +928,21 @@ export default function PlayerBar() {
 
                         {/* Up Next Section */}
                         <div className="fullscreen-queue-section">
-                          <h4 className="fullscreen-queue-section-title">Up Next</h4>
+                          <div className="flex items-center justify-between mb-2">
+                            <h4 className="fullscreen-queue-section-title !mb-0">Up Next</h4>
+                            {upcomingQueue.length > 0 && currentSong && (
+                              <button
+                                type="button"
+                                className="flex items-center gap-1 text-[11px] font-semibold text-[var(--song-accent-light,#ff446c)] hover:underline active:scale-95 transition"
+                                onClick={handleContinueVibe}
+                                disabled={vibeLoading}
+                                title="Add more contextually aligned songs to queue"
+                              >
+                                {vibeLoading ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                                <span>Add Vibe Songs</span>
+                              </button>
+                            )}
+                          </div>
                           {upcomingQueue.length ? (
                             <SortableQueueList
                               items={upcomingQueue}
@@ -888,7 +954,20 @@ export default function PlayerBar() {
                               className="fullscreen-queue-list"
                             />
                           ) : (
-                            <p className="player-queue-empty">Your queue is empty. Add songs from any album, artist, or playlist.</p>
+                            <div className="py-8 text-center px-4 rounded-2xl bg-white/[0.02] border border-white/5 my-2 flex flex-col items-center">
+                              <p className="player-queue-empty mb-3">Your queue is empty.</p>
+                              {currentSong && (
+                                <button
+                                  type="button"
+                                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold tracking-wide uppercase bg-[var(--song-accent,var(--color-primary))] text-white shadow-lg hover:brightness-110 active:scale-95 transition"
+                                  onClick={handleContinueVibe}
+                                  disabled={vibeLoading}
+                                >
+                                  {vibeLoading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                                  <span>Continue the Vibe</span>
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>

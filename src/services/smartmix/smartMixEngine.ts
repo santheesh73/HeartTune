@@ -93,7 +93,28 @@ export function calculateSmartMixScore(
     reasons.push('User favorite track (+0.10)')
   }
 
+  // Signal F: Discovery bonus (encourages fresh variety in same vibe, weight: 0.08)
+  if (refArtist && candArtist !== refArtist && sim > 0.65) {
+    score += 0.08
+    reasons.push('Vibe discovery bonus (+0.08)')
+  }
+
+  // Signal G: Popularity fit (weight: 0.05)
+  if (currentSong.playCount && cand.playCount) {
+    const ratio = Math.min(currentSong.playCount, cand.playCount) / Math.max(currentSong.playCount, cand.playCount)
+    if (ratio > 0.2) {
+      score += 0.05
+      reasons.push('Popularity coherence (+0.05)')
+    }
+  }
+
   // Penalties:
+  // Duplicate song penalty (-0.85)
+  if (areSongsDuplicate(currentSong, cand)) {
+    score -= 0.85
+    reasons.push('Duplicate song penalty (-0.85)')
+  }
+
   // Skip penalty
   if (recentlySkippedIds.has(cand.id)) {
     score -= 0.45

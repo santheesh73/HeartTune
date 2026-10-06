@@ -31,7 +31,7 @@ export function DynamicPlayerBackground({
   showVisualizer = true,
 }: DynamicPlayerBackgroundProps) {
   const { isPlaying } = usePlayer()
-  const { palette, isVisualizerEnabled, visualizerIntensity } = useExperience()
+  const { palette, isVisualizerEnabled, visualizerIntensity, visualizerMode } = useExperience()
 
   const artworkUrl = useMemo(() => {
     if (explicitArtworkUrl) return explicitArtworkUrl
@@ -90,6 +90,7 @@ export function DynamicPlayerBackground({
           isPlaying={isPlaying}
           palette={palette}
           intensity={visualizerIntensity}
+          mode={visualizerMode}
           className="opacity-75 mix-blend-screen"
         />
       )}
