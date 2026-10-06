@@ -449,7 +449,14 @@ export default function SortableQueueList({
             />
 
             <span className="player-queue-meta">
-              <strong>{song.name}</strong>
+              <span className="flex items-center gap-1.5 flex-wrap">
+                <strong className="truncate">{song.name}</strong>
+                {song._smartMixGenerated && (
+                  <span className="text-[9px] font-bold tracking-wider uppercase px-1.5 py-0.5 rounded-full bg-[var(--song-accent,#e11d48)]/20 text-[var(--song-accent-light,#ff446c)] border border-[var(--song-accent,#e11d48)]/30 flex-shrink-0">
+                    Smart Mix
+                  </span>
+                )}
+              </span>
               <small>{getArtistNames(song)}</small>
             </span>
 

@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { useEffect } from 'react'
 import { AuthProvider } from './context/AuthContext'
 import { PlayerProvider, usePlayer } from './context/PlayerContext'
+import { ExperienceProvider } from './context/ExperienceContext'
 import { LibraryProvider } from './context/LibraryContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { ThemeProvider } from './context/ThemeContext'
@@ -231,7 +232,9 @@ export default function App() {
               <LanguageProvider>
                 <LibraryProvider>
                   <PlayerProvider>
-                    <AppRoutes />
+                    <ExperienceProvider>
+                      <AppRoutes />
+                    </ExperienceProvider>
                   </PlayerProvider>
                 </LibraryProvider>
               </LanguageProvider>

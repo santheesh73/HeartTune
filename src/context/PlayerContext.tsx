@@ -36,6 +36,8 @@ import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
 import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
+import { audioAnalysisService } from '../services/visualizer/audioAnalysisService'
+import { smartMixEngine } from '../services/smartmix/smartMixEngine'
 import {
   prefetchManager,
   getUpcomingQueueTracks,
@@ -618,6 +620,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           return true
         }
 
+        // 0. Smart Mix / Continue the Vibe engine (highest contextual precision)
+        if (smartMixEngine.getIsEnabled() && activeSong) {
+          try {
+            const vibeSongs = await smartMixEngine.getNextVibeTracks(
+              {
+                currentSong: activeSong,
+                queue: currentQueue,
+                queueIndex: idx,
+                language: activeLanguage,
+              },
+              8
+            )
+            for (const song of vibeSongs) {
+              addCandidate(song)
+            }
+          } catch {
+            // Safe fallback
+          }
+        }
+
         // 1. Try other songs from the SAME MOVIE / ALBUM first!
         if (activeSong?.album?.id) {
           try {
@@ -944,6 +966,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
           isExplicitlyPausedRef.current = false
           console.log('[Player] play() started')
+          audioAnalysisService.connect(audio)
+          void audioAnalysisService.resume()
+          smartMixEngine.recordTrackPlayed(fast.resolvedSong.id)
           const playPromise = audio.play()
           if (playPromise) {
             await playPromise
@@ -1122,6 +1147,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         isExplicitlyPausedRef.current = false
+        audioAnalysisService.connect(audio)
+        void audioAnalysisService.resume()
+        smartMixEngine.recordTrackPlayed(resolvedSong.id)
         const playPromise = audio.play()
         if (playPromise) {
           await playPromise
@@ -1305,6 +1333,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }).catch(() => {})
       }
 
+      if (!isFromEnded && currentTrack?.id && progressRef.current < 30) {
+        smartMixEngine.recordTrackSkip(currentTrack.id)
+      }
+
       // CASE 1: Empty queue
       if (!q.length) {
         console.log('[HeartTune LockScreen] Empty queue, attempting smart autoplay')
@@ -1366,6 +1398,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (nextIdx >= q.length) {
             if (rep === 'all') {
               nextIdx = 0
+            } else if (smartMixEngine.getIsEnabled()) {
+              console.log('[HeartTune LockScreen] Reached end of queue: Continuing the vibe with Smart Mix')
+              await playSmartAutoplay()
+              return
             } else {
               // End of queue reached with repeat OFF: normal stop
               console.log('[HeartTune LockScreen] Reached end of queue with repeat OFF: stopping playback')
@@ -1764,6 +1800,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       isExplicitlyPausedRef.current = false
       setIsPlaying(true)
       isPlayingRef.current = true
+      if (audio) {
+        audioAnalysisService.connect(audio)
+        void audioAnalysisService.resume()
+      }
+      if (currentSongRef.current?.id) {
+        smartMixEngine.recordTrackPlayed(currentSongRef.current.id)
+      }
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing'
       }

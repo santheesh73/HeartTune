@@ -15,6 +15,7 @@ import {
   Minimize2,
   ListMusic,
   Mic2,
+  Sparkles,
   X,
   Trash2,
 } from 'lucide-react'
@@ -22,6 +23,7 @@ import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
 import { extractSongTheme, type SongTheme } from '../utils/theme'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
+import { useExperience } from '../context/ExperienceContext'
 import { lyricsService } from '../services/lyrics'
 import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
@@ -83,6 +85,7 @@ export default function PlayerBar() {
     downloadingIds,
     openDownloadChooser,
   } = useLibrary()
+  const { isSmartMixEnabled, toggleSmartMix } = useExperience()
   const [muted, setMuted] = useState(false)
   const [prevVolume, setPrevVolume] = useState(volume)
 
@@ -485,6 +488,15 @@ export default function PlayerBar() {
                 <span>Up Next</span>
                 <div className="flex items-center gap-2">
                   <span>{upcomingQueue.length} songs</span>
+                  <button
+                    type="button"
+                    className={`player-queue-header-action-btn ${isSmartMixEnabled ? 'active' : ''}`}
+                    onClick={toggleSmartMix}
+                    title={isSmartMixEnabled ? 'Smart Mix: Active (Continues the vibe)' : 'Smart Mix: Off'}
+                  >
+                    <Sparkles size={13} />
+                    <span className="hidden sm:inline">Smart Mix</span>
+                  </button>
                   {upcomingQueue.length > 0 && (
                     <button
                       type="button"
@@ -794,6 +806,15 @@ export default function PlayerBar() {
                             </p>
                           </div>
                           <div className="fullscreen-queue-header-actions">
+                            <button
+                              type="button"
+                              className={`fullscreen-queue-shuffle-btn ${isSmartMixEnabled ? 'active' : ''}`}
+                              onClick={toggleSmartMix}
+                              title={isSmartMixEnabled ? 'Smart Mix: Active (Continues the vibe)' : 'Smart Mix: Off'}
+                            >
+                              <Sparkles size={14} />
+                              <span>Smart Mix</span>
+                            </button>
                             {upcomingQueue.length > 0 && (
                               <button
                                 type="button"

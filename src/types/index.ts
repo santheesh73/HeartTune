@@ -63,6 +63,7 @@ export interface Song {
   playCount?: number
   _userAdded?: boolean
   _queueUid?: string
+  _smartMixGenerated?: boolean
 }
 
 export interface Album {
