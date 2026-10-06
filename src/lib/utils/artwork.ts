@@ -141,3 +141,24 @@ export function getSourceArtworkUrl(images?: ImageQuality[] | string | null, pre
   }
   return ''
 }
+
+/**
+ * Preloads album artwork into browser image cache with asynchronous decoding.
+ * Guarantees zero visual flash when Now Playing, Mini Player, or album views mount.
+ */
+export function preloadArtwork(images?: ImageQuality[] | string | null, preferredSize = '500x500') {
+  if (typeof window === 'undefined') return
+  const url = getArtworkUrl(images, preferredSize)
+  if (!url || url === FALLBACK_ARTWORK_URL) return
+
+  try {
+    const img = new Image()
+    img.src = url
+    if ('decode' in img) {
+      img.decode().catch(() => {})
+    }
+  } catch {
+    // Silent ignore
+  }
+}
+

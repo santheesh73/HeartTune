@@ -1,0 +1,61 @@
+/**
+ * Normalized lyrics data models and provider interfaces for HeartTune
+ */
+
+export interface NormalizedLyricLine {
+  id: string
+  startMs: number // Start time in milliseconds (integer)
+  endMs?: number // End time in milliseconds (optional)
+  text: string
+}
+
+export interface NormalizedLyrics {
+  trackId: string
+  title: string
+  artist: string
+  album?: string
+  duration?: number
+  synced: boolean
+  lines: NormalizedLyricLine[]
+  plainLyrics?: string
+  syncedLyricsRaw?: string
+  provider: string
+  providerTrackId?: string | number
+  cachedAt: number
+  source: 'cache' | 'offline_download' | 'network'
+}
+
+export interface TrackLyricsQuery {
+  id: string
+  name: string
+  artistName: string
+  albumName?: string
+  duration?: number // in seconds
+  isrc?: string
+}
+
+export interface LyricsProvider {
+  readonly id: string
+  readonly name: string
+  searchLyrics(query: TrackLyricsQuery, signal?: AbortSignal): Promise<NormalizedLyrics | null>
+}
+
+export type LyricsDiagnosticEvent =
+  | 'LYRICS_REQUEST'
+  | 'LYRICS_CACHE_HIT'
+  | 'LYRICS_CACHE_MISS'
+  | 'LYRICS_PROVIDER_RESPONSE'
+  | 'LYRICS_MATCH_RESULT'
+  | 'LYRICS_PARSE_RESULT'
+  | 'LYRICS_TRACK_CHANGED'
+  | 'LYRICS_ACTIVE_LINE_CHANGED'
+  | 'LYRICS_SEEK'
+  | 'LYRICS_OFFLINE_FALLBACK'
+
+export interface LyricsServiceState {
+  currentTrackId: string | null
+  lyrics: NormalizedLyrics | null
+  loading: boolean
+  error: string | null
+  synced: boolean
+}

@@ -82,12 +82,12 @@ async function fetchApi<T>(path: string): Promise<T> {
   const request = (async () => {
     const isPrimaryHealthy = Date.now() > primaryDownUntil
 
-    // 1. Primary API: attempt primary source if healthy
-    if (isPrimaryHealthy) {
+    // 1. Primary API: attempt primary source if healthy and not known to be down
+    if (isPrimaryHealthy && !BASE.includes('sumit.co')) {
       try {
         const json = await secureJsonFetch<{ success?: boolean; data?: unknown }>(`${BASE}${path}`, {
           retries: 0,
-          timeoutMs: 3000,
+          timeoutMs: 1500,
           validate: (value): value is { success?: boolean; data?: unknown } =>
             Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
         })
@@ -102,9 +102,7 @@ async function fetchApi<T>(path: string): Promise<T> {
         }
       } catch {
         primaryFailureCount += 1
-        if (primaryFailureCount >= 2) {
-          primaryDownUntil = Date.now() + 60_000
-        }
+        primaryDownUntil = Date.now() + 15 * 60_000 // 15 min cooldown on failure
       }
     }
 

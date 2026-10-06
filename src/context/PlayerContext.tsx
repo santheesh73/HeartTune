@@ -36,6 +36,10 @@ import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { isOfflineError } from '../services/serviceUtils'
 import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
+import { audioAnalysisService } from '../services/visualizer/audioAnalysisService'
+import { smartMixEngine } from '../services/smartmix/smartMixEngine'
+import { preloadArtwork } from '../lib/utils/artwork'
+import { performanceTracker } from '../utils/performanceMetrics'
 import {
   prefetchManager,
   getUpcomingQueueTracks,
@@ -179,13 +183,41 @@ interface PlayerContextType {
   setIsPlayerExpanded: React.Dispatch<React.SetStateAction<boolean>>
 }
 
-interface PlayerProgressContextType {
-  progress: number
-  duration: number
+type ProgressListener = (state: { progress: number; duration: number }) => void
+
+class PlayerProgressStore {
+  private state = { progress: 0, duration: 0 }
+  private listeners = new Set<ProgressListener>()
+
+  getState() {
+    return this.state
+  }
+
+  update(progress: number, duration?: number) {
+    this.state.progress = progress
+    if (typeof duration === 'number' && duration > 0) {
+      this.state.duration = duration
+    }
+    this.listeners.forEach((listener) => {
+      try {
+        listener(this.state)
+      } catch {
+        // Safe catch
+      }
+    })
+  }
+
+  subscribe(listener: ProgressListener) {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
 }
 
+export const playerProgressStore = new PlayerProgressStore()
+
 const PlayerContext = createContext<PlayerContextType | null>(null)
-const PlayerProgressContext = createContext<PlayerProgressContextType | null>(null)
 
 const CACHE_EXPIRY = 60 * 60 * 1000 // 1 hour
 
@@ -339,8 +371,44 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<Song[]>(initialState?.queue || [])
   const [queueIndex, setQueueIndex] = useState(initialState?.queueIndex || 0)
   const [isPlaying, setIsPlaying] = useState(false)
-  const [progress, setProgress] = useState(initialState?.progress || 0)
-  const [duration, setDuration] = useState(initialState?.currentSong?.duration || 0)
+  const durationRef = useRef(initialState?.currentSong?.duration || 0)
+  const progressRef = useRef(initialState?.progress || 0)
+
+  useEffect(() => {
+    if (initialState?.progress || initialState?.currentSong?.duration) {
+      playerProgressStore.update(initialState?.progress || 0, initialState?.currentSong?.duration || 0)
+    }
+  }, [initialState])
+
+  const setProgress = useCallback((time: number) => {
+    progressRef.current = time
+    playerProgressStore.update(time, durationRef.current)
+  }, [])
+
+  const setDuration = useCallback((d: number) => {
+    durationRef.current = d
+    playerProgressStore.update(progressRef.current, d)
+  }, [])
+
+  // Preload current and upcoming artwork immediately on startup and when currentSong changes
+  useEffect(() => {
+    if (currentSong?.id) {
+      performanceTracker.record('CURRENT_TRACK_RESTORED', { trackId: currentSong.id })
+      preloadArtwork(currentSong.image, '500x500')
+      preloadArtwork(currentSong.image, '150x150')
+      performanceTracker.record('ARTWORK_READY', { trackId: currentSong.id })
+
+      // Preload next upcoming track artwork in background
+      if (queue.length > 0) {
+        const nextIdx = (queueIndex + 1) % queue.length
+        const nextSong = queue[nextIdx]
+        if (nextSong && nextSong.id !== currentSong.id) {
+          preloadArtwork(nextSong.image, '150x150')
+        }
+      }
+    }
+  }, [currentSong?.id, queue, queueIndex])
+
   const [volume, setVolumeState] = useState(0.8)
   const [shuffle, setShuffle] = useState(initialState?.shuffle || false)
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>(initialState?.repeat || 'off')
@@ -356,7 +424,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const repeatRef = useRef(repeat)
   const languageRef = useRef(language)
   const currentSongRef = useRef<Song | null>(currentSong)
-  const progressRef = useRef(progress)
   const isPlayingRef = useRef(isPlaying)
   const isExplicitlyPausedRef = useRef(false)
   const userRef = useRef(user)
@@ -561,6 +628,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (lk) seenLeadKeys.add(lk)
           recommendations.push(s)
           return true
+        }
+
+        // 0. Smart Mix / Continue the Vibe engine (highest contextual precision)
+        if (smartMixEngine.getIsEnabled() && activeSong) {
+          try {
+            const vibeSongs = await smartMixEngine.getNextVibeTracks(
+              {
+                currentSong: activeSong,
+                queue: currentQueue,
+                queueIndex: idx,
+                language: activeLanguage,
+              },
+              8
+            )
+            for (const song of vibeSongs) {
+              addCandidate(song)
+            }
+          } catch {
+            // Safe fallback
+          }
         }
 
         // 1. Try other songs from the SAME MOVIE / ALBUM first!
@@ -811,6 +898,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       pendingSwitchTrackIdRef.current = song.id
       setLoadingSongId(song.id)
       loadingSongIdRef.current = song.id
+      performanceTracker.record('AUDIO_SOURCE_REQUEST', { trackId: song.id })
 
       // Cancel any previous background switch fetch
       if (activeFetchAbortControllerRef.current) {
@@ -874,6 +962,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (audio.src !== fast.url) {
             audio.src = fast.url
           }
+          performanceTracker.record('AUDIO_SOURCE_READY', { trackId: fast.resolvedSong.id, isFast: true })
 
           if (forceResumeProgress && restoreProgressRef.current > 0) {
             audio.currentTime = restoreProgressRef.current
@@ -889,10 +978,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
           isExplicitlyPausedRef.current = false
           console.log('[Player] play() started')
+          audioAnalysisService.connect(audio)
+          void audioAnalysisService.resume()
+          smartMixEngine.recordTrackPlayed(fast.resolvedSong.id)
           const playPromise = audio.play()
           if (playPromise) {
             await playPromise
           }
+          performanceTracker.record('PLAYBACK_START', { trackId: fast.resolvedSong.id })
 
           setIsPlaying(true)
           isPlayingRef.current = true
@@ -1067,6 +1160,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         isExplicitlyPausedRef.current = false
+        audioAnalysisService.connect(audio)
+        void audioAnalysisService.resume()
+        smartMixEngine.recordTrackPlayed(resolvedSong.id)
         const playPromise = audio.play()
         if (playPromise) {
           await playPromise
@@ -1250,6 +1346,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }).catch(() => {})
       }
 
+      if (!isFromEnded && currentTrack?.id && progressRef.current < 30) {
+        smartMixEngine.recordTrackSkip(currentTrack.id)
+      }
+
       // CASE 1: Empty queue
       if (!q.length) {
         console.log('[HeartTune LockScreen] Empty queue, attempting smart autoplay')
@@ -1311,6 +1411,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (nextIdx >= q.length) {
             if (rep === 'all') {
               nextIdx = 0
+            } else if (smartMixEngine.getIsEnabled()) {
+              console.log('[HeartTune LockScreen] Reached end of queue: Continuing the vibe with Smart Mix')
+              await playSmartAutoplay()
+              return
             } else {
               // End of queue reached with repeat OFF: normal stop
               console.log('[HeartTune LockScreen] Reached end of queue with repeat OFF: stopping playback')
@@ -1709,6 +1813,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       isExplicitlyPausedRef.current = false
       setIsPlaying(true)
       isPlayingRef.current = true
+      if (audio) {
+        audioAnalysisService.connect(audio)
+        void audioAnalysisService.resume()
+      }
+      if (currentSongRef.current?.id) {
+        smartMixEngine.recordTrackPlayed(currentSongRef.current.id)
+      }
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing'
       }
@@ -2350,21 +2461,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     toggleShuffle, toggleRepeat, moveInQueue, playSongNext, playSongLater, clearQueue, reorderQueue
   ])
 
-  const progressValue = useMemo(() => ({
-    progress,
-    duration,
-  }), [progress, duration])
-
   return (
     <PlayerContext.Provider value={memoizedValue}>
-      <PlayerProgressContext.Provider value={progressValue}>
-        {children}
-        {/* 
-          Mount the audio element permanently in the DOM with playsInline and preload="auto".
-          This is absolutely critical for mobile lock-screen background playback and Media Session API.
-        */}
-        <audio ref={audioRef} preload="auto" playsInline />
-      </PlayerProgressContext.Provider>
+      {children}
+      {/* 
+        Mount the audio element permanently in the DOM with playsInline and preload="auto".
+        This is absolutely critical for mobile lock-screen background playback and Media Session API.
+      */}
+      <audio ref={audioRef} preload="auto" playsInline />
     </PlayerContext.Provider>
   )
 }
@@ -2376,7 +2480,13 @@ export function usePlayer() {
 }
 
 export function usePlayerProgress() {
-  const ctx = useContext(PlayerProgressContext)
-  if (!ctx) throw new Error('usePlayerProgress must be used within PlayerProvider')
-  return ctx
+  const [state, setState] = useState(() => playerProgressStore.getState())
+
+  useEffect(() => {
+    return playerProgressStore.subscribe((next) => {
+      setState({ ...next })
+    })
+  }, [])
+
+  return state
 }

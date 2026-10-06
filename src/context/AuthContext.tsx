@@ -146,8 +146,8 @@ function mapUser(session: Session | null, fullName?: string | null, avatarUrl?: 
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [user, setUser] = useState<User | null>(() => readLocalSession())
+  const [loading, setLoading] = useState(() => !readLocalSession() && isSupabaseConfigured)
   const [authAvailable, setAuthAvailable] = useState(isSupabaseConfigured)
   const [error, setError] = useState<string | null>(null)
 

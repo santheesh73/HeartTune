@@ -11,11 +11,14 @@ const LAST_LIKED_SONGS_CACHE_KEY = 'hearttune-liked-songs:last'
 
 export function useLikedSongs() {
   const { user, isAuthenticated, authAvailable } = useAuth()
-  const [likedSongs, setLikedSongs] = useState<Song[]>([])
+  const cacheKey = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
+  const [likedSongs, setLikedSongs] = useState<Song[]>(() => {
+    if (typeof window === 'undefined') return []
+    const key = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
+    return readOfflineCache<Song[]>(key, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, []))
+  })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const cacheKey = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
 
   const sanitizeCachedSongs = useCallback((songs: Song[]) => {
     return (songs || []).map((song) => ({

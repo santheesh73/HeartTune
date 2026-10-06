@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { useEffect } from 'react'
 import { AuthProvider } from './context/AuthContext'
 import { PlayerProvider, usePlayer } from './context/PlayerContext'
+import { ExperienceProvider } from './context/ExperienceContext'
 import { LibraryProvider } from './context/LibraryContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { ThemeProvider } from './context/ThemeContext'
@@ -22,6 +23,7 @@ import ArtistPage from './views/Artist'
 import ImportPlaylist from './views/ImportPlaylist'
 import { useAuth } from './hooks/useAuth'
 import AppLogoLoader from './components/AppLogoLoader'
+import { bootstrapApplication } from './services/bootstrap/appBootstrap'
 
 function PlayerRouteRedirect() {
   const { setIsPlayerExpanded } = usePlayer()
@@ -146,6 +148,8 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
+    void bootstrapApplication()
+
     // Modern Chromium PWA Launch Handler: Handle launch params without interrupting audio
     if ('launchQueue' in window && 'setConsumer' in (window as unknown as { launchQueue: { setConsumer: (cb: (params: { targetURL?: string }) => void) => void } }).launchQueue) {
       try {
@@ -231,7 +235,9 @@ export default function App() {
               <LanguageProvider>
                 <LibraryProvider>
                   <PlayerProvider>
-                    <AppRoutes />
+                    <ExperienceProvider>
+                      <AppRoutes />
+                    </ExperienceProvider>
                   </PlayerProvider>
                 </LibraryProvider>
               </LanguageProvider>

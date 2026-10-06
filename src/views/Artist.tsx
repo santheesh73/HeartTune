@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { getAppCacheSync, getAppCache, setAppCache } from '../utils/appCache'
 import { motion } from 'framer-motion'
 import { Play, Shuffle, Heart, Share2, BadgeCheck, Users, Info } from 'lucide-react'
 import { getArtist, getArtistSongs, getArtistAlbums, searchArtists } from '../api/saavn'
@@ -9,6 +10,14 @@ import AlbumCard from '../components/AlbumCard'
 import { useQuery } from '@tanstack/react-query'
 import ArtworkImage from '../components/ArtworkImage'
 import { getArtworkCandidates } from '../lib/utils/artwork'
+import type { Song, Album, ArtistDetail } from '../types'
+
+interface ArtistFullData {
+  artist: ArtistDetail | null
+  topSongs: Song[]
+  albums: Album[]
+  singles: Album[]
+}
 
 export default function ArtistPage() {
   const { id } = useParams<{ id: string }>()
@@ -26,7 +35,18 @@ export default function ArtistPage() {
     return () => mainContent.removeEventListener('scroll', handleScroll)
   }, [])
 
-  const { data: artistFull, isLoading: loading } = useQuery({
+  const cacheKey = id ? `artist_cache_${id}` : ''
+  const [cachedArtist, setCachedArtist] = useState<ArtistFullData | null>(() => (cacheKey ? getAppCacheSync<ArtistFullData>(cacheKey) : null))
+
+  useEffect(() => {
+    if (cacheKey && !cachedArtist) {
+      void getAppCache<ArtistFullData>(cacheKey).then((cached) => {
+        if (cached) setCachedArtist(cached)
+      })
+    }
+  }, [cacheKey, cachedArtist])
+
+  const { data: artistFull, isLoading: loading } = useQuery<ArtistFullData | null>({
     queryKey: ['artist-full', id],
     queryFn: async () => {
       if (!id) return null
@@ -58,17 +78,30 @@ export default function ArtistPage() {
         getArtistSongs(resolvedId, 1, 10).catch(() => ({ songs: [] })),
         getArtistAlbums(resolvedId, 1, 12).catch(() => ({ albums: [] })),
       ])
-      return {
+      const result = {
         artist: artistData,
         topSongs: artistData?.topSongs?.length ? artistData.topSongs : (songsData?.songs || []),
         albums: artistData?.topAlbums?.length ? artistData.topAlbums : (albumsData?.albums || []),
         singles: artistData?.singles || [],
       }
+
+      if (cacheKey) {
+        void setAppCache(cacheKey, result)
+      }
+
+      return result
     },
     enabled: Boolean(id),
     staleTime: 15 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
+    initialData: () => {
+      if (cacheKey) {
+        const sync = getAppCacheSync<ArtistFullData>(cacheKey)
+        if (sync) return sync
+      }
+      return cachedArtist || undefined
+    },
   })
 
   const artist = artistFull?.artist ?? null

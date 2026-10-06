@@ -4,36 +4,35 @@ import React, { useEffect, useState, useMemo } from 'react'
 import type { Song } from '../types'
 import { getArtworkUrl } from '../lib/utils/artwork'
 import { extractSongTheme, type SongTheme, fallbackTheme } from '../utils/theme'
+import { usePlayer } from '../context/PlayerContext'
+import { useExperience } from '../context/ExperienceContext'
+import HearttuneWaveVisualizer from './HearttuneWaveVisualizer'
 
 interface DynamicPlayerBackgroundProps {
   song?: Song | null
   artworkUrl?: string
   className?: string
+  showVisualizer?: boolean
 }
 
 /**
  * DynamicPlayerBackground
  *
- * Implements a clean, elegant, static ambient background tied directly
- * to the song card theme (--song-surface-strong, --song-accent-soft, --song-secondary-glow).
- *
- * Key Principles:
- * 1. Zero Animation:
- *    No moving wave canvases, no deforming curves, no floating keyframes.
- *    Completely static, calm, and distraction-free while playing.
- * 2. 100% Song Card Themed:
- *    Accurately reflects the current track's album artwork color palette.
- * 3. Smooth Track Transitions:
- *    When songs switch, colors transition smoothly via CSS transition (600ms).
- * 4. High Contrast & Readability:
- *    Soft radial highlights provide depth while the dark surface strong base
- *    and vignette overlay ensure maximum contrast for artwork, controls, and typography.
+ * Implements HeartTune's signature cinematic ambient background.
+ * Seamlessly integrates:
+ * 1. Artwork-driven color environment with smooth perceptual interpolation.
+ * 2. Real audio-reactive wave visualizer responding to bass, vocals, and energy.
+ * 3. Deep dark foundation and vignette for accessible WCAG AAA contrast.
  */
 export function DynamicPlayerBackground({
   song,
   artworkUrl: explicitArtworkUrl,
   className = '',
+  showVisualizer = true,
 }: DynamicPlayerBackgroundProps) {
+  const { isPlaying } = usePlayer()
+  const { palette, isVisualizerEnabled, visualizerIntensity } = useExperience()
+
   const artworkUrl = useMemo(() => {
     if (explicitArtworkUrl) return explicitArtworkUrl
     if (!song) return ''
@@ -62,19 +61,19 @@ export function DynamicPlayerBackground({
 
   const backgroundStyle = useMemo(() => {
     return {
-      '--song-accent': theme.accent,
-      '--song-accent-light': theme.accentLight || theme.accent,
+      '--song-accent': palette?.accent || theme.accent,
+      '--song-accent-light': palette?.primaryCrest || theme.accentLight || theme.accent,
       '--song-accent-dark': theme.accentDark || theme.accent,
-      '--song-accent-soft': theme.accentSoft,
-      '--song-accent-glow': theme.accentGlow,
+      '--song-accent-soft': palette?.ambientGlow || theme.accentSoft,
+      '--song-accent-glow': palette?.accentGlow || theme.accentGlow,
       '--song-accent-contrast': theme.accentContrast || '#ffffff',
-      '--song-secondary': theme.secondary || theme.accent,
-      '--song-secondary-glow': theme.secondaryGlow || theme.accentGlow,
+      '--song-secondary': palette?.secondary || theme.secondary || theme.accent,
+      '--song-secondary-glow': palette?.secondaryGlow || theme.secondaryGlow || theme.accentGlow,
       '--song-surface': theme.surface,
       '--song-surface-strong': theme.surfaceStrong,
       '--song-surface-soft': theme.surfaceSoft || theme.surface,
     } as React.CSSProperties
-  }, [theme])
+  }, [theme, palette])
 
   return (
     <div
@@ -84,6 +83,17 @@ export function DynamicPlayerBackground({
     >
       <div className="player-fullscreen-base" />
       <div className="player-fullscreen-backdrop-mesh" />
+
+      {/* Audio-Reactive Wave Visualizer Layer */}
+      {showVisualizer && isVisualizerEnabled && (
+        <HearttuneWaveVisualizer
+          isPlaying={isPlaying}
+          palette={palette}
+          intensity={visualizerIntensity}
+          className="opacity-75 mix-blend-screen"
+        />
+      )}
+
       <div className="player-fullscreen-overlay" />
     </div>
   )
