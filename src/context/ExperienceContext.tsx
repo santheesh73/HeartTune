@@ -62,7 +62,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     if (!currentSong) return
 
     setTransitionState('morphing')
-    const artworkUrl = getArtworkUrl(currentSong.image, '500x500') || getArtworkUrl(currentSong.image, '150x150') || ''
+    const artworkUrl = getArtworkUrl(currentSong.image, '150x150') || getArtworkUrl(currentSong.image, '500x500') || ''
 
     void environmentEngine.transitionToArtwork(artworkUrl, currentSong.id).then(() => {
       setTransitionState('idle')

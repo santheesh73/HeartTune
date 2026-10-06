@@ -21,7 +21,8 @@ import {
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
-import { extractSongTheme, type SongTheme } from '../utils/theme'
+import { extractSongTheme, getCachedSongTheme, type SongTheme } from '../utils/theme'
+import { extractArtworkPalette } from '../services/playerPaletteService'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
 import { lyricsService } from '../services/lyrics'
@@ -133,15 +134,19 @@ export default function PlayerBar() {
       window.removeEventListener('message', handleMessage)
     }
   }, [setExpanded])
-  const [theme, setTheme] = useState<SongTheme>(DEFAULT_THEME)
+  const image = currentSong ? getArtworkUrl(currentSong.image, '150x150') : ''
+  const fullscreenImage = currentSong ? getArtworkUrl(currentSong.image, '500x500') : image
+  const [theme, setTheme] = useState<SongTheme>(() => {
+    const art = currentSong ? getArtworkUrl(currentSong.image, '150x150') || getArtworkUrl(currentSong.image, '500x500') : ''
+    const cached = currentSong ? getCachedSongTheme(art, `${currentSong.id}-${currentSong.name}`) : null
+    return cached || DEFAULT_THEME
+  })
   const [showQueue, setShowQueue] = useState(false)
   const [showFullscreenQueue, setShowFullscreenQueue] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
   const [sheetExpanded, setSheetExpanded] = useState(false)
   const sheetDragControls = useDragControls()
 
-  const image = currentSong ? getArtworkUrl(currentSong.image, '150x150') : ''
-  const fullscreenImage = currentSong ? getArtworkUrl(currentSong.image, '500x500') : image
   const upcomingQueue = useMemo(() => {
     return queue
       .filter((_, index) => index > queueIndex)
@@ -152,10 +157,16 @@ export default function PlayerBar() {
       )
   }, [queue, queueIndex])
 
-  // Prefetch lyrics for the immediate next track in queue (Section 37)
+  // Prefetch lyrics and color themes for the immediate next track in queue (Section 37)
   useEffect(() => {
     if (upcomingQueue.length > 0 && upcomingQueue[0]) {
-      void lyricsService.prefetchNextTrackLyrics(upcomingQueue[0])
+      const nextSong = upcomingQueue[0]
+      void lyricsService.prefetchNextTrackLyrics(nextSong)
+      const nextArt = getArtworkUrl(nextSong.image, '150x150') || getArtworkUrl(nextSong.image, '500x500')
+      if (nextArt) {
+        void extractSongTheme(nextArt, `${nextSong.id}-${nextSong.name}`)
+        void extractArtworkPalette(nextArt, nextSong.id, nextSong.name)
+      }
     }
   }, [upcomingQueue])
 
@@ -219,14 +230,19 @@ export default function PlayerBar() {
   useEffect(() => {
     if (!currentSong) return
 
+    const art = image || fullscreenImage || ''
+    const seed = `${currentSong.id}-${currentSong.name}`
+
+    // Synchronous immediate cache hit (0ms)
+    const cached = getCachedSongTheme(art, seed)
+    if (cached) {
+      setTheme(cached)
+    }
+
     let cancelled = false
 
     const updateTheme = async () => {
-      const nextTheme = await extractSongTheme(
-        fullscreenImage || image,
-        `${currentSong.id}-${currentSong.name}`
-      )
-
+      const nextTheme = await extractSongTheme(art, seed)
       if (!cancelled) setTheme(nextTheme)
     }
 
@@ -235,7 +251,7 @@ export default function PlayerBar() {
     return () => {
       cancelled = true
     }
-  }, [currentSong, fullscreenImage, image])
+  }, [currentSong?.id, image, fullscreenImage])
 
   if (!currentSong) return null
   const liked = isLiked(currentSong.id)
