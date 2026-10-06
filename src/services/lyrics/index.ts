@@ -1,0 +1,5 @@
+export * from './types'
+export * from './parser'
+export * from './matcher'
+export * from './sync'
+export * from './lyricsService'

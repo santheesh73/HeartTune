@@ -139,7 +139,9 @@ export default function Downloads() {
       }
     } catch (error) {
       if (!isMountedRef.current) return
-      setLocalError(getErrorMessage(error, 'Unable to open downloaded songs on this device'))
+      if (entries.length === 0) {
+        setLocalError(getErrorMessage(error, 'Unable to open downloaded songs on this device'))
+      }
     } finally {
       if (isMountedRef.current) {
         setLoading(false)
