@@ -490,7 +490,10 @@ export default function PlayerBar() {
                 </button>
                 <button
                   className={`icon-btn ${showLyrics ? 'active' : ''}`}
-                  onClick={() => setShowLyrics((value) => !value)}
+                  onClick={() => {
+                    setExpanded(true)
+                    setShowLyrics(true)
+                  }}
                   title="Lyrics"
                   aria-label="Lyrics"
                 >
@@ -643,84 +646,93 @@ export default function PlayerBar() {
                 </div>
 
                 <div className="player-fullscreen-main w-full flex flex-col flex-1 min-h-0">
-                  <div className="player-fullscreen-stage">
-                    <div className="player-fullscreen-middle flex-1">
-                      <motion.div
-                        className="player-fullscreen-art-shell"
-                        animate={{ scale: [1, 1.015, 1] }}
-                        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                        whileHover={{ scale: 1.05 }}
-                      >
-                        <SongArtwork
-                          images={currentSong.image}
-                          alt={`${currentSong.name} album artwork`}
-                          className="player-fullscreen-artwork"
-                          size="500x500"
-                          loading="eager"
-                          songId={currentSong.id}
-                        />
-                      </motion.div>
+                  {showLyrics ? (
+                    <div className="player-fullscreen-stage !p-0 !overflow-hidden flex-1 min-h-0 w-full flex flex-col">
+                      <LyricsPanel isOpen={showLyrics} onClose={() => setShowLyrics(false)} />
                     </div>
-                  </div>
+                  ) : (
+                    <>
+                      <div className="player-fullscreen-stage">
+                        <div className="player-fullscreen-middle flex-1">
+                          <motion.div
+                            className="player-fullscreen-art-shell"
+                            animate={{ scale: [1, 1.015, 1] }}
+                            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+                            whileHover={{ scale: 1.05 }}
+                          >
+                            <SongArtwork
+                              images={currentSong.image}
+                              alt={`${currentSong.name} album artwork`}
+                              className="player-fullscreen-artwork"
+                              size="500x500"
+                              loading="eager"
+                              songId={currentSong.id}
+                            />
+                          </motion.div>
+                        </div>
+                      </div>
+
+                      <div className="player-fullscreen-info-row">
+                        <div className="player-fullscreen-middle-info">
+                          <h2 className="title">{currentSong.name}</h2>
+                          <p className="artist">{getArtistNames(currentSong)}</p>
+                        </div>
+                        <div className="player-fullscreen-actions">
+                          <button
+                            className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setShowLyrics((v) => !v)
+                            }}
+                            title="Lyrics"
+                            aria-label="Lyrics"
+                          >
+                            <Mic2 size={24} />
+                          </button>
+                          <button
+                            className={`icon-btn fullscreen-download-btn ${
+                              isAppDownloaded
+                                ? 'downloaded'
+                                : isLocalDownloaded
+                                ? 'downloaded-local'
+                                : ''
+                            }`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              openDownloadChooser(currentSong)
+                            }}
+                            disabled={isCurrentSongDownloading}
+                            title={
+                              isAppDownloaded && isLocalDownloaded
+                                ? 'Downloaded in app & on device'
+                                : isAppDownloaded
+                                ? 'Available offline in Hearttune'
+                                : isLocalDownloaded
+                                ? 'Saved on device'
+                                : 'Download'
+                            }
+                            aria-label={`Download options for ${currentSong.name}`}
+                          >
+                            {isCurrentSongDownloading ? (
+                              <Loader2 size={24} className="spin" />
+                            ) : (
+                              <Download size={24} />
+                            )}
+                          </button>
+                          <button
+                            className={`icon-btn fullscreen-heart-btn ${liked ? 'liked' : ''}`}
+                            onClick={() => void toggleLike(currentSong)}
+                            title={liked ? 'Remove from liked' : 'Like song'}
+                            aria-label={liked ? 'Remove from liked' : 'Like song'}
+                          >
+                            <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   <div className="player-fullscreen-bottom">
-                    <div className="player-fullscreen-info-row">
-                      <div className="player-fullscreen-middle-info">
-                        <h2 className="title">{currentSong.name}</h2>
-                        <p className="artist">{getArtistNames(currentSong)}</p>
-                      </div>
-                      <div className="player-fullscreen-actions">
-                        <button
-                          className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setShowLyrics((v) => !v)
-                          }}
-                          title="Lyrics"
-                          aria-label="Lyrics"
-                        >
-                          <Mic2 size={24} />
-                        </button>
-                        <button
-                          className={`icon-btn fullscreen-download-btn ${
-                            isAppDownloaded
-                              ? 'downloaded'
-                              : isLocalDownloaded
-                              ? 'downloaded-local'
-                              : ''
-                          }`}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            openDownloadChooser(currentSong)
-                          }}
-                          disabled={isCurrentSongDownloading}
-                          title={
-                            isAppDownloaded && isLocalDownloaded
-                              ? 'Downloaded in app & on device'
-                              : isAppDownloaded
-                              ? 'Available offline in Hearttune'
-                              : isLocalDownloaded
-                              ? 'Saved on device'
-                              : 'Download'
-                          }
-                          aria-label={`Download options for ${currentSong.name}`}
-                        >
-                          {isCurrentSongDownloading ? (
-                            <Loader2 size={24} className="spin" />
-                          ) : (
-                            <Download size={24} />
-                          )}
-                        </button>
-                        <button
-                          className={`icon-btn fullscreen-heart-btn ${liked ? 'liked' : ''}`}
-                          onClick={() => void toggleLike(currentSong)}
-                          title={liked ? 'Remove from liked' : 'Like song'}
-                          aria-label={liked ? 'Remove from liked' : 'Like song'}
-                        >
-                          <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
-                        </button>
-                      </div>
-                    </div>
 
                     <div className="player-fullscreen-progress">
                       <div className="player-fullscreen-progress-row">
@@ -978,7 +990,6 @@ export default function PlayerBar() {
             </motion.div>
           )}
         </AnimatePresence>
-        <LyricsPanel isOpen={showLyrics} onClose={() => setShowLyrics(false)} />
       </>
     </AnimatePresence>
   )
