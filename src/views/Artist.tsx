@@ -100,7 +100,7 @@ export default function ArtistPage() {
           <div className="skeleton-img" style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(255,255,255,0.1)' }} />
         </div>
 
-        <div className="artist-page-grid">
+        <div className="artist-page-content" style={{ marginTop: '24px' }}>
           <div>
             <h2 className="section-title" style={{ marginBottom: '16px' }}>Popular</h2>
             <div className="loading-list">
@@ -110,16 +110,12 @@ export default function ArtistPage() {
             </div>
           </div>
           
-          <div>
-            {/* Premium Skeleton: Biography placeholder */}
-            <h2 className="section-title" style={{ marginBottom: '16px' }}>About</h2>
-            <div className="skeleton-bio">
-              <div className="skeleton-bio-title" />
-              <div className="skeleton-bio-line" style={{ width: '100%' }} />
-              <div className="skeleton-bio-line" style={{ width: '83%' }} />
-              <div className="skeleton-bio-line" style={{ width: '80%' }} />
-              <div className="skeleton-bio-line" style={{ width: '100%', marginTop: '16px' }} />
-              <div className="skeleton-bio-line" style={{ width: '66%' }} />
+          <div style={{ marginTop: '36px' }}>
+            <h2 className="section-title" style={{ marginBottom: '16px' }}>Albums</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px' }}>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="album-card skeleton-row" style={{ height: '220px', borderRadius: 'var(--radius-lg)' }} />
+              ))}
             </div>
           </div>
         </div>
@@ -262,108 +258,45 @@ export default function ArtistPage() {
         </button>
       </div>
 
-      <div className="artist-page-grid">
-        <div>
-          {topSongs.length > 0 && (
-            <section style={{ marginBottom: '40px' }}>
-              <h2 className="section-title">Popular</h2>
-              <div className="song-list" style={{ marginTop: '16px' }}>
-                {topSongs.map((song, i) => (
-                  <SongRow 
-                    key={song.id} 
-                    song={song} 
-                    index={i} 
-                    queue={topSongs} 
-                    hideDesktopRemove 
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {albums.length > 0 && (
-            <section style={{ marginBottom: '40px' }}>
-              <h2 className="section-title">Albums</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '16px', marginTop: '16px' }}>
-                {albums.map((album, i) => (
-                  <AlbumCard key={album.id} album={album} index={i} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {singles.length > 0 && (
-            <section style={{ marginBottom: '40px' }}>
-              <h2 className="section-title">Singles & EPs</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '16px', marginTop: '16px' }}>
-                {singles.map((single, i) => (
-                  <AlbumCard key={single.id} album={single} index={i} />
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-
-        <div>
+      <div className="artist-page-content" style={{ marginTop: '24px' }}>
+        {topSongs.length > 0 && (
           <section style={{ marginBottom: '40px' }}>
-            <h2 className="section-title">About</h2>
-            {artist.bio && artist.bio.length > 0 ? (
-              <div className="bio-card" style={{ marginTop: '16px' }}>
-                {artist.bio.map((b, idx) => (
-                  <div key={idx} style={{ marginBottom: '16px' }}>
-                    {b.title && <h3>{b.title}</h3>}
-                    <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '0.875rem', lineHeight: 1.6 }}>
-                      {b.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="bio-fallback" style={{ marginTop: '16px' }}>
-                <Info size={32} />
-                <h3>Biography not available</h3>
-                <p>We don't have a biography for {artist.name} yet.</p>
-              </div>
-            )}
+            <h2 className="section-title">Popular</h2>
+            <div className="song-list" style={{ marginTop: '16px' }}>
+              {topSongs.map((song, i) => (
+                <SongRow 
+                  key={song.id} 
+                  song={song} 
+                  index={i} 
+                  queue={topSongs} 
+                  hideDesktopRemove 
+                />
+              ))}
+            </div>
           </section>
+        )}
 
-          {artist.similarArtists && artist.similarArtists.length > 0 ? (
-            <section style={{ marginBottom: '40px' }}>
-              <h2 className="section-title">Similar Artists</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginTop: '16px' }}>
-                {artist.similarArtists.map((similar, i) => {
-                  const similarCandidates = getArtworkCandidates(similar.image, '150x150')
-                  return (
-                    <div key={similar.id || i} className="similar-artist-card" style={{ cursor: 'pointer' }}>
-                      <div className="similar-artist-img-wrapper" style={{ overflow: 'hidden', borderRadius: '50%', marginBottom: '12px', aspectRatio: '1/1' }}>
-                        <ArtworkImage 
-                          src={similarCandidates[0] || ''}
-                          fallbackSrcs={similarCandidates.slice(1)}
-                          alt={similar.name}
-                          className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-                          sizes="150px"
-                        />
-                      </div>
-                      <p className="similar-artist-name" style={{ textAlign: 'center', fontSize: '0.875rem', fontWeight: 500 }}>{similar.name}</p>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          ) : (
-            <section style={{ marginBottom: '40px' }}>
-              <h2 className="section-title">Similar Artists</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginTop: '16px' }}>
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="similar-artist-card">
-                    <div className="similar-artist-img-wrapper skeleton-img" style={{ marginBottom: '12px' }} />
-                    <div className="skeleton-text" style={{ marginTop: '12px', height: '16px', width: '75%', margin: '0 auto', borderRadius: '4px' }} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+        {albums.length > 0 && (
+          <section style={{ marginBottom: '40px' }}>
+            <h2 className="section-title">Albums</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px', marginTop: '16px' }}>
+              {albums.map((album, i) => (
+                <AlbumCard key={album.id} album={album} index={i} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {singles.length > 0 && (
+          <section style={{ marginBottom: '40px' }}>
+            <h2 className="section-title">Singles & EPs</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px', marginTop: '16px' }}>
+              {singles.map((single, i) => (
+                <AlbumCard key={single.id} album={single} index={i} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   )
