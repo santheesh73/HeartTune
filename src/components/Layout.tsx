@@ -24,6 +24,8 @@ import LikedSongs from '../views/LikedSongs'
 import Downloads from '../views/Downloads'
 import TopPicks from '../views/TopPicks'
 
+import { performanceTracker } from '../utils/performanceMetrics'
+
 const CORE_ROUTES = new Set(['/', '/search', '/library', '/liked', '/downloads', '/top-picks'])
 
 export default function Layout() {
@@ -38,19 +40,14 @@ export default function Layout() {
 
   const isCoreRoute = CORE_ROUTES.has(location.pathname)
 
-  // Track visited core tabs so we only mount them once when first accessed
-  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => {
-    return new Set(CORE_ROUTES.has(location.pathname) ? [location.pathname] : ['/'])
-  })
+  // Pre-mount all core tabs in persistent containers so switching is 0ms instant with zero remounts
+  const [visitedTabs] = useState<Set<string>>(() => new Set(CORE_ROUTES))
 
+  const prevPathRef = useRef(location.pathname)
   useEffect(() => {
-    if (CORE_ROUTES.has(location.pathname)) {
-      setVisitedTabs((prev) => {
-        if (prev.has(location.pathname)) return prev
-        const next = new Set(prev)
-        next.add(location.pathname)
-        return next
-      })
+    if (prevPathRef.current !== location.pathname) {
+      performanceTracker.endRouteTransition(prevPathRef.current, location.pathname)
+      prevPathRef.current = location.pathname
     }
   }, [location.pathname])
 

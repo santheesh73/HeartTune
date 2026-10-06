@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { HomeFeedConfig, HomeSection } from '../services/recommendationService'
 import { getAppCacheSync, setAppCache, getAppCache } from '../utils/appCache'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
+import { preloadArtwork } from '../lib/utils/artwork'
 import { useEffect, useState } from 'react'
 
 export function useHomeSection(config: HomeFeedConfig, enabled = true) {
@@ -12,8 +13,19 @@ export function useHomeSection(config: HomeFeedConfig, enabled = true) {
   useEffect(() => {
     if (!asyncCachedData) {
       void getAppCache<HomeSection>(unifiedKey).then((cached) => {
-        if (cached) setAsyncCachedData(cached)
+        if (cached) {
+          setAsyncCachedData(cached)
+          if (cached.items) {
+            for (const s of cached.items.slice(0, 4)) {
+              preloadArtwork(s.image, '150x150')
+            }
+          }
+        }
       })
+    } else if (asyncCachedData.items) {
+      for (const s of asyncCachedData.items.slice(0, 4)) {
+        preloadArtwork(s.image, '150x150')
+      }
     }
   }, [unifiedKey, asyncCachedData])
 

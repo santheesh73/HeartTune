@@ -38,6 +38,8 @@ import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
 import { audioAnalysisService } from '../services/visualizer/audioAnalysisService'
 import { smartMixEngine } from '../services/smartmix/smartMixEngine'
+import { preloadArtwork } from '../lib/utils/artwork'
+import { performanceTracker } from '../utils/performanceMetrics'
 import {
   prefetchManager,
   getUpcomingQueueTracks,
@@ -388,16 +390,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playerProgressStore.update(progressRef.current, d)
   }, [])
 
-  // Preload current song artwork immediately on startup and when currentSong changes
+  // Preload current and upcoming artwork immediately on startup and when currentSong changes
   useEffect(() => {
-    if (currentSong?.image && currentSong.image.length > 0 && typeof window !== 'undefined') {
-      const artworkUrl = currentSong.image.find((i) => i.quality === '500x500')?.url || currentSong.image[0]?.url
-      if (artworkUrl) {
-        const img = new Image()
-        img.src = artworkUrl
+    if (currentSong?.id) {
+      performanceTracker.record('CURRENT_TRACK_RESTORED', { trackId: currentSong.id })
+      preloadArtwork(currentSong.image, '500x500')
+      preloadArtwork(currentSong.image, '150x150')
+      performanceTracker.record('ARTWORK_READY', { trackId: currentSong.id })
+
+      // Preload next upcoming track artwork in background
+      if (queue.length > 0) {
+        const nextIdx = (queueIndex + 1) % queue.length
+        const nextSong = queue[nextIdx]
+        if (nextSong && nextSong.id !== currentSong.id) {
+          preloadArtwork(nextSong.image, '150x150')
+        }
       }
     }
-  }, [currentSong?.id])
+  }, [currentSong?.id, queue, queueIndex])
 
   const [volume, setVolumeState] = useState(0.8)
   const [shuffle, setShuffle] = useState(initialState?.shuffle || false)
@@ -888,6 +898,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       pendingSwitchTrackIdRef.current = song.id
       setLoadingSongId(song.id)
       loadingSongIdRef.current = song.id
+      performanceTracker.record('AUDIO_SOURCE_REQUEST', { trackId: song.id })
 
       // Cancel any previous background switch fetch
       if (activeFetchAbortControllerRef.current) {
@@ -951,6 +962,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (audio.src !== fast.url) {
             audio.src = fast.url
           }
+          performanceTracker.record('AUDIO_SOURCE_READY', { trackId: fast.resolvedSong.id, isFast: true })
 
           if (forceResumeProgress && restoreProgressRef.current > 0) {
             audio.currentTime = restoreProgressRef.current
@@ -973,6 +985,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (playPromise) {
             await playPromise
           }
+          performanceTracker.record('PLAYBACK_START', { trackId: fast.resolvedSong.id })
 
           setIsPlaying(true)
           isPlayingRef.current = true

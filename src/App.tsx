@@ -23,6 +23,7 @@ import ArtistPage from './views/Artist'
 import ImportPlaylist from './views/ImportPlaylist'
 import { useAuth } from './hooks/useAuth'
 import AppLogoLoader from './components/AppLogoLoader'
+import { bootstrapApplication } from './services/bootstrap/appBootstrap'
 
 function PlayerRouteRedirect() {
   const { setIsPlayerExpanded } = usePlayer()
@@ -146,6 +147,8 @@ const queryClient = new QueryClient({
 export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return
+
+    void bootstrapApplication()
 
     // Modern Chromium PWA Launch Handler: Handle launch params without interrupting audio
     if ('launchQueue' in window && 'setConsumer' in (window as unknown as { launchQueue: { setConsumer: (cb: (params: { targetURL?: string }) => void) => void } }).launchQueue) {

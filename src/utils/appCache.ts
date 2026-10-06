@@ -83,9 +83,18 @@ function persistSyncSnapshot() {
       const now = Date.now()
       let count = 0
       // Only keep top critical keys (e.g. home feeds, top picks) up to 250KB in localStorage
+      // Keep top critical keys (home feeds, top picks, albums, artists) in localStorage snapshot
       for (const [k, record] of memoryMap.entries()) {
-        if (count >= 15) break
-        if (record.expiresAt > now && (k.startsWith('home_') || k.startsWith('trending_') || k.startsWith('top_picks_'))) {
+        if (count >= 25) break
+        const isCriticalKey =
+          k.startsWith('home_') ||
+          k.startsWith('offline_fallback:') ||
+          k.startsWith('custom:') ||
+          k.startsWith('trending') ||
+          k.startsWith('top_picks') ||
+          k.startsWith('album_') ||
+          k.startsWith('artist_')
+        if (record.expiresAt > now && isCriticalKey) {
           snapshot[k] = record
           count++
         }
@@ -224,3 +233,55 @@ export async function deleteAppCache(keyOrPrefix: string): Promise<void> {
     // Silent ignore
   }
 }
+
+/**
+ * Pre-warms memory cache by loading all active IndexedDB records on app startup.
+ * Guarantees instant 0ms lookups for all previously stored songs, feeds, albums, and artists.
+ */
+export async function warmAppCache(): Promise<number> {
+  if (typeof window === 'undefined') return 0
+  try {
+    const db = await openDatabase()
+    if (!db) return 0
+
+    return new Promise<number>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readonly')
+        const store = tx.objectStore(STORE_NAME)
+        const req = store.getAll()
+
+        req.onsuccess = () => {
+          const records = req.result as CacheRecord[] | undefined
+          let hydratedCount = 0
+          if (Array.isArray(records)) {
+            const now = Date.now()
+            for (const rec of records) {
+              if (rec && rec.key && rec.expiresAt > now) {
+                if (!memoryMap.has(rec.key)) {
+                  memoryMap.set(rec.key, rec)
+                  hydratedCount++
+                }
+              }
+            }
+          }
+          resolve(hydratedCount)
+        }
+
+        req.onerror = () => resolve(0)
+      } catch {
+        resolve(0)
+      }
+    })
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Returns whether a key is currently present in memory cache
+ */
+export function isAppCacheKeyPresent(key: string): boolean {
+  const mem = memoryMap.get(key)
+  return Boolean(mem && mem.expiresAt > Date.now())
+}
+

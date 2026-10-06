@@ -101,8 +101,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [downloadCount, setDownloadCount] = useState(0)
   const [downloadMetadataError, setDownloadMetadataError] = useState<string | null>(null)
   const blobCache = useRef<Map<string, string>>(new Map())
-  const [playlists, setPlaylists] = useState<UserPlaylist[]>([])
-  const [likedAlbums, setLikedAlbums] = useState<Album[]>([])
+  const [playlists, setPlaylists] = useState<UserPlaylist[]>(() => {
+    if (typeof window === 'undefined') return []
+    const cacheKey = user ? `hearttune_user_playlists:${user.id}` : 'hearttune_user_playlists:default'
+    return readOfflineCache<UserPlaylist[]>(cacheKey, [])
+  })
+  const [likedAlbums, setLikedAlbums] = useState<Album[]>(() => {
+    if (typeof window === 'undefined') return []
+    const cacheKey = user ? `hearttune_liked_albums:${user.id}` : 'hearttune_liked_albums:default'
+    return readOfflineCache<Album[]>(cacheKey, [])
+  })
 
   const refreshDownloads = useCallback(async () => {
     try {
@@ -141,11 +149,18 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setPlaylists([])
       return
     }
+    const cacheKey = `hearttune_user_playlists:${user.id}`
+    if (isOffline()) {
+      setPlaylists(readOfflineCache<UserPlaylist[]>(cacheKey, []))
+      return
+    }
     try {
       const data = await getUserPlaylists(user.id)
       setPlaylists(data)
+      writeOfflineCache(cacheKey, data)
     } catch (err) {
       console.warn('Failed to refresh playlists', err)
+      setPlaylists(readOfflineCache<UserPlaylist[]>(cacheKey, []))
     }
   }, [user])
 
