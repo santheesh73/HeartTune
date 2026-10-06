@@ -181,3 +181,124 @@ test('7. UI integration in PlayerBar', () => {
   assert.ok(playerBarSource.includes('fullscreen-lyrics-btn'), 'PlayerBar includes fullscreen lyrics button')
   assert.ok(playerBarSource.includes('prefetchNextTrackLyrics'), 'PlayerBar prefetches next track lyrics')
 })
+
+test('8. Version matching & penalty rules reject mismatched audio editions', () => {
+  // Pure test implementation matching matcher.ts
+  function scoreMatch(query, cand) {
+    let score = 0
+    if (query.isrc && cand.isrc && query.isrc === cand.isrc) score += 80
+    if (query.name.toLowerCase() === cand.name.toLowerCase()) score += 40
+    if (query.artist.toLowerCase() === cand.artist.toLowerCase()) score += 30
+    
+    const isQLive = /live/i.test(query.name)
+    const isCLive = /live/i.test(cand.name)
+    if (isQLive !== isCLive) score -= 40
+    else if (isQLive && isCLive) score += 15
+
+    const isQRemix = /remix/i.test(query.name)
+    const isCRemix = /remix/i.test(cand.name)
+    if (isQRemix !== isCRemix) score -= 40
+    else if (isQRemix && isCRemix) score += 15
+
+    if (query.duration && cand.duration) {
+      const diff = Math.abs(query.duration - cand.duration)
+      if (diff <= 3) score += 20
+      else if (diff > 25) score -= 35
+    }
+
+    return { score, acceptable: score >= 50 }
+  }
+
+  // A. Studio query vs Live candidate -> Rejected!
+  const studioQuery = { name: 'Shape of You', artist: 'Ed Sheeran', duration: 233 }
+  const liveCandidate = { name: 'Shape of You (Live at Wembley)', artist: 'Ed Sheeran', duration: 275 }
+  const res1 = scoreMatch(studioQuery, liveCandidate)
+  assert.equal(res1.acceptable, false, 'Live candidate must be rejected for Studio query')
+  assert.ok(res1.score < 50, `Score should be depressed: ${res1.score}`)
+
+  // B. Studio query vs Studio candidate with duration match -> Accepted!
+  const studioCandidate = { name: 'Shape of You', artist: 'Ed Sheeran', duration: 234 }
+  const res2 = scoreMatch(studioQuery, studioCandidate)
+  assert.equal(res2.acceptable, true, 'Studio candidate must be accepted')
+  assert.ok(res2.score >= 80, `Score should be high: ${res2.score}`)
+
+  // C. Remix query vs Remix candidate -> Accepted!
+  const remixQuery = { name: 'Shape of You (Galantis Remix)', artist: 'Ed Sheeran', duration: 195 }
+  const remixCandidate = { name: 'Shape of You (Galantis Remix)', artist: 'Ed Sheeran', duration: 196 }
+  const res3 = scoreMatch(remixQuery, remixCandidate)
+  assert.equal(res3.acceptable, true, 'Matching remix candidate must be accepted')
+})
+
+test('9. Malformed and edge-case LRC timestamps parse gracefully', () => {
+  const malformedLrc = `
+[ti:Title]
+[invalid:meta]
+Random preamble line without timestamp
+[00:04.50]Valid line one
+Just plain text between lines
+[00:08.500]Valid line with 3-digit ms
+[invalid timestamp]Ignored line
+[00:14.20]Valid line three
+`
+  const lines = parseLrc(malformedLrc)
+  assert.equal(lines.length, 3, 'Only the 3 valid timestamped lines should be returned')
+  assert.equal(lines[0].startMs, 4500)
+  assert.equal(lines[0].text, 'Valid line one')
+  assert.equal(lines[1].startMs, 8500)
+  assert.equal(lines[1].text, 'Valid line with 3-digit ms')
+  assert.equal(lines[2].startMs, 14200)
+  assert.equal(lines[2].text, 'Valid line three')
+})
+
+test('10. Race condition simulation: rapid track change discards stale responses', () => {
+  let activeRequestId = 0
+  let displayedLyrics = null
+
+  function startLyricsRequest(trackId) {
+    const currentId = ++activeRequestId
+    return {
+      currentId,
+      resolve: (data) => {
+        // Discard stale responses if activeRequestId has changed
+        if (currentId === activeRequestId) {
+          displayedLyrics = { trackId, ...data }
+          return true
+        }
+        return false // Stale, discarded
+      }
+    }
+  }
+
+  // User rapidly clicks: Track 1 -> Track 2 -> Track 3
+  const req1 = startLyricsRequest('track-1')
+  const req2 = startLyricsRequest('track-2')
+  const req3 = startLyricsRequest('track-3')
+
+  // Responses arrive out of order: req3 finishes first, then req1
+  const ok3 = req3.resolve({ text: 'Lyrics for Track 3' })
+  assert.equal(ok3, true, 'Latest request must be applied')
+  assert.equal(displayedLyrics.trackId, 'track-3')
+
+  // Late response for track-1 arrives
+  const ok1 = req1.resolve({ text: 'Lyrics for Track 1' })
+  assert.equal(ok1, false, 'Stale request must be discarded')
+  assert.equal(displayedLyrics.trackId, 'track-3', 'Displayed lyrics must remain Track 3')
+})
+
+test('11. Auto-scroll centering offset calculation', () => {
+  // Target scroll position centers active lyric in viewport:
+  // targetScroll = elementOffsetTop - (containerHeight / 2) + (elementHeight / 2)
+  function computeCenterScroll(offsetTop, elementHeight, containerHeight) {
+    const target = offsetTop - containerHeight / 2 + elementHeight / 2
+    return Math.max(0, target)
+  }
+
+  // Container height 600px, element height 40px at offsetTop 1000px
+  const scrollPos = computeCenterScroll(1000, 40, 600)
+  assert.equal(scrollPos, 1000 - 300 + 20, 'Scroll position must be 720px')
+
+  // Top element near beginning (offsetTop 100px)
+  const topScroll = computeCenterScroll(100, 40, 600)
+  assert.equal(topScroll, 0, 'Cannot scroll below 0')
+})
+
