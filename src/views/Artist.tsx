@@ -8,7 +8,6 @@ import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import AlbumCard from '../components/AlbumCard'
 import { useQuery } from '@tanstack/react-query'
-import ArtworkImage from '../components/ArtworkImage'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import type { Song, Album, ArtistDetail } from '../types'
 

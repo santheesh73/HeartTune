@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Heart, Download, Clock, ChevronRight, ListMusic, Plus, DownloadCloud, WifiOff } from 'lucide-react'
+import { Heart, Download, Clock, ChevronRight, ListMusic, Plus, DownloadCloud } from 'lucide-react'
 import { useLibrary } from '../context/LibraryContext'
 import { useAuth } from '../hooks/useAuth'
 import { usePlaylists } from '../hooks/usePlaylists'

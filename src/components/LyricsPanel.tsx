@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2, ChevronDown, Check, Globe, Languages, Sparkles } from 'lucide-react'
+import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2, ChevronDown, Globe, Languages, Sparkles } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import {
   lyricsService,
