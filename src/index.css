@@ -1345,7 +1345,9 @@ input {
   flex-shrink: 0;
 }
 
-.fullscreen-minimize-btn {
+.fullscreen-minimize-btn,
+.fullscreen-queue-btn,
+.fullscreen-lyrics-btn {
   position: relative;
   width: 44px;
   height: 44px;
@@ -1361,30 +1363,18 @@ input {
   flex-shrink: 0;
 }
 
-.fullscreen-minimize-btn:hover {
+.fullscreen-minimize-btn:hover,
+.fullscreen-queue-btn:hover,
+.fullscreen-lyrics-btn:hover {
   background: rgba(255, 255, 255, 0.18);
   transform: scale(1.06);
 }
 
-.fullscreen-queue-btn {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  color: white;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.fullscreen-queue-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  transform: scale(1.06);
+.fullscreen-lyrics-btn.active {
+  background: var(--song-accent-soft, rgba(255, 45, 85, 0.2));
+  border-color: var(--song-accent, #ff2d55);
+  color: var(--song-accent, #ff2d55);
+  box-shadow: 0 0 16px var(--song-accent-glow, rgba(255, 45, 85, 0.45));
 }
 
 .fullscreen-queue-btn.active {

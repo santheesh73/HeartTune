@@ -669,6 +669,14 @@ export default function PlayerBar() {
                     </div>
                     <div className="flex items-center gap-2">
                       <button
+                        className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
+                        onClick={() => setShowLyrics((v) => !v)}
+                        title={showLyrics ? 'Close lyrics' : 'View lyrics'}
+                        aria-label={showLyrics ? 'Close lyrics' : 'View lyrics'}
+                      >
+                        <Mic2 size={22} color={showLyrics ? 'var(--song-accent-light, #ff446c)' : 'white'} />
+                      </button>
+                      <button
                         className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
                         onClick={() => setShowFullscreenQueue((v) => !v)}
                         title={showFullscreenQueue ? 'Close queue' : 'View queue'}
@@ -727,17 +735,6 @@ export default function PlayerBar() {
                           </div>
                         </div>
                         <div className="player-fullscreen-actions">
-                          <button
-                            className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setShowLyrics((v) => !v)
-                            }}
-                            title="Lyrics"
-                            aria-label="Lyrics"
-                          >
-                            <Mic2 size={20} />
-                          </button>
                           <button
                             className={`icon-btn fullscreen-download-btn ${
                               isAppDownloaded
