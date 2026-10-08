@@ -406,15 +406,19 @@ export default function LyricsPanel({
               aria-expanded={isLangDropdownOpen}
               aria-label="Select lyrics language"
               onClick={() => setIsLangDropdownOpen((prev) => !prev)}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] active:bg-white/[0.18] border border-white/10 text-xs font-semibold text-white/90 hover:text-white transition-all backdrop-blur-md shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-white/40 cursor-pointer"
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 select-none border outline-none cursor-pointer backdrop-blur-xl ${
+                isLangDropdownOpen
+                  ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.18))] border-[var(--song-accent,#ff2d55)] text-white shadow-[0_0_16px_var(--song-accent-glow,rgba(255,45,85,0.35))] ring-1 ring-[var(--song-accent,#ff2d55)]/50'
+                  : 'bg-white/[0.08] hover:bg-white/[0.14] active:bg-white/[0.18] border-white/10 hover:border-white/20 text-white/90 hover:text-white shadow-sm'
+              }`}
             >
               <span>
                 {mode === 'original' ? 'Original' : mode === 'tamil' ? 'தமிழ்' : 'Tanglish'}
               </span>
               <ChevronDown
                 size={13}
-                className={`text-white/60 transition-transform duration-200 ${
-                  isLangDropdownOpen ? 'rotate-180 text-white' : ''
+                className={`transition-transform duration-250 ease-out ${
+                  isLangDropdownOpen ? 'rotate-180 text-[var(--song-accent-light,var(--song-accent,#ff2d55))]' : 'text-white/60'
                 }`}
               />
             </button>
@@ -423,14 +427,19 @@ export default function LyricsPanel({
             <AnimatePresence>
               {isLangDropdownOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                  initial={{ opacity: 0, y: -6, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.95 }}
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="absolute right-0 top-full mt-1.5 min-w-[130px] p-1.5 rounded-2xl bg-neutral-900/95 border border-white/15 backdrop-blur-xl shadow-2xl z-50 flex flex-col gap-0.5"
+                  exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute right-0 top-full mt-2.5 w-52 min-w-[200px] p-1.5 rounded-2xl bg-[#0f0f13]/95 border border-white/15 backdrop-blur-2xl shadow-[0_20px_48px_rgba(0,0,0,0.85),0_0_24px_var(--song-accent-glow,rgba(255,45,85,0.2))] z-50 flex flex-col gap-1 origin-top-right focus:outline-none"
                   role="tablist"
                   aria-label="Lyrics language selector"
                 >
+                  <div className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-white/40 border-b border-white/[0.06] mb-0.5">
+                    Lyrics Language
+                  </div>
+
+                  {/* Option 1: Original */}
                   <button
                     type="button"
                     role="tab"
@@ -440,16 +449,47 @@ export default function LyricsPanel({
                       handleSelectMode('original')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`flex items-center justify-between w-full px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-left outline-none cursor-pointer ${
+                    className={`group flex items-center justify-between w-full px-3 py-2 rounded-xl text-left transition-all duration-150 outline-none cursor-pointer ${
                       mode === 'original'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.16))] border border-[var(--song-accent,rgba(255,45,85,0.4))] text-white shadow-[0_0_12px_var(--song-accent-glow,rgba(255,45,85,0.15))]'
+                        : 'hover:bg-white/[0.08] border border-transparent text-white/80 hover:text-white'
                     }`}
                   >
-                    <span>Original</span>
-                    {mode === 'original' && <Check size={13} className="text-white" />}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-all ${
+                          mode === 'original'
+                            ? 'bg-[var(--song-accent,#ff2d55)] shadow-[0_0_6px_var(--song-accent-glow,#ff2d55)] scale-110'
+                            : 'bg-white/20 group-hover:bg-white/40'
+                        }`}
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span
+                          className={`text-xs leading-tight font-medium truncate ${
+                            mode === 'original' ? 'text-white font-bold' : 'text-white/90'
+                          }`}
+                        >
+                          Original
+                        </span>
+                        <span
+                          className={`text-[10px] leading-tight truncate mt-0.5 ${
+                            mode === 'original'
+                              ? 'text-[var(--song-accent-light,var(--song-accent,#ff446c))] font-medium'
+                              : 'text-white/40 group-hover:text-white/60'
+                          }`}
+                        >
+                          Official lyrics
+                        </span>
+                      </div>
+                    </div>
+                    {mode === 'original' && (
+                      <div className="w-5 h-5 rounded-full bg-[var(--song-accent,#ff2d55)] flex items-center justify-center shrink-0 ml-2 shadow-[0_0_8px_var(--song-accent-glow,rgba(255,45,85,0.4))]">
+                        <Check size={12} className="text-white stroke-[2.5]" />
+                      </div>
+                    )}
                   </button>
 
+                  {/* Option 2: Tamil */}
                   <button
                     type="button"
                     role="tab"
@@ -459,16 +499,47 @@ export default function LyricsPanel({
                       handleSelectMode('tamil')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`flex items-center justify-between w-full px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-left outline-none cursor-pointer ${
+                    className={`group flex items-center justify-between w-full px-3 py-2 rounded-xl text-left transition-all duration-150 outline-none cursor-pointer ${
                       mode === 'tamil'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.16))] border border-[var(--song-accent,rgba(255,45,85,0.4))] text-white shadow-[0_0_12px_var(--song-accent-glow,rgba(255,45,85,0.15))]'
+                        : 'hover:bg-white/[0.08] border border-transparent text-white/80 hover:text-white'
                     }`}
                   >
-                    <span>தமிழ்</span>
-                    {mode === 'tamil' && <Check size={13} className="text-white" />}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-all ${
+                          mode === 'tamil'
+                            ? 'bg-[var(--song-accent,#ff2d55)] shadow-[0_0_6px_var(--song-accent-glow,#ff2d55)] scale-110'
+                            : 'bg-white/20 group-hover:bg-white/40'
+                        }`}
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span
+                          className={`text-xs leading-tight font-medium truncate ${
+                            mode === 'tamil' ? 'text-white font-bold' : 'text-white/90'
+                          }`}
+                        >
+                          தமிழ்
+                        </span>
+                        <span
+                          className={`text-[10px] leading-tight truncate mt-0.5 ${
+                            mode === 'tamil'
+                              ? 'text-[var(--song-accent-light,var(--song-accent,#ff446c))] font-medium'
+                              : 'text-white/40 group-hover:text-white/60'
+                          }`}
+                        >
+                          Tamil script
+                        </span>
+                      </div>
+                    </div>
+                    {mode === 'tamil' && (
+                      <div className="w-5 h-5 rounded-full bg-[var(--song-accent,#ff2d55)] flex items-center justify-center shrink-0 ml-2 shadow-[0_0_8px_var(--song-accent-glow,rgba(255,45,85,0.4))]">
+                        <Check size={12} className="text-white stroke-[2.5]" />
+                      </div>
+                    )}
                   </button>
 
+                  {/* Option 3: Tanglish */}
                   <button
                     type="button"
                     role="tab"
@@ -478,14 +549,44 @@ export default function LyricsPanel({
                       handleSelectMode('tanglish')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`flex items-center justify-between w-full px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-left outline-none cursor-pointer ${
+                    className={`group flex items-center justify-between w-full px-3 py-2 rounded-xl text-left transition-all duration-150 outline-none cursor-pointer ${
                       mode === 'tanglish'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.16))] border border-[var(--song-accent,rgba(255,45,85,0.4))] text-white shadow-[0_0_12px_var(--song-accent-glow,rgba(255,45,85,0.15))]'
+                        : 'hover:bg-white/[0.08] border border-transparent text-white/80 hover:text-white'
                     }`}
                   >
-                    <span>Tanglish</span>
-                    {mode === 'tanglish' && <Check size={13} className="text-white" />}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-all ${
+                          mode === 'tanglish'
+                            ? 'bg-[var(--song-accent,#ff2d55)] shadow-[0_0_6px_var(--song-accent-glow,#ff2d55)] scale-110'
+                            : 'bg-white/20 group-hover:bg-white/40'
+                        }`}
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span
+                          className={`text-xs leading-tight font-medium truncate ${
+                            mode === 'tanglish' ? 'text-white font-bold' : 'text-white/90'
+                          }`}
+                        >
+                          Tanglish
+                        </span>
+                        <span
+                          className={`text-[10px] leading-tight truncate mt-0.5 ${
+                            mode === 'tanglish'
+                              ? 'text-[var(--song-accent-light,var(--song-accent,#ff446c))] font-medium'
+                              : 'text-white/40 group-hover:text-white/60'
+                          }`}
+                        >
+                          English phonetics
+                        </span>
+                      </div>
+                    </div>
+                    {mode === 'tanglish' && (
+                      <div className="w-5 h-5 rounded-full bg-[var(--song-accent,#ff2d55)] flex items-center justify-center shrink-0 ml-2 shadow-[0_0_8px_var(--song-accent-glow,rgba(255,45,85,0.4))]">
+                        <Check size={12} className="text-white stroke-[2.5]" />
+                      </div>
+                    )}
                   </button>
                 </motion.div>
               )}
