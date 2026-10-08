@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2 } from 'lucide-react'
+import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2, ChevronDown, Check } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import {
   lyricsService,
@@ -82,12 +82,39 @@ export default function LyricsPanel({
   const translationAbortRef = useRef<AbortController | null>(null)
   const currentSongIdRef = useRef<string | null>(null)
 
+  const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false)
+  const langDropdownRef = useRef<HTMLDivElement>(null)
+
   // Sync preference changes from other components/tabs
   useEffect(() => {
     return subscribeLyricsModePreference((newMode) => {
       setMode(newMode)
     })
   }, [])
+
+  // Close dropdown on click outside or Escape
+  useEffect(() => {
+    if (!isLangDropdownOpen) return
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (langDropdownRef.current && !langDropdownRef.current.contains(e.target as Node)) {
+        setIsLangDropdownOpen(false)
+      }
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsLangDropdownOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isLangDropdownOpen])
 
   // Derived active lines based on selected language mode
   const displayedLines = useMemo(() => {
@@ -369,55 +396,100 @@ export default function LyricsPanel({
           ) : null}
         </div>
 
-        {/* Minimal Pill Language Selector: [ Original ] [ தமிழ் ] [ Tanglish ] */}
+        {/* Dropdown for selecting language: [ Current Language ▼ ] */}
         <div className="flex items-center gap-2">
-          <div
-            className="flex items-center p-0.5 rounded-full bg-white/[0.08] border border-white/10 backdrop-blur-md shadow-sm"
-            role="tablist"
-            aria-label="Lyrics language selector"
-          >
+          <div ref={langDropdownRef} className="relative">
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === 'original'}
-              aria-label="Original lyrics"
-              onClick={() => handleSelectMode('original')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 outline-none ${
-                mode === 'original'
-                  ? 'bg-white/20 text-white shadow-sm font-bold'
-                  : 'text-white/60 hover:text-white hover:bg-white/5'
-              }`}
+              id="lyrics-lang-dropdown-trigger"
+              aria-haspopup="listbox"
+              aria-expanded={isLangDropdownOpen}
+              aria-label="Select lyrics language"
+              onClick={() => setIsLangDropdownOpen((prev) => !prev)}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] active:bg-white/[0.18] border border-white/10 text-xs font-semibold text-white/90 hover:text-white transition-all backdrop-blur-md shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-white/40 cursor-pointer"
             >
-              Original
+              <span>
+                {mode === 'original' ? 'Original' : mode === 'tamil' ? 'தமிழ்' : 'Tanglish'}
+              </span>
+              <ChevronDown
+                size={13}
+                className={`text-white/60 transition-transform duration-200 ${
+                  isLangDropdownOpen ? 'rotate-180 text-white' : ''
+                }`}
+              />
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'tamil'}
-              aria-label="Tamil lyrics"
-              onClick={() => handleSelectMode('tamil')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 outline-none ${
-                mode === 'tamil'
-                  ? 'bg-white/20 text-white shadow-sm font-bold'
-                  : 'text-white/60 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              தமிழ்
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'tanglish'}
-              aria-label="Tanglish lyrics"
-              onClick={() => handleSelectMode('tanglish')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 outline-none ${
-                mode === 'tanglish'
-                  ? 'bg-white/20 text-white shadow-sm font-bold'
-                  : 'text-white/60 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              Tanglish
-            </button>
+
+            {/* Dropdown Menu */}
+            <AnimatePresence>
+              {isLangDropdownOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                  transition={{ duration: 0.15, ease: 'easeOut' }}
+                  className="absolute right-0 top-full mt-1.5 min-w-[130px] p-1.5 rounded-2xl bg-neutral-900/95 border border-white/15 backdrop-blur-xl shadow-2xl z-50 flex flex-col gap-0.5"
+                  role="tablist"
+                  aria-label="Lyrics language selector"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'original'}
+                    aria-label="Original lyrics"
+                    onClick={() => {
+                      handleSelectMode('original')
+                      setIsLangDropdownOpen(false)
+                    }}
+                    className={`flex items-center justify-between w-full px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-left outline-none cursor-pointer ${
+                      mode === 'original'
+                        ? 'bg-white/20 text-white font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <span>Original</span>
+                    {mode === 'original' && <Check size={13} className="text-white" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'tamil'}
+                    aria-label="Tamil lyrics"
+                    onClick={() => {
+                      handleSelectMode('tamil')
+                      setIsLangDropdownOpen(false)
+                    }}
+                    className={`flex items-center justify-between w-full px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-left outline-none cursor-pointer ${
+                      mode === 'tamil'
+                        ? 'bg-white/20 text-white font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <span>தமிழ்</span>
+                    {mode === 'tamil' && <Check size={13} className="text-white" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'tanglish'}
+                    aria-label="Tanglish lyrics"
+                    onClick={() => {
+                      handleSelectMode('tanglish')
+                      setIsLangDropdownOpen(false)
+                    }}
+                    className={`flex items-center justify-between w-full px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-left outline-none cursor-pointer ${
+                      mode === 'tanglish'
+                        ? 'bg-white/20 text-white font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <span>Tanglish</span>
+                    {mode === 'tanglish' && <Check size={13} className="text-white" />}
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Subtle status indicator during lazy translation */}
