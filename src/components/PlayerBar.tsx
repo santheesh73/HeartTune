@@ -260,7 +260,7 @@ export default function PlayerBar() {
     return () => {
       cancelled = true
     }
-  }, [currentSong?.id, image, fullscreenImage])
+  }, [currentSong, image, fullscreenImage])
 
   if (!currentSong) return null
   const liked = isLiked(currentSong.id)

@@ -41,7 +41,6 @@ export function DynamicPlayerBackground({
     visualizerIntensity,
     visualizerMode,
     moodVisualProfile,
-    currentMood,
     isSmartMoodEnabled,
   } = useExperience()
 
