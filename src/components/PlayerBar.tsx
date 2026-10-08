@@ -274,10 +274,10 @@ export default function PlayerBar() {
 
   const toggleMute = () => {
     if (muted) {
-      setVolume(prevVolume)
+      setVolume(prevVolume > 0 ? prevVolume : 0.8)
       setMuted(false)
     } else {
-      setPrevVolume(volume)
+      setPrevVolume(volume > 0 ? volume : 0.8)
       setVolume(0)
       setMuted(true)
     }
