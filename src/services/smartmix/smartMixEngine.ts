@@ -4,6 +4,7 @@ import { getAlbum, filterFullSongs, searchSongs } from '../../api/saavn'
 import { areSongsDuplicate } from '../../lib/utils/queueDeduplication'
 import { generateTrackEmbedding, cosineSimilarity } from '../../lib/recommendation/embeddings'
 import { offlineRepository } from '../../utils/downloads'
+import { detectMoodProfile, calculateMoodCompatibility } from '../mood/moodEngine'
 
 const SMART_MIX_STORAGE_KEY = 'hearttune_smart_mix_enabled'
 const SKIPPED_TRACKS_KEY = 'hearttune_recent_skips'
@@ -33,7 +34,7 @@ export interface SmartMixScoringOptions {
  * Calculates multi-signal Smart Mix alignment score between candidate and current song.
  * Formula:
  * score = (embeddingSim * 0.40) + (artistAffinity * 0.25) + (languageMatch * 0.15)
- *         + (userLikedBonus * 0.10) + (albumBonus * 0.10)
+ *         + (moodAffinity * 0.15) + (userLikedBonus * 0.10) + (albumBonus * 0.10)
  *         - (recentlyPlayedPenalty * 0.35) - (skipPenalty * 0.45)
  */
 export function calculateSmartMixScore(
@@ -93,13 +94,25 @@ export function calculateSmartMixScore(
     reasons.push('User favorite track (+0.10)')
   }
 
-  // Signal F: Discovery bonus (encourages fresh variety in same vibe, weight: 0.08)
+  // Signal F: Mood & Energy Alignment (weight: 0.15)
+  try {
+    const refMood = detectMoodProfile(currentSong)
+    const candMood = detectMoodProfile(cand)
+    const moodCompat = calculateMoodCompatibility(refMood, candMood)
+    const moodScore = moodCompat * 0.15
+    score += moodScore
+    reasons.push(`Mood affinity (${refMood.mood} -> ${candMood.mood}): +${moodScore.toFixed(2)}`)
+  } catch {
+    // Safe fallback
+  }
+
+  // Signal G: Discovery bonus (encourages fresh variety in same vibe, weight: 0.08)
   if (refArtist && candArtist !== refArtist && sim > 0.65) {
     score += 0.08
     reasons.push('Vibe discovery bonus (+0.08)')
   }
 
-  // Signal G: Popularity fit (weight: 0.05)
+  // Signal H: Popularity fit (weight: 0.05)
   if (currentSong.playCount && cand.playCount) {
     const ratio = Math.min(currentSong.playCount, cand.playCount) / Math.max(currentSong.playCount, cand.playCount)
     if (ratio > 0.2) {

@@ -30,6 +30,7 @@ import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
 import { lyricsService } from '../services/lyrics'
 import { smartMixEngine } from '../services/smartmix/smartMixEngine'
+import { detectMoodProfile } from '../services/mood/moodEngine'
 import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
 import { useEffect, useState, useMemo, useCallback, type CSSProperties } from 'react'
@@ -98,6 +99,8 @@ export default function PlayerBar() {
     toggleSmartMix,
     visualizerMode,
     cycleVisualizerMode,
+    currentMood,
+    isSmartMoodEnabled,
   } = useExperience()
 
   const [muted, setMuted] = useState(false)
@@ -172,6 +175,7 @@ export default function PlayerBar() {
         void extractSongTheme(nextArt, `${nextSong.id}-${nextSong.name}`)
         void extractArtworkPalette(nextArt, nextSong.id, nextSong.name)
       }
+      void detectMoodProfile(nextSong)
     }
   }, [upcomingQueue])
 
@@ -717,7 +721,14 @@ export default function PlayerBar() {
                       <div className="player-fullscreen-info-row">
                         <div className="player-fullscreen-middle-info">
                           <h2 className="title">{currentSong.name}</h2>
-                          <p className="artist">{getArtistNames(currentSong)}</p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <p className="artist">{getArtistNames(currentSong)}</p>
+                            {currentMood && isSmartMoodEnabled && (
+                              <span className="player-fullscreen-mood-pill">
+                                {currentMood.atmosphere} • {currentMood.mood}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="player-fullscreen-actions">
                           <button

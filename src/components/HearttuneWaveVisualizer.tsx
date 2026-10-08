@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react'
 import { audioAnalysisService, type AudioMetrics } from '../services/visualizer/audioAnalysisService'
 import type { PlayerPalette } from '../services/playerPaletteService'
+import { DEFAULT_MOOD_VISUAL_PROFILE, type MoodVisualProfile } from '../services/mood/moodEngine'
 
 interface HearttuneWaveVisualizerProps {
   isPlaying: boolean
@@ -11,6 +12,7 @@ interface HearttuneWaveVisualizerProps {
   intensity?: number // 0.0 - 2.0 (default 1.0)
   isVisible?: boolean
   mode?: 'wave' | 'aurora' | 'particles' | 'spectrum' | 'pulse' | 'minimal' | 'bars'
+  moodVisualProfile?: MoodVisualProfile | null
 }
 
 interface Particle {
@@ -53,6 +55,7 @@ export function HearttuneWaveVisualizer({
   intensity = 1.0,
   isVisible = true,
   mode = 'wave',
+  moodVisualProfile,
 }: HearttuneWaveVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const animFrameIdRef = useRef<number | null>(null)
@@ -70,6 +73,7 @@ export function HearttuneWaveVisualizer({
     smoothedTreble: 0,
     smoothedEnergy: 0,
     palette: palette || null,
+    moodVisualProfile: moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE,
     reducedMotion: false,
   })
 
@@ -82,7 +86,10 @@ export function HearttuneWaveVisualizer({
     if (palette) {
       stateRef.current.palette = palette
     }
-  }, [isPlaying, isVisible, intensity, palette, mode])
+    if (moodVisualProfile) {
+      stateRef.current.moodVisualProfile = moodVisualProfile
+    }
+  }, [isPlaying, isVisible, intensity, palette, mode, moodVisualProfile])
 
   // Check prefers-reduced-motion once
   useEffect(() => {
@@ -154,10 +161,11 @@ export function HearttuneWaveVisualizer({
       s.smoothedTreble = lerp(s.smoothedTreble, metrics.treble, 0.12)
       s.smoothedEnergy = lerp(s.smoothedEnergy, metrics.energy, 0.14)
 
-      // Advance wave phase based on rhythm and energy
+      // Advance wave phase based on rhythm, energy, and mood visual movement speed
+      const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
       const speed = s.isPlaying
-        ? (0.018 + s.smoothedBass * 0.025 + s.smoothedEnergy * 0.02) * s.intensity
-        : 0.005 // gentle ambient drift when paused
+        ? (0.018 * mv.movementSpeed + s.smoothedBass * 0.025 * mv.pulseStrength + s.smoothedEnergy * 0.02 * mv.visualIntensity) * s.intensity
+        : 0.005 * mv.movementSpeed // gentle ambient drift when paused
       s.phase += speed
 
       // 3. Clear canvas
@@ -179,41 +187,41 @@ export function HearttuneWaveVisualizer({
         const freqData = audioAnalysisService.getFrequencyData()
         renderBarsMode(ctx, width, height, s, metrics, freqData)
       } else {
-        // Default: Signature 3-Layer Flowing Ocean Wave
+        // Default: Signature 3-Layer Flowing Ocean Wave modulated by Mood Profile
         renderWaveLayer(ctx, width, height, {
           phase: s.phase * 0.7,
-          amplitude: (height * 0.12 + s.smoothedBass * height * 0.22) * s.intensity,
+          amplitude: (height * 0.12 * mv.waveAmplitude + s.smoothedBass * height * 0.22 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
           frequency: 0.004,
           yOffset: height * 0.72,
           colorStart: s.palette?.primary || 'rgb(24, 76, 170)',
           colorEnd: s.palette?.secondary || 'rgb(6, 182, 212)',
-          alpha: 0.32 + s.smoothedBass * 0.18,
-          lineWidth: 3,
-          glow: s.smoothedBass * 20,
+          alpha: Math.min(0.9, (0.32 + s.smoothedBass * 0.18) * Math.min(1.2, mv.visualIntensity)),
+          lineWidth: 3 * Math.min(1.4, mv.visualIntensity),
+          glow: (s.smoothedBass * 20) * mv.glowIntensity,
         })
 
         renderWaveLayer(ctx, width, height, {
           phase: s.phase * 1.1 + Math.PI / 4,
-          amplitude: (height * 0.10 + s.smoothedMid * height * 0.26) * s.intensity,
+          amplitude: (height * 0.10 * mv.waveAmplitude + s.smoothedMid * height * 0.26 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
           frequency: 0.007,
           yOffset: height * 0.65,
           colorStart: s.palette?.accent || 'rgb(147, 51, 234)',
           colorEnd: s.palette?.primaryCrest || 'rgb(96, 165, 250)',
-          alpha: 0.42 + s.smoothedMid * 0.22,
-          lineWidth: 3.5,
-          glow: s.smoothedMid * 24,
+          alpha: Math.min(0.9, (0.42 + s.smoothedMid * 0.22) * Math.min(1.2, mv.visualIntensity)),
+          lineWidth: 3.5 * Math.min(1.4, mv.visualIntensity),
+          glow: (s.smoothedMid * 24) * mv.glowIntensity,
         })
 
         renderWaveLayer(ctx, width, height, {
           phase: s.phase * 1.5 + Math.PI / 2,
-          amplitude: (height * 0.06 + s.smoothedTreble * height * 0.16) * s.intensity,
+          amplitude: (height * 0.06 * mv.waveAmplitude + s.smoothedTreble * height * 0.16 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
           frequency: 0.012,
           yOffset: height * 0.58,
           colorStart: s.palette?.secondaryCrest || 'rgb(103, 232, 249)',
           colorEnd: s.palette?.tertiary || 'rgb(236, 72, 153)',
-          alpha: 0.5 + s.smoothedTreble * 0.25,
-          lineWidth: 2,
-          glow: metrics.isBeat ? 32 : s.smoothedTreble * 18,
+          alpha: Math.min(0.9, (0.5 + s.smoothedTreble * 0.25) * Math.min(1.2, mv.visualIntensity)),
+          lineWidth: 2 * Math.min(1.4, mv.visualIntensity),
+          glow: (metrics.isBeat ? 32 : s.smoothedTreble * 18) * mv.glowIntensity,
         })
       }
 
@@ -305,23 +313,28 @@ function renderWaveLayer(
   ctx.restore()
 }
 
+interface VisualizerModeState {
+  phase: number
+  smoothedBass: number
+  smoothedMid: number
+  smoothedTreble: number
+  smoothedEnergy: number
+  intensity: number
+  palette: PlayerPalette | null
+  moodVisualProfile?: MoodVisualProfile | null
+  isPlaying?: boolean
+}
+
 function renderAuroraMode(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  s: {
-    phase: number
-    smoothedBass: number
-    smoothedMid: number
-    smoothedTreble: number
-    smoothedEnergy: number
-    intensity: number
-    palette: PlayerPalette | null
-  },
+  s: VisualizerModeState,
   metrics: AudioMetrics
 ) {
   ctx.save()
 
+  const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
   const primary = s.palette?.primary || 'rgb(24, 76, 170)'
   const accent = s.palette?.accent || 'rgb(147, 51, 234)'
   const secondary = s.palette?.secondary || 'rgb(6, 182, 212)'
@@ -332,29 +345,29 @@ function renderAuroraMode(
     {
       colorStart: accent,
       colorEnd: primary,
-      speed: 0.8,
+      speed: 0.8 * mv.gradientSpeed,
       offset: 0,
       yBase: height * 0.45,
-      amp: (height * 0.18 + s.smoothedBass * height * 0.25) * s.intensity,
-      alpha: 0.38 + s.smoothedBass * 0.22,
+      amp: (height * 0.18 * mv.waveAmplitude + s.smoothedBass * height * 0.25 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
+      alpha: Math.min(0.9, (0.38 + s.smoothedBass * 0.22) * Math.min(1.2, mv.visualIntensity)),
     },
     {
       colorStart: secondary,
       colorEnd: crest,
-      speed: 1.1,
+      speed: 1.1 * mv.gradientSpeed,
       offset: Math.PI / 3,
       yBase: height * 0.52,
-      amp: (height * 0.14 + s.smoothedMid * height * 0.22) * s.intensity,
-      alpha: 0.42 + s.smoothedMid * 0.25,
+      amp: (height * 0.14 * mv.waveAmplitude + s.smoothedMid * height * 0.22 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
+      alpha: Math.min(0.9, (0.42 + s.smoothedMid * 0.25) * Math.min(1.2, mv.visualIntensity)),
     },
     {
       colorStart: crest,
       colorEnd: accent,
-      speed: 1.4,
+      speed: 1.4 * mv.gradientSpeed,
       offset: (Math.PI * 2) / 3,
       yBase: height * 0.58,
-      amp: (height * 0.10 + s.smoothedTreble * height * 0.18) * s.intensity,
-      alpha: 0.45 + s.smoothedTreble * 0.3,
+      amp: (height * 0.10 * mv.waveAmplitude + s.smoothedTreble * height * 0.18 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
+      alpha: Math.min(0.9, (0.45 + s.smoothedTreble * 0.3) * Math.min(1.2, mv.visualIntensity)),
     },
   ]
 
@@ -367,7 +380,7 @@ function renderAuroraMode(
     grad.addColorStop(1, r.colorEnd)
 
     ctx.fillStyle = grad
-    ctx.filter = metrics.isBeat ? 'blur(12px)' : 'blur(16px)'
+    ctx.filter = metrics.isBeat ? `blur(${Math.round(12 * mv.glowIntensity)}px)` : `blur(${Math.round(16 * mv.glowIntensity)}px)`
 
     ctx.beginPath()
     ctx.moveTo(0, height)
@@ -395,20 +408,13 @@ function renderBarsMode(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  s: {
-    phase: number
-    smoothedBass: number
-    smoothedMid: number
-    smoothedTreble: number
-    smoothedEnergy: number
-    intensity: number
-    palette: PlayerPalette | null
-  },
+  s: VisualizerModeState,
   metrics: AudioMetrics,
   freqData: Uint8Array
 ) {
   ctx.save()
 
+  const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
   const barCount = 32
   const totalGap = width * 0.015
   const barWidth = Math.max(3, (width - totalGap * (barCount + 1)) / barCount)
@@ -428,10 +434,10 @@ function renderBarsMode(
     const normalizedVal = Math.min(1, rawVal * weight)
 
     // Blend with smoothed metrics so bars stay alive and organic
-    const energyInfluence = (s.smoothedEnergy * 0.35 + (i < 8 ? s.smoothedBass : s.smoothedMid) * 0.65)
+    const energyInfluence = (s.smoothedEnergy * 0.35 + (i < 8 ? s.smoothedBass : s.smoothedMid) * 0.65) * mv.pulseStrength
     const targetHeight = Math.max(
       6,
-      (normalizedVal * maxHeight * 0.8 + energyInfluence * maxHeight * 0.45) * s.intensity
+      (normalizedVal * maxHeight * 0.8 * mv.waveAmplitude + energyInfluence * maxHeight * 0.45) * s.intensity * mv.visualIntensity
     )
 
     const x = totalGap + i * (barWidth + totalGap)
@@ -444,7 +450,7 @@ function renderBarsMode(
     grad.addColorStop(1, primary)
 
     ctx.fillStyle = grad
-    ctx.globalAlpha = 0.75 + (i % 2 === 0 ? 0.15 : 0.05)
+    ctx.globalAlpha = Math.min(1, (0.75 + (i % 2 === 0 ? 0.15 : 0.05)) * Math.min(1.2, mv.visualIntensity))
 
     // Draw rounded bar
     const radius = Math.min(barWidth / 2, 4)
@@ -460,7 +466,7 @@ function renderBarsMode(
     if (metrics.isBeat || normalizedVal > 0.6) {
       ctx.save()
       ctx.fillStyle = '#ffffff'
-      ctx.globalAlpha = 0.9
+      ctx.globalAlpha = 0.9 * Math.min(1.2, mv.glowIntensity)
       ctx.beginPath()
       ctx.arc(x + barWidth / 2, Math.max(4, y - 4), Math.max(1.5, radius * 0.7), 0, Math.PI * 2)
       ctx.fill()
@@ -475,21 +481,13 @@ function renderParticlesMode(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  s: {
-    phase: number
-    smoothedBass: number
-    smoothedMid: number
-    smoothedTreble: number
-    smoothedEnergy: number
-    intensity: number
-    palette: PlayerPalette | null
-    isPlaying: boolean
-  },
+  s: VisualizerModeState,
   metrics: AudioMetrics,
   particles: Particle[]
 ) {
   ctx.save()
 
+  const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
   const colors = [
     s.palette?.primaryCrest || 'rgb(96, 165, 250)',
     s.palette?.accent || 'rgb(147, 51, 234)',
@@ -497,19 +495,20 @@ function renderParticlesMode(
     s.palette?.secondaryCrest || 'rgb(103, 232, 249)',
   ]
 
-  const bassBoost = s.smoothedBass * 3.2 * s.intensity
-  const energyBoost = s.smoothedEnergy * 2.0 * s.intensity
-  const beatScale = metrics.isBeat ? 1.6 : 1.0
+  const bassBoost = s.smoothedBass * 3.2 * s.intensity * mv.pulseStrength
+  const energyBoost = s.smoothedEnergy * 2.0 * s.intensity * mv.visualIntensity
+  const beatScale = metrics.isBeat ? (1.4 * mv.pulseStrength) : 1.0
+  const activeCount = Math.min(particles.length, Math.max(12, mv.particleAmount))
 
-  for (let i = 0; i < particles.length; i++) {
+  for (let i = 0; i < activeCount; i++) {
     const p = particles[i]
 
-    // Audio-reactive particle motion
+    // Audio-reactive particle motion modulated by mood particleSpeed
     if (s.isPlaying) {
-      p.y -= (p.vy + bassBoost + energyBoost * 0.6)
-      p.x += p.vx + Math.sin(s.phase + p.hueOffset) * (0.8 + s.smoothedMid * 1.5)
+      p.y -= (p.vy * mv.particleSpeed + bassBoost + energyBoost * 0.6)
+      p.x += (p.vx * mv.particleSpeed) + Math.sin(s.phase + p.hueOffset) * (0.8 + s.smoothedMid * 1.5 * mv.visualIntensity)
     } else {
-      p.y -= p.vy * 0.3
+      p.y -= p.vy * 0.3 * mv.particleSpeed
       p.x += Math.sin(s.phase * 0.5 + p.hueOffset) * 0.3
     }
 
@@ -521,8 +520,8 @@ function renderParticlesMode(
     if (p.x < -15) p.x = width + 10
     if (p.x > width + 15) p.x = -10
 
-    const radius = Math.max(1, p.r * (1 + s.smoothedBass * 0.75) * beatScale * Math.min(1.5, s.intensity))
-    const alpha = Math.min(0.9, Math.max(0.15, p.alpha + s.smoothedTreble * 0.3))
+    const radius = Math.max(1, p.r * (1 + s.smoothedBass * 0.75) * beatScale * Math.min(1.5, s.intensity * mv.visualIntensity))
+    const alpha = Math.min(0.95, Math.max(0.15, (p.alpha + s.smoothedTreble * 0.3) * Math.min(1.2, mv.visualIntensity)))
     const color = colors[p.colorIndex]
 
     ctx.save()
@@ -531,7 +530,7 @@ function renderParticlesMode(
 
     if (metrics.isBeat || s.smoothedBass > 0.4) {
       ctx.shadowColor = color
-      ctx.shadowBlur = 12 * s.smoothedBass
+      ctx.shadowBlur = (12 * s.smoothedBass) * mv.glowIntensity
     }
 
     ctx.beginPath()
@@ -547,20 +546,12 @@ function renderPulseMode(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  s: {
-    phase: number
-    smoothedBass: number
-    smoothedMid: number
-    smoothedTreble: number
-    smoothedEnergy: number
-    intensity: number
-    palette: PlayerPalette | null
-    isPlaying: boolean
-  },
+  s: VisualizerModeState,
   metrics: AudioMetrics
 ) {
   ctx.save()
 
+  const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
   const centerX = width * 0.5
   const centerY = height * 0.58
   const baseRadius = Math.min(width, height) * 0.22
@@ -572,8 +563,8 @@ function renderPulseMode(
   const ringCount = 3
   for (let r = 0; r < ringCount; r++) {
     const ringOffset = (r * Math.PI) / 3
-    const expansion = (s.smoothedBass * 0.45 + s.smoothedEnergy * 0.35) * (r + 1) * 35 * s.intensity
-    const breath = Math.sin(s.phase * 1.2 + ringOffset) * (8 + r * 6)
+    const expansion = (s.smoothedBass * 0.45 * mv.pulseStrength + s.smoothedEnergy * 0.35 * mv.visualIntensity) * (r + 1) * 35 * s.intensity
+    const breath = Math.sin(s.phase * 1.2 * mv.movementSpeed + ringOffset) * (8 + r * 6) * mv.waveAmplitude
     const radius = Math.max(10, baseRadius * (0.65 + r * 0.4) + expansion + breath)
 
     const grad = ctx.createRadialGradient(
@@ -585,7 +576,7 @@ function renderPulseMode(
       radius
     )
     const ringColor = r === 0 ? accent : r === 1 ? crest : primary
-    const alpha = Math.max(0.08, (0.32 - r * 0.08 + s.smoothedBass * 0.22) * s.intensity)
+    const alpha = Math.max(0.08, (0.32 - r * 0.08 + s.smoothedBass * 0.22 * mv.pulseStrength) * s.intensity * Math.min(1.2, mv.visualIntensity))
 
     grad.addColorStop(0, hexToRgba(ringColor, alpha * 0.7))
     grad.addColorStop(0.7, hexToRgba(ringColor, alpha * 0.35))
@@ -606,25 +597,20 @@ function renderMinimalMode(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  s: {
-    phase: number
-    smoothedBass: number
-    smoothedMid: number
-    intensity: number
-    palette: PlayerPalette | null
-  }
+  s: VisualizerModeState
 ) {
-  // Single subtle horizontal wave line with minimal distraction
-  const amplitude = (height * 0.035 + s.smoothedBass * height * 0.06) * s.intensity
+  const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
+  // Single subtle horizontal wave line with minimal distraction modulated by mood
+  const amplitude = (height * 0.035 * mv.waveAmplitude + s.smoothedBass * height * 0.06 * mv.waveAmplitude) * s.intensity * mv.visualIntensity
   renderWaveLayer(ctx, width, height, {
-    phase: s.phase * 0.4,
+    phase: s.phase * 0.4 * mv.movementSpeed,
     amplitude,
     frequency: 0.003,
     yOffset: height * 0.74,
     colorStart: s.palette?.primaryCrest || 'rgb(96, 165, 250)',
     colorEnd: s.palette?.accent || 'rgb(147, 51, 234)',
-    alpha: 0.22 + s.smoothedBass * 0.08,
-    lineWidth: 1.8,
+    alpha: Math.min(0.8, (0.22 + s.smoothedBass * 0.08) * Math.min(1.1, mv.visualIntensity)),
+    lineWidth: 1.8 * Math.min(1.3, mv.visualIntensity),
     glow: 0,
   })
 }

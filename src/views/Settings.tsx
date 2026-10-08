@@ -1,12 +1,21 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Palette, HardDrive, Trash2, Check, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Palette, HardDrive, Trash2, Check, RefreshCw, Sparkles, Activity, Sliders } from 'lucide-react'
 import { useTheme, THEMES, ThemeColor } from '../context/ThemeContext'
+import { useExperience } from '../context/ExperienceContext'
 import { clearAllDownloads } from '../utils/downloads'
 
 export default function Settings() {
   const { theme, setTheme } = useTheme()
+  const {
+    isSmartMoodEnabled,
+    toggleSmartMood,
+    visualIntensityPreference,
+    setVisualIntensityPreference,
+    visualizerMode,
+    setVisualizerMode,
+  } = useExperience()
   const [clearingCache, setClearingCache] = useState(false)
   const [clearingDownloads, setClearingDownloads] = useState(false)
 
@@ -108,6 +117,87 @@ export default function Settings() {
                 </button>
               )
             })}
+          </div>
+        </motion.section>
+
+        {/* Smart Music Mood & Atmosphere */}
+        <motion.section
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15 }}
+          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
+        >
+          <div className="absolute -top-24 -right-24 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.05] flex items-center justify-center border border-white/[0.1]">
+                <Sparkles size={20} className="text-cyan-400" />
+              </div>
+              <h2 className="text-2xl font-bold text-white/90">Smart Music Mood</h2>
+            </div>
+            <button
+              onClick={toggleSmartMood}
+              className={`relative inline-flex h-7 w-13 items-center rounded-full transition-colors duration-300 focus:outline-none ${
+                isSmartMoodEnabled ? 'bg-cyan-500' : 'bg-white/20'
+              }`}
+              aria-label="Toggle Smart Mood Environment"
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform duration-300 ${
+                  isSmartMoodEnabled ? 'translate-x-7' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+          <p className="text-white/50 text-sm mb-6 ml-13">
+            Automatically adapts wave movement, amplitude, particles, glow, and atmospheric depth to match the mood of the current track.
+          </p>
+
+          {/* Visual Intensity Selector */}
+          <div className="mt-8 space-y-3">
+            <div className="flex items-center gap-2 text-white/80 font-medium text-sm">
+              <Sliders size={16} className="text-cyan-400" />
+              <span>Visual Intensity Preference</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {[
+                {
+                  id: 'subtle' as const,
+                  label: 'Subtle',
+                  desc: 'Calm waves, reduced pulse, quiet background motion',
+                },
+                {
+                  id: 'balanced' as const,
+                  label: 'Balanced',
+                  desc: 'Natural response, signature cinematic harmony',
+                },
+                {
+                  id: 'dynamic' as const,
+                  label: 'Dynamic',
+                  desc: 'Expressive waves, energetic particles, vibrant pulse',
+                },
+              ].map((opt) => {
+                const isSelected = visualIntensityPreference === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => setVisualIntensityPreference(opt.id)}
+                    className={`flex flex-col text-left p-4 rounded-2xl border transition-all duration-200 ${
+                      isSelected
+                        ? 'bg-cyan-500/15 border-cyan-500/40 text-white shadow-lg'
+                        : 'bg-white/[0.03] border-white/5 text-white/70 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full mb-1">
+                      <span className="font-semibold text-sm text-white">{opt.label}</span>
+                      {isSelected && <Check size={16} className="text-cyan-400" />}
+                    </div>
+                    <span className="text-xs text-white/50 leading-relaxed">{opt.desc}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         </motion.section>
 
