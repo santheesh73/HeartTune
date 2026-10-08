@@ -669,14 +669,6 @@ export default function PlayerBar() {
                     </div>
                     <div className="flex items-center gap-2">
                       <button
-                        className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
-                        onClick={() => setShowLyrics((v) => !v)}
-                        title={showLyrics ? 'Close lyrics' : 'View lyrics'}
-                        aria-label={showLyrics ? 'Close lyrics' : 'View lyrics'}
-                      >
-                        <Mic2 size={22} color={showLyrics ? 'var(--song-accent-light, #ff446c)' : 'white'} />
-                      </button>
-                      <button
                         className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
                         onClick={() => setShowFullscreenQueue((v) => !v)}
                         title={showFullscreenQueue ? 'Close queue' : 'View queue'}
@@ -691,7 +683,11 @@ export default function PlayerBar() {
                   </div>
                 )}
 
-                <div className="player-fullscreen-main w-full flex flex-col flex-1 min-h-0">
+                <div
+                  className={`player-fullscreen-main w-full flex flex-col flex-1 min-h-0 mx-auto ${
+                    showLyrics ? 'player-fullscreen-main-lyrics max-w-[820px]' : 'max-w-[540px]'
+                  }`}
+                >
                   {showLyrics ? (
                     <div className="player-fullscreen-stage !p-0 !overflow-hidden flex-1 min-h-0 w-full flex flex-col">
                       <LyricsPanel isOpen={showLyrics} onClose={() => setShowLyrics(false)} />
@@ -740,7 +736,7 @@ export default function PlayerBar() {
                             title="Lyrics"
                             aria-label="Lyrics"
                           >
-                            <Mic2 size={24} />
+                            <Mic2 size={20} />
                           </button>
                           <button
                             className={`icon-btn fullscreen-download-btn ${
@@ -767,9 +763,9 @@ export default function PlayerBar() {
                             aria-label={`Download options for ${currentSong.name}`}
                           >
                             {isCurrentSongDownloading ? (
-                              <Loader2 size={24} className="spin" />
+                              <Loader2 size={20} className="spin" />
                             ) : (
-                              <Download size={24} />
+                              <Download size={20} />
                             )}
                           </button>
                           <button
@@ -778,7 +774,7 @@ export default function PlayerBar() {
                             title={liked ? 'Remove from liked' : 'Like song'}
                             aria-label={liked ? 'Remove from liked' : 'Like song'}
                           >
-                            <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+                            <Heart size={20} fill={liked ? 'currentColor' : 'none'} />
                           </button>
                           <button
                             className="icon-btn fullscreen-visualizer-btn"
@@ -789,7 +785,7 @@ export default function PlayerBar() {
                             title={`Visualizer: ${visualizerMode.toUpperCase()} (Click to change mode)`}
                             aria-label={`Visualizer mode ${visualizerMode}`}
                           >
-                            <Activity size={24} />
+                            <Activity size={20} />
                           </button>
                         </div>
                       </div>
