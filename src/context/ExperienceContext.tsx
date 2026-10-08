@@ -170,40 +170,12 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       visualIntensityPreference,
       isSmartMoodEnabled
     )
+    setMoodVisualProfile(targetVisualProfile)
 
-    // 2. Smoothly morph MoodVisualProfile without visual pops
-    let animId: number | null = null
-    const startProfile = { ...moodVisualProfile }
-    const startTime = performance.now()
-    const duration = targetVisualProfile.transitionDuration || 750
-
-    const morphStep = (now: number) => {
-      const elapsed = now - startTime
-      const progress = Math.min(1, elapsed / duration)
-      // Ease-in-out curve
-      const eased = progress < 0.5 ? 2 * progress * progress : -1 + (4 - 2 * progress) * progress
-      const interpolated = interpolateMoodVisualProfile(startProfile, targetVisualProfile, Math.max(0, Math.min(1, eased)))
-      setMoodVisualProfile(interpolated)
-
-      if (progress < 1) {
-        animId = requestAnimationFrame(morphStep)
-      } else {
-        setMoodVisualProfile(targetVisualProfile)
-      }
-    }
-
-    animId = requestAnimationFrame(morphStep)
-
-    // 3. Coordinate with environment palette transition
+    // 2. Coordinate with environment palette transition
     void environmentEngine.transitionToArtwork(artworkUrl, currentSong.id).then(() => {
       setTransitionState('idle')
     })
-
-    return () => {
-      if (animId !== null) {
-        cancelAnimationFrame(animId)
-      }
-    }
   }, [currentSong?.id, visualIntensityPreference, isSmartMoodEnabled])
 
   const toggleVisualizer = useCallback(() => {

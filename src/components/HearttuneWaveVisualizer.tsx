@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from 'react'
 import { audioAnalysisService, type AudioMetrics } from '../services/visualizer/audioAnalysisService'
 import type { PlayerPalette } from '../services/playerPaletteService'
-import { DEFAULT_MOOD_VISUAL_PROFILE, type MoodVisualProfile } from '../services/mood/moodEngine'
+import { DEFAULT_MOOD_VISUAL_PROFILE, interpolateMoodVisualProfile, type MoodVisualProfile } from '../services/mood/moodEngine'
 
 interface HearttuneWaveVisualizerProps {
   isPlaying: boolean
@@ -74,6 +74,7 @@ export function HearttuneWaveVisualizer({
     smoothedEnergy: 0,
     palette: palette || null,
     moodVisualProfile: moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE,
+    targetMoodVisualProfile: moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE,
     reducedMotion: false,
   })
 
@@ -87,6 +88,7 @@ export function HearttuneWaveVisualizer({
       stateRef.current.palette = palette
     }
     if (moodVisualProfile) {
+      stateRef.current.targetMoodVisualProfile = moodVisualProfile
       stateRef.current.moodVisualProfile = moodVisualProfile
     }
   }, [isPlaying, isVisible, intensity, palette, mode, moodVisualProfile])
@@ -160,6 +162,15 @@ export function HearttuneWaveVisualizer({
       s.smoothedMid = lerp(s.smoothedMid, metrics.mid, 0.14)
       s.smoothedTreble = lerp(s.smoothedTreble, metrics.treble, 0.12)
       s.smoothedEnergy = lerp(s.smoothedEnergy, metrics.energy, 0.14)
+
+      // Smoothly morph mood visual profile in canvas frame loop towards target without React re-renders
+      if (s.targetMoodVisualProfile && s.moodVisualProfile !== s.targetMoodVisualProfile) {
+        s.moodVisualProfile = interpolateMoodVisualProfile(
+          s.moodVisualProfile,
+          s.targetMoodVisualProfile,
+          0.06
+        )
+      }
 
       // Advance wave phase based on rhythm, energy, and mood visual movement speed
       const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE

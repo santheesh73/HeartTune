@@ -28,33 +28,37 @@ export default function SongArtwork({
 }: SongArtworkProps) {
   const isEager = loading === 'eager'
 
-  const [currentTrack, setCurrentTrack] = useState<TrackArtworkState>({ songId, images, alt })
   const [previousTrack, setPreviousTrack] = useState<TrackArtworkState | null>(null)
   const [isCrossfading, setIsCrossfading] = useState(false)
+  const prevSongIdRef = useRef(songId)
+  const prevTrackDataRef = useRef<TrackArtworkState>({ songId, images, alt })
   const transitionVersionRef = useRef(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     if (!isEager) {
-      setCurrentTrack({ songId, images, alt })
+      prevSongIdRef.current = songId
+      prevTrackDataRef.current = { songId, images, alt }
       return
     }
 
-    if (songId === currentTrack.songId) {
-      setCurrentTrack({ songId, images, alt })
+    if (songId === prevSongIdRef.current) {
+      prevTrackDataRef.current = { songId, images, alt }
       return
     }
 
     // New track detected: trigger smooth 2-layer visual transition
+    const outgoing = { ...prevTrackDataRef.current }
+    prevSongIdRef.current = songId
+    prevTrackDataRef.current = { songId, images, alt }
+
     const newVersion = ++transitionVersionRef.current
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
 
     // Retain outgoing artwork in Layer A
-    setPreviousTrack(currentTrack)
-    // Mount incoming artwork in Layer B
-    setCurrentTrack({ songId, images, alt })
+    setPreviousTrack(outgoing)
     setIsCrossfading(true)
 
     // Settle transition after 700ms
@@ -70,7 +74,7 @@ export default function SongArtwork({
         clearTimeout(timerRef.current)
       }
     }
-  }, [songId, images, alt, isEager, currentTrack])
+  }, [songId, images, alt, isEager])
 
   const sizesProp = useMemo(
     () => (size === '150x150' ? '(max-width: 640px) 56px, 150px' : '(max-width: 640px) 50vw, 240px'),
@@ -93,7 +97,7 @@ export default function SongArtwork({
   }
 
   const prevCandidates = getArtworkCandidates(previousTrack.images, size)
-  const currCandidates = getArtworkCandidates(currentTrack.images, size)
+  const currCandidates = getArtworkCandidates(images, size)
 
   return (
     <div className={`relative overflow-hidden ${className}`} style={{ isolation: 'isolate' }}>
@@ -129,11 +133,11 @@ export default function SongArtwork({
         <ArtworkImage
           src={currCandidates[0]}
           fallbackSrcs={currCandidates.slice(1)}
-          alt={currentTrack.alt || alt}
+          alt={alt}
           className="w-full h-full object-cover"
           priority
           sizes={sizesProp}
-          songId={currentTrack.songId}
+          songId={songId}
         />
       </div>
     </div>
