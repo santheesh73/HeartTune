@@ -1,4 +1,3 @@
-import { Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Sparkles, TrendingUp, Play } from 'lucide-react'
 import {
@@ -18,10 +17,8 @@ import { useRecentlyPlayed } from '../hooks/useRecentlyPlayed'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
-import { useIsMobile } from '../hooks/useIsMobile'
 
 export default function TopPicks() {
-  const isMobile = useIsMobile()
   const { user } = useAuth()
   const { playSong } = usePlayer()
   const { language } = useLanguage()
@@ -58,14 +55,11 @@ export default function TopPicks() {
     staleTime: 10 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
-    enabled: isMobile,
   })
 
   const trending = topPicksData?.trending || []
   const albums = topPicksData?.albums || []
   const offlineRecommendationsOnly = !loading && trending.length === 0 && albums.length === 0
-
-  if (!isMobile) return <Navigate to="/" replace />
 
   return (
     <div className="page top-picks-page">
