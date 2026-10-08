@@ -1157,15 +1157,17 @@ input {
   pointer-events: none;
 }
 
-/* Atmospheric dark readability layer for lyrics mode */
+/* Atmospheric dynamic ambient readability layer for lyrics mode - preserves the song card theme */
 .player-lyrics-backdrop-overlay {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 85% 70% at 50% 45%, rgba(7, 7, 10, 0.70) 0%, rgba(4, 4, 7, 0.90) 100%),
-    linear-gradient(180deg, rgba(8, 8, 12, 0.75) 0%, rgba(5, 5, 8, 0.84) 50%, rgba(3, 3, 6, 0.95) 100%);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+    radial-gradient(ellipse 95% 75% at 50% 25%, var(--song-accent-soft, rgba(225, 29, 72, 0.35)) 0%, transparent 68%),
+    radial-gradient(ellipse 85% 65% at 85% 65%, var(--song-secondary-glow, rgba(225, 29, 72, 0.25)) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 60% at 15% 80%, var(--song-accent-soft, rgba(225, 29, 72, 0.20)) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(10, 10, 14, 0.35) 0%, rgba(10, 10, 14, 0.20) 50%, rgba(8, 8, 12, 0.55) 100%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   pointer-events: none;
   transition: opacity 500ms ease;
   z-index: 1;
@@ -1218,6 +1220,7 @@ input {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  text-align: center;
   -webkit-overflow-scrolling: touch;
   mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);

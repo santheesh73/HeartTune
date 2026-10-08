@@ -108,6 +108,8 @@ export function DynamicPlayerBackground({
     >
       <div className="player-fullscreen-base" />
       <div className="player-fullscreen-backdrop-mesh" />
+      <div className="player-fullscreen-ambient-orb player-fullscreen-orb-1" />
+      <div className="player-fullscreen-ambient-orb player-fullscreen-orb-2" />
 
       {/* Audio-Reactive Wave Visualizer Layer Modulated by Mood */}
       {showVisualizer && isVisualizerEnabled && (
@@ -119,7 +121,7 @@ export function DynamicPlayerBackground({
           mode={visualizerMode}
           className={
             dimmed
-              ? 'opacity-25 mix-blend-screen transition-opacity duration-500'
+              ? 'opacity-55 mix-blend-screen transition-opacity duration-500'
               : 'opacity-75 mix-blend-screen transition-opacity duration-500'
           }
         />

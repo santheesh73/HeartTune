@@ -601,7 +601,7 @@ export default function LyricsPanel({
             </p>
           </div>
         ) : displayedLines.length > 0 ? (
-          <div className={`space-y-6 sm:space-y-8 py-[28vh] ${isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'}`}>
+          <div className={`max-w-3xl mx-auto w-full text-center space-y-6 sm:space-y-8 py-[28vh] ${isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'}`}>
             {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
               const dist = activeIndex >= 0 ? Math.abs(i - activeIndex) : 999
@@ -614,12 +614,12 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none tracking-tight transition-all duration-300 text-left outline-none ${
+                  className={`cursor-pointer select-none tracking-tight transition-all duration-300 text-center outline-none ${
                     isActive
-                      ? 'lyrics-line-active text-white text-[28px] sm:text-[34px] md:text-[38px] font-bold scale-[1.025] origin-left drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
+                      ? 'lyrics-line-active text-white text-[28px] sm:text-[34px] md:text-[38px] font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
-                      ? 'text-white/60 hover:text-white/85 text-[22px] sm:text-[26px] md:text-[28px] font-semibold'
-                      : 'text-white/30 hover:text-white/60 text-[20px] sm:text-[24px] md:text-[26px] font-medium'
+                      ? 'text-white/65 hover:text-white/90 text-[22px] sm:text-[26px] md:text-[28px] font-semibold drop-shadow-sm'
+                      : 'text-white/35 hover:text-white/65 text-[20px] sm:text-[24px] md:text-[26px] font-medium'
                   }`}
                 >
                   {line.text || '♪'}
@@ -628,11 +628,11 @@ export default function LyricsPanel({
             })}
           </div>
         ) : displayedPlainLyrics ? (
-          <div className="space-y-6 py-6 max-w-xl mx-auto">
+          <div className="space-y-6 py-6 max-w-2xl mx-auto text-center">
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
                 key={i}
-                className={`text-lg sm:text-xl leading-relaxed text-white/80 font-medium text-left select-text ${
+                className={`text-lg sm:text-xl leading-relaxed text-white/80 font-medium text-center select-text ${
                   isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
                 }`}
               >
