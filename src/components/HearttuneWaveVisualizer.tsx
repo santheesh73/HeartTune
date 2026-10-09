@@ -191,7 +191,7 @@ export function HearttuneWaveVisualizer({
         }
         renderParticlesMode(ctx, width, height, s, metrics, particlesRef.current)
       } else if (s.mode === 'pulse') {
-        renderPulseMode(ctx, width, height, s, metrics)
+        renderPulseMode(ctx, width, height, s)
       } else if (s.mode === 'minimal') {
         renderMinimalMode(ctx, width, height, s)
       } else if (s.mode === 'bars' || s.mode === 'spectrum') {
@@ -557,8 +557,7 @@ function renderPulseMode(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  s: VisualizerModeState,
-  metrics: AudioMetrics
+  s: VisualizerModeState
 ) {
   ctx.save()
 

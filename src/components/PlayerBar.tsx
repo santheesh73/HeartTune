@@ -97,8 +97,6 @@ export default function PlayerBar() {
     palette,
     isSmartMixEnabled,
     toggleSmartMix,
-    visualizerMode,
-    cycleVisualizerMode,
     currentMood,
     isSmartMoodEnabled,
   } = useExperience()

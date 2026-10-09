@@ -20,6 +20,7 @@ import AddToPlaylistModal from '../components/AddToPlaylistModal'
 export default function AlbumPage() {
   const { id } = useParams<{ id: string }>()
   const [downloading, setDownloading] = useState(false)
+  const [albumDownloadProgress, setAlbumDownloadProgress] = useState<{ current: number; total: number } | null>(null)
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
 
   const { playSong, shuffle, toggleShuffle } = usePlayer()
@@ -127,7 +128,6 @@ export default function AlbumPage() {
     if (!shuffle) toggleShuffle()
   }
 
-  const [albumDownloadProgress, setAlbumDownloadProgress] = useState<{ current: number; total: number } | null>(null)
 
   const handleDownloadAlbum = async () => {
     if (!songs.length || downloading) return

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Palette, HardDrive, Trash2, Check, RefreshCw, Sparkles, Activity, Sliders } from 'lucide-react'
+import { ArrowLeft, Palette, HardDrive, Trash2, Check, RefreshCw, Sparkles, Sliders } from 'lucide-react'
 import { useTheme, THEMES, ThemeColor } from '../context/ThemeContext'
 import { useExperience } from '../context/ExperienceContext'
 import { clearAllDownloads } from '../utils/downloads'
@@ -13,8 +13,6 @@ export default function Settings() {
     toggleSmartMood,
     visualIntensityPreference,
     setVisualIntensityPreference,
-    visualizerMode,
-    setVisualizerMode,
   } = useExperience()
   const [clearingCache, setClearingCache] = useState(false)
   const [clearingDownloads, setClearingDownloads] = useState(false)

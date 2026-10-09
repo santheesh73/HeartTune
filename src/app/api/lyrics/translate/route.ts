@@ -68,7 +68,7 @@ async function translateTextToTamil(text: string): Promise<string> {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as TranslateRequestBody
-    const { trackId, mode, lines = [], plainLyrics, title, artist } = body
+    const { trackId, mode, lines = [], plainLyrics } = body
 
     if (!trackId || (lines.length === 0 && !plainLyrics)) {
       return NextResponse.json(

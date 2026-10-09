@@ -4,14 +4,12 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { usePlayer } from './PlayerContext'
 import { environmentEngine } from '../services/theme/environmentEngine'
 import { DEFAULT_HEARTTUNE_PALETTE, type PlayerPalette } from '../services/playerPaletteService'
-import { audioAnalysisService } from '../services/visualizer/audioAnalysisService'
 import { smartMixEngine } from '../services/smartmix/smartMixEngine'
 import { getArtworkUrl } from '../lib/utils/artwork'
 
 import {
   detectMoodProfile,
   getEffectiveVisualProfile,
-  interpolateMoodVisualProfile,
   NEUTRAL_MOOD_PROFILE,
   DEFAULT_MOOD_VISUAL_PROFILE,
   type MoodProfile,
