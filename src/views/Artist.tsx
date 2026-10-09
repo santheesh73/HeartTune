@@ -22,7 +22,7 @@ export default function ArtistPage() {
   const { id } = useParams<{ id: string }>()
   const [scrollY, setScrollY] = useState(0)
   
-  const { playSong } = usePlayer()
+  const { playSong, shuffle, toggleShuffle } = usePlayer()
 
   useEffect(() => {
     const mainContent = document.querySelector('.main-content')
@@ -169,6 +169,7 @@ export default function ArtistPage() {
     if (!topSongs.length) return
     const shuffled = [...topSongs].sort(() => Math.random() - 0.5)
     playSong(shuffled[0], shuffled)
+    if (!shuffle) toggleShuffle()
   }
 
   const formatNumber = (num?: number | string) => {

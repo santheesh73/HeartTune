@@ -461,6 +461,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Map of songId -> CachedStream
   const streamCacheRef = useRef<Map<string, CachedStream>>(new Map())
   const nextShuffleIndexRef = useRef<number | null>(null)
+  const shuffleHistoryRef = useRef<number[]>([])
+  const playedShuffleIndicesRef = useRef<Set<number>>(new Set())
 
   useEffect(() => {
     userRef.current = user
@@ -784,9 +786,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           nextShuffleIndexRef.current >= q.length ||
           failedTrackIdsRef.current.has(q[nextShuffleIndexRef.current]?.id)
         ) {
-          const shuffleCandidates = q
+          let shuffleCandidates = q
             .map((_, index) => index)
-            .filter((index) => index !== idx && !failedTrackIdsRef.current.has(q[index]?.id))
+            .filter((index) =>
+              index !== idx &&
+              !playedShuffleIndicesRef.current.has(index) &&
+              !failedTrackIdsRef.current.has(q[index]?.id)
+            )
+          if (shuffleCandidates.length === 0) {
+            shuffleCandidates = q
+              .map((_, index) => index)
+              .filter((index) => index !== idx && !failedTrackIdsRef.current.has(q[index]?.id))
+          }
           if (shuffleCandidates.length > 0) {
             nextShuffleIndexRef.current = shuffleCandidates[Math.floor(Math.random() * shuffleCandidates.length)]
           }
@@ -1430,12 +1441,42 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             nextIdx = nextShuffleIndexRef.current
             nextShuffleIndexRef.current = null
           } else {
-            const candidates = q
+            // Find unplayed candidates in this shuffle cycle
+            let unplayedCandidates = q
               .map((_, index) => index)
-              .filter((index) => index !== idx && !attemptedIndexes.has(index) && !failedTrackIdsRef.current.has(q[index].id))
+              .filter(
+                (index) =>
+                  index !== idx &&
+                  !playedShuffleIndicesRef.current.has(index) &&
+                  !attemptedIndexes.has(index) &&
+                  !failedTrackIdsRef.current.has(q[index]?.id)
+              )
 
-            if (!candidates.length) break
-            nextIdx = candidates[Math.floor(Math.random() * candidates.length)]
+            // If all tracks in queue have been played in this shuffle cycle
+            if (!unplayedCandidates.length) {
+              if (rep === 'all') {
+                playedShuffleIndicesRef.current.clear()
+                playedShuffleIndicesRef.current.add(idx)
+                unplayedCandidates = q
+                  .map((_, index) => index)
+                  .filter(
+                    (index) =>
+                      index !== idx &&
+                      !attemptedIndexes.has(index) &&
+                      !failedTrackIdsRef.current.has(q[index]?.id)
+                  )
+              } else if (smartMixEngine.getIsEnabled()) {
+                console.log('[HeartTune LockScreen] Shuffle completed all tracks: Continuing with Smart Mix')
+                await playSmartAutoplay()
+                return
+              } else {
+                console.log('[HeartTune LockScreen] Shuffle completed all tracks with repeat OFF: stopping')
+                break
+              }
+            }
+
+            if (!unplayedCandidates.length) break
+            nextIdx = unplayedCandidates[Math.floor(Math.random() * unplayedCandidates.length)]
             nextShuffleIndexRef.current = null
           }
         } else {
@@ -1463,6 +1504,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         attemptedIndexes.add(nextIdx)
+        if (sh && idx >= 0 && idx !== nextIdx) {
+          shuffleHistoryRef.current.push(idx)
+          playedShuffleIndicesRef.current.add(nextIdx)
+        }
         const nextSong = q[nextIdx]
         if (!nextSong) break
 
@@ -1685,8 +1730,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const q = queueRef.current
     const idx = queueIndexRef.current
     if (!q.length) return
-    let prevIdx = idx - 1
-    if (prevIdx < 0) prevIdx = repeatRef.current === 'all' ? q.length - 1 : 0
+    const sh = shuffleRef.current
+    let prevIdx: number
+    if (sh && shuffleHistoryRef.current.length > 0) {
+      prevIdx = shuffleHistoryRef.current.pop()!
+      if (prevIdx < 0 || prevIdx >= q.length) {
+        prevIdx = idx - 1 < 0 ? (repeatRef.current === 'all' ? q.length - 1 : 0) : idx - 1
+      }
+    } else {
+      prevIdx = idx - 1
+      if (prevIdx < 0) prevIdx = repeatRef.current === 'all' ? q.length - 1 : 0
+    }
+    playedShuffleIndicesRef.current.add(prevIdx)
     const targetSong = q[prevIdx]
     if (!targetSong) return
 
@@ -2143,6 +2198,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       queueIndexRef.current = newIndex
     }
 
+    if (shuffleRef.current) {
+      playedShuffleIndicesRef.current = new Set([newIndex])
+      shuffleHistoryRef.current = []
+      nextShuffleIndexRef.current = null
+    }
+
     void loadAndPlay(song, false, { queue: deduplicated, index: newIndex })
   }, [loadAndPlay])
 
@@ -2358,6 +2419,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setShuffle((s: boolean) => {
       const nextVal = !s
       shuffleRef.current = nextVal
+      if (nextVal) {
+        playedShuffleIndicesRef.current = new Set(
+          queueIndexRef.current >= 0 ? [queueIndexRef.current] : []
+        )
+        shuffleHistoryRef.current = []
+      } else {
+        playedShuffleIndicesRef.current.clear()
+        shuffleHistoryRef.current = []
+      }
       return nextVal
     })
   }, [])

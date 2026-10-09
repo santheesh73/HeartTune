@@ -22,7 +22,7 @@ export default function AlbumPage() {
   const [downloading, setDownloading] = useState(false)
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
 
-  const { playSong } = usePlayer()
+  const { playSong, shuffle, toggleShuffle } = usePlayer()
   const { isAlbumLiked, toggleLikedAlbum } = useLibrary()
   const cacheKey = id ? `album_cache_${id}` : ''
   const [cachedAlbum, setCachedAlbum] = useState<Album | null>(() => (cacheKey ? getAppCacheSync<Album>(cacheKey) : null))
@@ -124,6 +124,7 @@ export default function AlbumPage() {
     if (!songs.length) return
     const shuffled = [...songs].sort(() => Math.random() - 0.5)
     playSong(shuffled[0], shuffled)
+    if (!shuffle) toggleShuffle()
   }
 
   const [albumDownloadProgress, setAlbumDownloadProgress] = useState<{ current: number; total: number } | null>(null)
