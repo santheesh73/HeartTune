@@ -379,18 +379,18 @@ export default function LyricsPanel({
         onIndexChange={handleActiveIndexChange}
       />
 
-      {/* Quiet Top Sub-Header: Language Pills & Subtle Synced Indicator */}
-      <div className="relative z-20 flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b border-white/[0.06] flex-shrink-0 w-full max-w-[820px] mx-auto">
+      {/* Quiet Top Sub-Header: Language Pills & Subtle Synced Indicator as a Bar Below Topbar */}
+      <div className="lyrics-control-bar relative z-20">
         {/* Subtle Sync Indicator */}
         <div className="flex items-center gap-2 min-w-0">
           {lyrics?.synced ? (
-            <div className="flex items-center gap-1.5 text-white/50 text-[11px] font-medium tracking-wide">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--song-accent,#ff2d55)] animate-pulse" />
+            <div className="flex items-center gap-2 text-white/70 text-xs font-medium tracking-wide">
+              <span className="w-2 h-2 rounded-full bg-[var(--song-accent,#ff2d55)] animate-pulse shadow-sm shadow-[var(--song-accent,#ff2d55)]" />
               <span>Synced</span>
             </div>
           ) : lyrics ? (
-            <div className="flex items-center gap-1.5 text-white/35 text-[11px] font-medium tracking-wide">
-              <span className="w-1.5 h-1.5 rounded-full bg-white/30" />
+            <div className="flex items-center gap-2 text-white/40 text-xs font-medium tracking-wide">
+              <span className="w-2 h-2 rounded-full bg-white/30" />
               <span>Unsynced</span>
             </div>
           ) : null}

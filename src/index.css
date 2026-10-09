@@ -1207,6 +1207,35 @@ input {
   line-height: 1.2;
 }
 
+/* Lyrics Sub-Bar below topbar */
+.lyrics-control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 18px;
+  margin: 12px auto 10px auto;
+  width: calc(100% - 28px);
+  max-width: 760px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9999px;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .lyrics-control-bar {
+    padding: 6px 14px;
+    margin: 8px auto 6px auto;
+    width: calc(100% - 16px);
+    border-radius: 9999px;
+  }
+}
+
 /* Centered Lyrics Viewport with top & bottom edge fade mask */
 .lyrics-viewport-container {
   width: 100%;
