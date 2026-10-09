@@ -20,7 +20,6 @@ import {
   Trash2,
   ChevronDown,
   Image as ImageIcon,
-  Activity,
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
@@ -773,17 +772,7 @@ export default function PlayerBar() {
                           >
                             <Heart size={20} fill={liked ? 'currentColor' : 'none'} />
                           </button>
-                          <button
-                            className="icon-btn fullscreen-visualizer-btn"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              cycleVisualizerMode()
-                            }}
-                            title={`Visualizer: ${visualizerMode.toUpperCase()} (Click to change mode)`}
-                            aria-label={`Visualizer mode ${visualizerMode}`}
-                          >
-                            <Activity size={20} />
-                          </button>
+                          {/* fullscreen-visualizer-btn removed per user request */}
                         </div>
                       </div>
                     </>
