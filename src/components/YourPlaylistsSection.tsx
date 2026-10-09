@@ -75,9 +75,9 @@ export default function YourPlaylistsSection() {
             Array.from({ length: 7 }).map((_, i) => (
               <div
                 key={i}
-                className="snap-start shrink-0 w-[112px] sm:w-[128px] md:w-[138px]"
+                className="snap-start shrink-0 w-[152px] sm:w-[160px] md:w-[172px]"
               >
-                <div className="skeleton-row w-full aspect-square rounded-lg" />
+                <div className="skeleton-row w-full aspect-square rounded-xl" />
                 <div className="skeleton-row h-3.5 w-3/4 mt-2 rounded" />
                 <div className="skeleton-row h-2.5 w-1/2 mt-1 rounded" />
               </div>
@@ -88,27 +88,27 @@ export default function YourPlaylistsSection() {
               {playlists.map((pl, idx) => (
                 <motion.div
                   key={pl.id}
-                  className="snap-start shrink-0 w-[112px] sm:w-[128px] md:w-[138px]"
+                  className="snap-start shrink-0 w-[152px] sm:w-[160px] md:w-[172px]"
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.02 }}
                 >
                   <Link to={`/playlist/${pl.id}`} className="group block focus:outline-none">
-                    <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-neutral-900 border border-white/5 shadow-md">
+                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-neutral-900 border border-white/5 shadow-md">
                       <PlaylistCover
                         name={pl.name}
                         coverImage={pl.cover_image}
                         coverImages={pl.cover_images}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        sizes="(max-width: 640px) 112px, 138px"
-                        fallbackIconSize={32}
+                        sizes="(max-width: 640px) 152px, 172px"
+                        fallbackIconSize={36}
                       />
                     </div>
                     <div className="mt-2 min-w-0">
-                      <h3 className="text-xs sm:text-sm font-semibold text-white/90 group-hover:text-white transition-colors truncate leading-tight">
+                      <h3 className="text-sm font-semibold text-white/90 group-hover:text-white transition-colors truncate leading-tight">
                         {pl.name}
                       </h3>
-                      <p className="mt-0.5 text-[11px] sm:text-xs text-white/50 flex items-center gap-1.5 truncate leading-tight">
+                      <p className="mt-1 text-xs text-white/50 flex items-center gap-1.5 truncate leading-tight">
                         <span>{pl.songCount || 0} songs</span>
                         {pl.is_public && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-medium tracking-wide uppercase bg-white/10 text-white/60">
@@ -132,34 +132,34 @@ export default function YourPlaylistsSection() {
                 return (
                   <motion.div
                     key={section.id}
-                    className="snap-start shrink-0 w-[112px] sm:w-[128px] md:w-[138px]"
+                    className="snap-start shrink-0 w-[152px] sm:w-[160px] md:w-[172px]"
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: (playlists.length + idx) * 0.02 }}
                   >
                     <Link to={`/playlist/curated-${section.id}`} className="group block focus:outline-none">
-                      <div className="relative aspect-square w-full rounded-lg overflow-hidden bg-neutral-900 border border-white/5 shadow-md">
+                      <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-neutral-900 border border-white/5 shadow-md">
                         {coverUrl ? (
                           <ArtworkImage
                             src={coverUrl}
                             fallbackSrcs={coverCandidates.slice(1)}
                             alt={section.title}
                             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            sizes="(max-width: 640px) 112px, 138px"
+                            sizes="(max-width: 640px) 152px, 172px"
                           />
                         ) : (
                           <div
                             className="w-full h-full flex items-center justify-center bg-white/5"
                           >
-                            <ListMusic size={32} style={{ color: 'var(--text-muted)' }} />
+                            <ListMusic size={36} style={{ color: 'var(--text-muted)' }} />
                           </div>
                         )}
                       </div>
                       <div className="mt-2 min-w-0">
-                        <h3 className="text-xs sm:text-sm font-semibold text-white/90 group-hover:text-white transition-colors truncate leading-tight">
+                        <h3 className="text-sm font-semibold text-white/90 group-hover:text-white transition-colors truncate leading-tight">
                           {cleanPlaylistTitle(section.title)}
                         </h3>
-                        <p className="mt-0.5 text-[11px] sm:text-xs text-white/50 flex items-center gap-1.5 truncate leading-tight">
+                        <p className="mt-1 text-xs text-white/50 flex items-center gap-1.5 truncate leading-tight">
                           <span>{section.items.length || 0} songs</span>
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-medium tracking-wide uppercase bg-white/10 text-white/60">
                             Curated
@@ -173,7 +173,7 @@ export default function YourPlaylistsSection() {
 
               {/* Create Playlist Button */}
               <motion.div
-                className="snap-start shrink-0 w-[112px] sm:w-[128px] md:w-[138px]"
+                className="snap-start shrink-0 w-[152px] sm:w-[160px] md:w-[172px]"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: (playlists.length + genericSections.length) * 0.02 }}
@@ -183,14 +183,14 @@ export default function YourPlaylistsSection() {
                   onClick={() => setIsModalOpen(true)}
                   className="group block w-full text-left focus:outline-none"
                 >
-                  <div className="aspect-square w-full rounded-lg border border-dashed border-white/20 bg-white/5 flex items-center justify-center group-hover:border-rose-500/50 group-hover:bg-rose-500/10 transition-all shadow-md">
-                    <Plus size={32} className="text-white/40 group-hover:text-rose-400 group-hover:scale-110 transition-all" />
+                  <div className="aspect-square w-full rounded-xl border border-dashed border-white/20 bg-white/5 flex items-center justify-center group-hover:border-rose-500/50 group-hover:bg-rose-500/10 transition-all shadow-md">
+                    <Plus size={36} className="text-white/40 group-hover:text-rose-400 group-hover:scale-110 transition-all" />
                   </div>
                   <div className="mt-2 min-w-0">
-                    <h3 className="text-xs sm:text-sm font-semibold text-white/90 group-hover:text-white transition-colors truncate leading-tight">
+                    <h3 className="text-sm font-semibold text-white/90 group-hover:text-white transition-colors truncate leading-tight">
                       Create Playlist
                     </h3>
-                    <p className="mt-0.5 text-[11px] sm:text-xs text-white/50 truncate leading-tight">
+                    <p className="mt-1 text-xs text-white/50 truncate leading-tight">
                       New playlist
                     </p>
                   </div>

@@ -8,6 +8,7 @@ import {
   VolumeX,
   Shuffle,
   Repeat,
+  Repeat1,
   Heart,
   Download,
   Loader2,
@@ -478,10 +479,25 @@ export default function PlayerBar() {
                     <SkipForward size={20} fill="currentColor" />
                   </button>
                     <button
-                      className={`icon-btn ${repeat !== 'off' ? 'active' : ''}`}
+                      className={`icon-btn repeat-btn ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
                       onClick={toggleRepeat}
+                      title={
+                        repeat === 'one'
+                          ? 'Repeat: Current track (Click to turn off)'
+                          : repeat === 'all'
+                          ? 'Repeat: Entire queue (Click to repeat current track)'
+                          : 'Repeat: Off (Click to repeat entire queue)'
+                      }
+                      aria-label={
+                        repeat === 'one'
+                          ? 'Repeat current track'
+                          : repeat === 'all'
+                          ? 'Repeat entire queue'
+                          : 'Repeat off'
+                      }
                     >
-                      <Repeat size={18} />
+                      {repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
+                      {repeat !== 'off' && <span className="repeat-dot" />}
                     </button>
                 </div>
 
@@ -827,8 +843,30 @@ export default function PlayerBar() {
                       <button className="icon-btn control-btn" onClick={playNext}>
                         <SkipForward size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
-                      <button className={`icon-btn control-btn ${repeat !== 'off' ? 'active' : ''}`} onClick={toggleRepeat}>
-                        <Repeat size={showLyrics ? 20 : 24} />
+                      <button
+                        className={`icon-btn control-btn repeat-btn ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
+                        onClick={toggleRepeat}
+                        title={
+                          repeat === 'one'
+                            ? 'Repeat: Current track (Click to turn off)'
+                            : repeat === 'all'
+                            ? 'Repeat: Entire queue (Click to repeat current track)'
+                            : 'Repeat: Off (Click to repeat entire queue)'
+                        }
+                        aria-label={
+                          repeat === 'one'
+                            ? 'Repeat current track'
+                            : repeat === 'all'
+                            ? 'Repeat entire queue'
+                            : 'Repeat off'
+                        }
+                      >
+                        {repeat === 'one' ? (
+                          <Repeat1 size={showLyrics ? 20 : 24} />
+                        ) : (
+                          <Repeat size={showLyrics ? 20 : 24} />
+                        )}
+                        {repeat !== 'off' && <span className="repeat-dot" />}
                       </button>
                     </div>
                   </div>
