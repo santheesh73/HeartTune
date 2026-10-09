@@ -34,7 +34,7 @@ function SectionSlider({ section, eager = false }: SectionSliderProps) {
   if (section.items.length === 0) return null
 
   return (
-    <section className="mt-14 sm:mt-8 mb-8 sm:mb-4 relative group">
+    <section className="mt-6 sm:mt-8 mb-4 sm:mb-6 relative group">
       <div className="flex items-start justify-between gap-4 mb-4 px-4 sm:px-6">
         <div className="flex-1 overflow-hidden">
           <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white/90 drop-shadow-sm truncate">{section.title}</h2>
