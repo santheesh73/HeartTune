@@ -1159,18 +1159,13 @@ input {
   pointer-events: none;
 }
 
-/* Atmospheric dynamic ambient readability layer for lyrics mode - preserves the song card theme */
+/* Lyrics mode preserves the exact signature ambient background of the song card theme */
 .player-lyrics-backdrop-overlay {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 100% 85% at 50% 22%, var(--song-accent-soft, rgba(225, 29, 72, 0.48)) 0%, transparent 72%),
-    radial-gradient(ellipse 90% 75% at 85% 65%, var(--song-secondary-glow, rgba(225, 29, 72, 0.40)) 0%, transparent 68%),
-    radial-gradient(ellipse 85% 70% at 15% 80%, var(--song-accent-soft, rgba(225, 29, 72, 0.35)) 0%, transparent 65%),
-    linear-gradient(180deg, rgba(14, 14, 18, 0.16) 0%, rgba(12, 12, 16, 0.06) 50%, rgba(10, 10, 14, 0.35) 100%);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: transparent;
   pointer-events: none;
+  opacity: 0;
   transition: opacity 500ms ease;
   z-index: 1;
 }
@@ -5321,6 +5316,29 @@ input {
     flex-shrink: 0;
     margin: 0 !important;
   }
+
+  .play-all-btn,
+  .play-all-btn.large {
+    width: auto !important;
+    max-width: fit-content !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 7px 18px !important;
+    font-size: 0.84rem !important;
+    line-height: 1.2 !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    margin: 10px 0 !important;
+    gap: 6px !important;
+    border-radius: 9999px !important;
+  }
+
+  .play-all-btn svg,
+  .play-all-btn.large svg {
+    width: 15px !important;
+    height: 15px !important;
+  }
 }
 
 @media (max-width: 640px) {
@@ -5567,10 +5585,46 @@ input {
   }
 
   .play-all-btn,
+  .play-all-btn.large {
+    width: auto !important;
+    max-width: fit-content !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 6px 16px !important;
+    font-size: 0.8rem !important;
+    line-height: 1.2 !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    margin: 8px 0 !important;
+    gap: 6px !important;
+    border-radius: 9999px !important;
+    box-shadow: 0 2px 10px var(--red-glow, rgba(225, 29, 72, 0.35)) !important;
+  }
+
+  .play-all-btn svg,
+  .play-all-btn.large svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
   .shuffle-btn {
-    width: 100%;
-    justify-content: center;
-    margin-left: 0;
+    width: auto !important;
+    max-width: fit-content !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 6px 16px !important;
+    font-size: 0.8rem !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    margin: 8px 0 !important;
+    border-radius: 9999px !important;
+  }
+
+  .shuffle-btn svg {
+    width: 14px !important;
+    height: 14px !important;
   }
 
   .playlist-toolbar {
