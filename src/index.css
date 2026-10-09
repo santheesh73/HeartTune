@@ -1582,7 +1582,7 @@ input {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
 }
 
 .fullscreen-queue-title-row {
@@ -1590,6 +1590,7 @@ input {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .fullscreen-queue-title {
@@ -1615,14 +1616,15 @@ input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 250px;
+  max-width: 170px;
 }
 
 .fullscreen-queue-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .fullscreen-queue-pill-count {
@@ -1721,7 +1723,7 @@ input {
 }
 
 .fullscreen-queue-btn-text-optional {
-  display: inline;
+  display: none;
 }
 
 .fullscreen-queue-smartmix-text {
@@ -1729,8 +1731,8 @@ input {
 }
 
 .fullscreen-queue-close-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   display: flex;
@@ -1738,6 +1740,7 @@ input {
   justify-content: center;
   transition: all 0.2s ease;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .fullscreen-queue-close-btn:hover {
