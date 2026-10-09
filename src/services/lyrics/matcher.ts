@@ -66,6 +66,37 @@ export function cleanFeaturingArtists(text: string): string {
     .trim()
 }
 
+/**
+ * Strips soundtrack and film notations while preserving version info.
+ * E.g. "Song (From \"Petta\")" -> "Song"
+ * E.g. "Song (Original Motion Picture Soundtrack)" -> "Song"
+ * E.g. "Song [From \"Petta\"]" -> "Song"
+ * E.g. "Song - From \"Petta\"" -> "Song"
+ */
+export function cleanSoundtrackTags(text: string): string {
+  if (!text) return ''
+  return text
+    .replace(/\s*\((?:from\s+[^)]+|original\s+motion\s+picture\s+soundtrack|soundtrack(?:\s+version)?|ost)[^)]*\)/gi, '')
+    .replace(/\s*\[(?:from\s+[^\]]+|original\s+motion\s+picture\s+soundtrack|soundtrack(?:\s+version)?|ost)[^\]]*\]/gi, '')
+    .replace(/\s*[-–—]\s*(?:from\s+.*|ost.*)$/gi, '')
+    .trim()
+}
+
+/**
+ * Extracts movie/soundtrack name from title if present.
+ * E.g. "Song (From \"Petta\")" -> "Petta"
+ */
+export function extractSoundtrackMovie(text: string): string | null {
+  if (!text) return null
+  const match = text.match(/(?:from\s+["'“]([^"'”]+)["'”]|from\s+([A-Za-z0-9\s]+?)(?:\)|\]|$))/i)
+  if (match) {
+    const movie = (match[1] || match[2] || '').trim()
+    return movie.length > 0 ? movie : null
+  }
+  return null
+}
+
+
 export interface CandidateResult {
   id?: number | string
   trackName: string
@@ -104,8 +135,8 @@ export function scoreCandidateMatch(
   const queryTitleNorm = normalizeForSearch(query.name).toLowerCase()
   const candTitleNorm = normalizeForSearch(candidate.trackName).toLowerCase()
 
-  const queryTitleClean = cleanFeaturingArtists(queryTitleNorm)
-  const candTitleClean = cleanFeaturingArtists(candTitleNorm)
+  const queryTitleClean = cleanSoundtrackTags(cleanFeaturingArtists(queryTitleNorm))
+  const candTitleClean = cleanSoundtrackTags(cleanFeaturingArtists(candTitleNorm))
 
   // 2. Title matching
   if (queryTitleClean === candTitleClean) {
@@ -129,6 +160,21 @@ export function scoreCandidateMatch(
     }
   }
 
+  // 2.5 Soundtrack / Album matching
+  const queryMovie = extractSoundtrackMovie(query.name)?.toLowerCase()
+  const queryAlbumNorm = normalizeForSearch(query.albumName || '').toLowerCase()
+  const candAlbumNorm = normalizeForSearch(candidate.albumName || '').toLowerCase()
+
+  const hasSoundtrackAlignment = Boolean(
+    (queryMovie && candAlbumNorm && (candAlbumNorm.includes(queryMovie) || queryMovie.includes(candAlbumNorm))) ||
+    (queryAlbumNorm && candAlbumNorm && (candAlbumNorm === queryAlbumNorm || candAlbumNorm.includes(queryAlbumNorm) || queryAlbumNorm.includes(candAlbumNorm)))
+  )
+
+  if (hasSoundtrackAlignment) {
+    score += 20
+    reasons.push('Soundtrack / album match (+20)')
+  }
+
   // 3. Artist matching
   const queryArtistNorm = normalizeForSearch(query.artistName).toLowerCase()
   const candArtistNorm = normalizeForSearch(candidate.artistName).toLowerCase()
@@ -148,6 +194,13 @@ export function scoreCandidateMatch(
       if (matched) {
         score += 15
         reasons.push('Multi-artist overlap (+15)')
+      } else if (
+        hasSoundtrackAlignment ||
+        (queryTitleClean === candTitleClean && query.duration && candidate.duration && Math.abs(query.duration - candidate.duration) <= 3)
+      ) {
+        // In film soundtracks, composer vs playback singer frequently diverge on streaming platforms
+        score -= 5
+        reasons.push('Soundtrack composer/playback singer divergence (-5)')
       } else {
         score -= 25
         reasons.push('Artist mismatch (-25)')
@@ -209,8 +262,8 @@ export function scoreCandidateMatch(
 
   // 6. Bonus for synchronized lyrics availability
   if (candidate.syncedLyrics && candidate.syncedLyrics.trim().length > 0) {
-    score += 10
-    reasons.push('Synced lyrics available (+10)')
+    score += 15
+    reasons.push('Synced lyrics available (+15)')
   }
 
   // Acceptance threshold: minimum 50 points

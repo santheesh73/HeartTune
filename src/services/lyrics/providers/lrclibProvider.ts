@@ -1,6 +1,11 @@
 import type { LyricsProvider, NormalizedLyrics, TrackLyricsQuery } from '../types'
 import { parseLrc } from '../parser'
-import { findBestCandidate, type CandidateResult } from '../matcher'
+import {
+  findBestCandidate,
+  cleanSoundtrackTags,
+  cleanFeaturingArtists,
+  type CandidateResult,
+} from '../matcher'
 
 const LRCLIB_BASE = 'https://lrclib.net/api'
 const USER_AGENT = 'HeartTune/2.0 (https://github.com/HeartTune; music app)'
@@ -37,26 +42,36 @@ export class LrclibProvider implements LyricsProvider {
     query: TrackLyricsQuery,
     signal?: AbortSignal
   ): Promise<NormalizedLyrics | null> {
-    try {
-      const url = new URL(`${LRCLIB_BASE}/get`)
-      url.searchParams.set('track_name', query.name)
-      url.searchParams.set('artist_name', query.artistName)
-      if (query.albumName) url.searchParams.set('album_name', query.albumName)
-      if (query.duration) url.searchParams.set('duration', Math.round(query.duration).toString())
-
-      const res = await fetch(url.toString(), {
-        headers: { 'User-Agent': USER_AGENT },
-        signal,
-      })
-
-      if (!res.ok) return null
-      const data = await res.json()
-      if (!data || (!data.plainLyrics && !data.syncedLyrics)) return null
-
-      return this.transformCandidateToNormalized(query, data)
-    } catch {
-      return null
+    const rawName = query.name.trim()
+    const cleanName = cleanSoundtrackTags(cleanFeaturingArtists(rawName))
+    const namesToTry = [rawName]
+    if (cleanName && cleanName.toLowerCase() !== rawName.toLowerCase()) {
+      namesToTry.push(cleanName)
     }
+
+    for (const trackName of namesToTry) {
+      try {
+        const url = new URL(`${LRCLIB_BASE}/get`)
+        url.searchParams.set('track_name', trackName)
+        url.searchParams.set('artist_name', query.artistName)
+        if (query.albumName) url.searchParams.set('album_name', query.albumName)
+        if (query.duration) url.searchParams.set('duration', Math.round(query.duration).toString())
+
+        const res = await fetch(url.toString(), {
+          headers: { 'User-Agent': USER_AGENT },
+          signal,
+        })
+
+        if (!res.ok) continue
+        const data = await res.json()
+        if (!data || (!data.plainLyrics && !data.syncedLyrics)) continue
+
+        return this.transformCandidateToNormalized(query, data)
+      } catch {
+        continue
+      }
+    }
+    return null
   }
 
   private async fetchSearch(
@@ -64,30 +79,62 @@ export class LrclibProvider implements LyricsProvider {
     signal?: AbortSignal
   ): Promise<NormalizedLyrics | null> {
     try {
-      const url = new URL(`${LRCLIB_BASE}/search`)
-      url.searchParams.set('track_name', query.name)
-      url.searchParams.set('artist_name', query.artistName)
+      const rawName = query.name.trim()
+      const cleanName = cleanSoundtrackTags(cleanFeaturingArtists(rawName)) || rawName
+      const primaryArtist = query.artistName.split(/[,&/]|feat\.?|ft\.?/)[0].trim()
 
-      const res = await fetch(url.toString(), {
-        headers: { 'User-Agent': USER_AGENT },
-        signal,
-      })
+      const searchUrls: string[] = []
 
-      if (!res.ok) return null
-      const data = await res.json()
-      if (!Array.isArray(data) || data.length === 0) return null
+      // 1. Precise search with cleaned title and artist
+      const u1 = new URL(`${LRCLIB_BASE}/search`)
+      u1.searchParams.set('track_name', cleanName)
+      if (primaryArtist) u1.searchParams.set('artist_name', primaryArtist)
+      searchUrls.push(u1.toString())
 
-      // Score each candidate against current track query
-      const candidates: CandidateResult[] = data.map((item: Record<string, unknown>) => ({
-        id: item.id as number | string,
-        trackName: (item.trackName as string) || '',
-        artistName: (item.artistName as string) || '',
-        albumName: item.albumName as string | undefined,
-        duration: (item.duration as number) || undefined,
-        plainLyrics: (item.plainLyrics as string) || null,
-        syncedLyrics: (item.syncedLyrics as string) || null,
-        isrc: (item.isrc as string) || null,
-      }))
+      // 2. Full text query with title + primary artist
+      const u2 = new URL(`${LRCLIB_BASE}/search`)
+      u2.searchParams.set('q', `${cleanName} ${primaryArtist}`.trim())
+      searchUrls.push(u2.toString())
+
+      // 3. Fallback title-only query if distinct from raw name
+      if (cleanName !== rawName) {
+        const u3 = new URL(`${LRCLIB_BASE}/search`)
+        u3.searchParams.set('q', cleanName)
+        searchUrls.push(u3.toString())
+      }
+
+      // Execute queries in parallel
+      const responses = await Promise.all(
+        searchUrls.map(url =>
+          fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal })
+            .then(res => (res.ok ? res.json() : []))
+            .catch(() => [])
+        )
+      )
+
+      // Deduplicate items across search responses
+      const candidateMap = new Map<string | number, CandidateResult>()
+      for (const list of responses) {
+        if (!Array.isArray(list)) continue
+        for (const item of list as Record<string, unknown>[]) {
+          const key = (item.id as number | string) ?? `${item.trackName}:${item.artistName}:${item.duration}`
+          if (!candidateMap.has(key)) {
+            candidateMap.set(key, {
+              id: item.id as number | string,
+              trackName: (item.trackName as string) || '',
+              artistName: (item.artistName as string) || '',
+              albumName: item.albumName as string | undefined,
+              duration: (item.duration as number) || undefined,
+              plainLyrics: (item.plainLyrics as string) || null,
+              syncedLyrics: (item.syncedLyrics as string) || null,
+              isrc: (item.isrc as string) || null,
+            })
+          }
+        }
+      }
+
+      const candidates = Array.from(candidateMap.values())
+      if (candidates.length === 0) return null
 
       const best = findBestCandidate(query, candidates)
       if (!best || !best.isAcceptable) {

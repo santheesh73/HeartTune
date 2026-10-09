@@ -17,6 +17,8 @@
   ],
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
+    "dev:clean": "npm run clean && next dev --hostname 0.0.0.0 --port 3000",
+    "dev:webpack": "next dev --webpack --hostname 0.0.0.0 --port 3000",
     "clean": "node -e \"fs.rmSync('.next', { recursive: true, force: true })\"",
     "build": "next build",
     "lint": "eslint .",
