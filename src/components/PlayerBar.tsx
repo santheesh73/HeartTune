@@ -479,10 +479,22 @@ export default function PlayerBar() {
                     <SkipForward size={20} fill="currentColor" />
                   </button>
                     <button
-                      className={`icon-btn relative ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
+                      className={`icon-btn repeat-btn ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
                       onClick={toggleRepeat}
-                      title={repeat === 'one' ? 'Repeat One (Loops current song)' : repeat === 'all' ? 'Repeat All (Loops queue)' : 'Enable Repeat'}
-                      aria-label={repeat === 'one' ? 'Repeat One' : repeat === 'all' ? 'Repeat All' : 'Enable Repeat'}
+                      title={
+                        repeat === 'one'
+                          ? 'Repeat: Current track (Click to turn off)'
+                          : repeat === 'all'
+                          ? 'Repeat: Entire queue (Click to repeat current track)'
+                          : 'Repeat: Off (Click to repeat entire queue)'
+                      }
+                      aria-label={
+                        repeat === 'one'
+                          ? 'Repeat current track'
+                          : repeat === 'all'
+                          ? 'Repeat entire queue'
+                          : 'Repeat off'
+                      }
                     >
                       {repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
                       {repeat !== 'off' && <span className="repeat-dot" />}
@@ -832,10 +844,22 @@ export default function PlayerBar() {
                         <SkipForward size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <button
-                        className={`icon-btn control-btn relative ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
+                        className={`icon-btn control-btn repeat-btn ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
                         onClick={toggleRepeat}
-                        title={repeat === 'one' ? 'Repeat One (Loops current song)' : repeat === 'all' ? 'Repeat All (Loops queue)' : 'Enable Repeat'}
-                        aria-label={repeat === 'one' ? 'Repeat One' : repeat === 'all' ? 'Repeat All' : 'Enable Repeat'}
+                        title={
+                          repeat === 'one'
+                            ? 'Repeat: Current track (Click to turn off)'
+                            : repeat === 'all'
+                            ? 'Repeat: Entire queue (Click to repeat current track)'
+                            : 'Repeat: Off (Click to repeat entire queue)'
+                        }
+                        aria-label={
+                          repeat === 'one'
+                            ? 'Repeat current track'
+                            : repeat === 'all'
+                            ? 'Repeat entire queue'
+                            : 'Repeat off'
+                        }
                       >
                         {repeat === 'one' ? (
                           <Repeat1 size={showLyrics ? 20 : 24} />

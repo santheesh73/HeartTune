@@ -1380,12 +1380,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           console.log('[HeartTune LockScreen] Single track queue with repeat: replaying track')
           if (audio) {
             audio.currentTime = 0
-            audio.load()
             setProgress(0)
             progressRef.current = 0
             setIsPlaying(true)
             isPlayingRef.current = true
-            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+            if ('mediaSession' in navigator) {
+              navigator.mediaSession.playbackState = 'playing'
+              if (navigator.mediaSession.setPositionState && Number.isFinite(audio.duration) && audio.duration > 0) {
+                try {
+                  navigator.mediaSession.setPositionState({
+                    duration: audio.duration,
+                    playbackRate: audio.playbackRate || 1,
+                    position: 0,
+                  })
+                } catch {
+                  // Ignore mediaSession position errors
+                }
+              }
+            }
             try {
               const playPromise = audio.play()
               if (playPromise) await playPromise
@@ -1535,6 +1547,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (audio.src !== fast.url) {
               audio.src = fast.url
             }
+            audio.loop = repeatRef.current === 'one'
             audio.currentTime = 0
             audio.load()
 
@@ -1637,7 +1650,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } finally {
       isAdvancingRef.current = false
     }
-  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession, setDuration, setProgress])
+  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession])
 
   // Callbacks
   const togglePlay = useCallback(() => {
@@ -1807,6 +1820,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.muted = false
     audio.volume = typeof volumeRef.current === 'number' && volumeRef.current > 0 ? volumeRef.current : 0.8
     audio.preload = 'auto'
+    audio.loop = repeatRef.current === 'one'
     try {
       // @ts-expect-error - webkit-playsinline for iOS Safari
       audio.playsInline = true
@@ -1917,6 +1931,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       progressRef.current = audio.currentTime
 
       const now = audio.currentTime
+      const durationVal = audio.duration || currentSongRef.current?.duration || 0
+
+      // If repeat is 'one', native audio.loop wraps seamlessly to start without 'ended' event
+      if (repeatRef.current === 'one' && lastPositionUpdateTime > 5 && durationVal > 10 && lastPositionUpdateTime >= durationVal - 2 && now < 2) {
+        console.log('[HeartTune Audio] Native audio.loop completed a cycle')
+        const currentUser = userRef.current
+        const currentTrack = currentSongRef.current
+        if (currentUser?.id && currentTrack) {
+          void fetch('/api/interaction', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: currentUser.id,
+              trackId: currentTrack.id,
+              eventType: 'complete',
+              song: currentTrack,
+            }),
+          }).catch(() => {})
+        }
+      }
       if (Math.abs(now - lastSavedTime) > 3) {
         lastSavedTime = now
         saveQueueStateSafely({
@@ -2005,6 +2039,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           progressRef.current = 0
           setIsPlaying(true)
           isPlayingRef.current = true
+          isExplicitlyPausedRef.current = false
+          if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = 'playing'
+          }
+          updateMediaPositionState()
         }
         return
       } else {

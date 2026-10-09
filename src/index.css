@@ -7633,41 +7633,18 @@ input {
 }
 
 /* ==========================================================================
-   HEARTTUNE — PREMIUM HOME PAGE STYLES & MICRO-INTERACTIONS
+   HEARTTUNE — REPEAT / LOOP CONTROLS
    ========================================================================== */
 
-.home-page {
-  animation: fadeInHome 0.25s ease-out;
+.icon-btn.repeat-btn {
+  position: relative;
 }
 
-@keyframes fadeInHome {
-  from {
-    opacity: 0.9;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.home-hero-glow {
-  background: radial-gradient(
-    circle at 20% 30%,
-    rgba(225, 29, 72, 0.18) 0%,
-    rgba(15, 23, 42, 0) 70%
-  );
-}
-
-@media (max-width: 400px) {
-  .home-page .page-header h1 {
-    font-size: 1.35rem;
-  }
-}
-
-/* Repeat Button Indicator */
-.icon-btn.repeat-one {
-  color: var(--song-accent, var(--red-primary));
+.icon-btn.repeat-btn.active,
+.icon-btn.repeat-btn.repeat-one,
+.control-btn.repeat-btn.active,
+.control-btn.repeat-btn.repeat-one {
+  color: var(--song-accent, var(--red-primary)) !important;
 }
 
 .repeat-dot {
@@ -7678,14 +7655,14 @@ input {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background-color: var(--song-accent, var(--red-primary));
-  box-shadow: 0 0 6px var(--song-accent, rgba(225, 29, 72, 0.6));
+  background-color: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  pointer-events: none;
 }
 
-.control-btn .repeat-dot {
-  bottom: 1px;
-  width: 4px;
-  height: 4px;
+.control-btn.repeat-btn .repeat-dot {
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
 }
-
 

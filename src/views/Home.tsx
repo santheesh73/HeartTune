@@ -1,28 +1,21 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { motion } from 'framer-motion'
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from '../context/LanguageContext'
-import {
-  generateHomeFeedConfigs,
-  clearRecommendationsCache,
-  getTrendingSongs,
-  type HomeFeedConfig,
-} from '../services/recommendationService'
+import { useIsMobile } from '../hooks/useIsMobile'
+
+import { generateHomeFeedConfigs, clearRecommendationsCache, type HomeFeedConfig } from '../services/recommendationService'
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
 import LazySection from '../components/LazySection'
+import LanguageChanger from '../components/LanguageChanger'
 import YourPlaylistsSection from '../components/YourPlaylistsSection'
 import { HomeDeduplicationProvider } from '../context/HomeDeduplicationContext'
-import HomeHeader, { type HomeFilterCategory } from '../components/HomeHeader'
-import HomeQuickAccess from '../components/HomeQuickAccess'
-import HomeHeroSpotlight from '../components/HomeHeroSpotlight'
-import FeaturedArtistsSection from '../components/FeaturedArtistsSection'
-import HomeVibesGrid from '../components/HomeVibesGrid'
 
 export default function Home() {
   const { user } = useAuth()
   const { language } = useLanguage()
-  const [selectedCategory, setSelectedCategory] = useState<HomeFilterCategory>('all')
-
+  const isMobile = useIsMobile()
+  
   const [configs, setConfigs] = useState<HomeFeedConfig[]>(() =>
     generateHomeFeedConfigs(user?.id || null, language)
   )
@@ -53,81 +46,39 @@ export default function Home() {
     }
   }, [language, user?.id])
 
-  // Fetch top trending release for the Discovery Hero Spotlight
-  const { data: trendingSection } = useQuery({
-    queryKey: ['home-trending-spotlight', language],
-    queryFn: () => getTrendingSongs(language),
-    staleTime: 15 * 60 * 1000,
-    gcTime: 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  })
-
-  const spotlightSong = trendingSection?.items?.[0] || null
-  const spotlightQueue = trendingSection?.items || []
-
-  // Filter feed configs based on selected category tab
-  const filteredConfigs = configs.filter((config) => {
-    if (selectedCategory === 'all') return true
-    if (selectedCategory === 'music') {
-      return (
-        config.id === 'continue_listening' ||
-        config.id === 'trending' ||
-        config.id === 'trending_songs' ||
-        config.id === 'based_on_likes_custom' ||
-        config.id === 'discover_weekly' ||
-        config.id === 'trending_for_you'
-      )
-    }
-    if (selectedCategory === 'playlists') {
-      return (
-        config.id.startsWith('playlist_') ||
-        config.id === 'romantic' ||
-        config.id === 'party' ||
-        config.id === 'chill' ||
-        config.id === 'workout'
-      )
-    }
-    if (selectedCategory === 'artists') {
-      return config.id.startsWith('more_')
-    }
-    if (selectedCategory === 'vibes') {
-      return (
-        config.id === 'chill' ||
-        config.id === 'workout' ||
-        config.id === 'party' ||
-        config.id === 'romantic' ||
-        config.id === 'melody' ||
-        config.id === 'mass_kuthu'
-      )
-    }
-    return true
-  })
-
-  // In 'all' view, split feed into upper and lower halves to interleave distinct layouts
-  const upperConfigs = selectedCategory === 'all' ? filteredConfigs.slice(0, 2) : filteredConfigs
-  const lowerConfigs = selectedCategory === 'all' ? filteredConfigs.slice(2) : []
+  const hour = new Date().getHours()
+  const greeting =
+    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const firstName = user?.name?.split(' ')[0]
+  const greetingLine = firstName ? `${greeting}, ${firstName}` : greeting
 
   return (
     <HomeDeduplicationProvider>
       <div className="page home-page pb-20">
-        {/* Contextual Header with greeting, search shortcut & category tabs */}
-        <HomeHeader
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-        />
+        <motion.header
+          className="page-header hero-header flex items-center justify-between gap-4"
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="min-w-0 flex-1">
+            <h1>
+              {greetingLine}{' '}
+              <span role="img" aria-label="waving hand">
+                {'\u{1F44B}'}
+              </span>
+            </h1>
+            <p>Discover music that moves your heart</p>
+          </div>
+          {!isMobile && (
+            <div className="shrink-0 hero-desktop-language-selector">
+              <LanguageChanger />
+            </div>
+          )}
+        </motion.header>
 
-        {/* 1. Quick-Access Personalized Shortcuts (always visible in 'all' view) */}
-        {selectedCategory === 'all' && <HomeQuickAccess />}
-
-        {/* 2. Featured Discovery Hero Spotlight (visible in 'all' and 'music' views) */}
-        {(selectedCategory === 'all' || selectedCategory === 'music') && (
-          <HomeHeroSpotlight song={spotlightSong} queue={spotlightQueue} />
-        )}
-
-        {/* 3. Upper Content Sections (e.g. Continue Listening, Trending Hits) */}
-        <div className="flex flex-col gap-6 sm:gap-7">
-          {upperConfigs.map((config, i) => (
-            <div key={config.id || `section-${i}`} className="flex flex-col gap-6 sm:gap-7">
+        <div className="flex flex-col gap-7 sm:gap-8">
+          {configs.map((config, i) => (
+            <div key={config.id || `section-${i}`} className="flex flex-col gap-7 sm:gap-8">
               <div>
                 <LazySection config={config} index={i} eager={i < 6} />
               </div>
@@ -139,38 +90,8 @@ export default function Home() {
             </div>
           ))}
 
-          {/* Dedicated Playlists tab view */}
-          {selectedCategory === 'playlists' && <YourPlaylistsSection />}
-
-          {/* 4. Distinct Layout: Circular Artist Avatars */}
-          {(selectedCategory === 'all' || selectedCategory === 'artists') && (
-            <FeaturedArtistsSection />
-          )}
-
-          {/* 5. Distinct Layout: Mood & Vibe Discovery Tiles */}
-          {(selectedCategory === 'all' || selectedCategory === 'vibes') && (
-            <HomeVibesGrid />
-          )}
-
-          {/* 6. Lower Content Sections (Discover Weekly, Made for You, Curated Collections) */}
-          {lowerConfigs.map((config, i) => {
-            const actualIndex = i + upperConfigs.length
-            return (
-              <div
-                key={config.id || `lower-section-${actualIndex}`}
-                className="flex flex-col gap-6 sm:gap-7"
-              >
-                <div>
-                  <LazySection config={config} index={actualIndex} eager={actualIndex < 6} />
-                </div>
-              </div>
-            )
-          })}
-
-          {/* 7. Language-specific Album Collections */}
-          {(selectedCategory === 'all' || selectedCategory === 'artists') && language === 'tamil' ? (
-            <TamilArtistAlbums />
-          ) : null}
+          {/* Preserve original language-specific album blocks */}
+          {language === 'tamil' ? <TamilArtistAlbums /> : null}
         </div>
       </div>
     </HomeDeduplicationProvider>
