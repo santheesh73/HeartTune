@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getAlbum, searchAlbums } from '../api/saavn'
 import { useLibrary } from '../context/LibraryContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
-import type { Album } from '../types'
+import type { Album, Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import ArtworkImage from '../components/ArtworkImage'
@@ -126,14 +126,21 @@ export default function AlbumPage() {
     playSong(shuffled[0], shuffled)
   }
 
+  const [albumDownloadProgress, setAlbumDownloadProgress] = useState<{ current: number; total: number } | null>(null)
+
   const handleDownloadAlbum = async () => {
-    if (!songs.length) return
+    if (!songs.length || downloading) return
     setDownloading(true)
     try {
+      const toDownload: Song[] = []
       for (const song of songs) {
         const alreadyDownloaded = await isDownloaded(song.id)
-        if (alreadyDownloaded) continue
-        
+        if (!alreadyDownloaded) toDownload.push(song)
+      }
+
+      for (let i = 0; i < toDownload.length; i++) {
+        const song = toDownload[i]
+        setAlbumDownloadProgress({ current: i + 1, total: toDownload.length })
         try {
           const { url, song: resolvedSong } = await getPlayableAudioUrl(song)
           const response = await fetch(url)
@@ -144,12 +151,11 @@ export default function AlbumPage() {
           console.error(`Failed to download song ${song.id}:`, err)
         }
       }
-      window.alert('Album downloaded successfully!')
     } catch (err) {
       console.error('Album download failed:', err)
-      window.alert('Failed to download album. Please try again.')
     } finally {
       setDownloading(false)
+      setAlbumDownloadProgress(null)
     }
   }
 
@@ -261,13 +267,21 @@ export default function AlbumPage() {
         <button
           className="flex items-center justify-center"
           style={{ 
-            width: '40px', height: '40px', borderRadius: '50%', 
+            width: downloading && albumDownloadProgress ? 'auto' : '40px',
+            padding: downloading && albumDownloadProgress ? '0 12px' : '0',
+            height: '40px', borderRadius: '20px', 
             border: '1px solid rgba(255,255,255,0.2)', 
-            transition: 'all 0.2s', color: 'rgba(255,255,255,0.8)'
+            transition: 'all 0.2s', color: 'rgba(255,255,255,0.8)',
+            gap: '6px'
           }}
           onClick={handleDownloadAlbum}
           disabled={downloading}
-          title="Download Album"
+          title={
+            downloading && albumDownloadProgress
+              ? `Downloading ${albumDownloadProgress.current} of ${albumDownloadProgress.total}`
+              : `Download Album (${songs.length} songs • Est. ~${Math.round(songs.reduce((acc, s) => acc + (s.duration ? s.duration * 0.038 : 7.5), 0))} MB)`
+          }
+          aria-label="Download Album"
           onMouseOver={(e) => {
             e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
           }}
@@ -275,7 +289,18 @@ export default function AlbumPage() {
             e.currentTarget.style.backgroundColor = 'transparent';
           }}
         >
-          {downloading ? <Loader2 size={20} className="spin" /> : <Download size={20} />}
+          {downloading ? (
+            <>
+              <Loader2 size={18} className="spin" />
+              {albumDownloadProgress && (
+                <span style={{ fontSize: '0.78rem', fontWeight: 600 }}>
+                  {albumDownloadProgress.current}/{albumDownloadProgress.total}
+                </span>
+              )}
+            </>
+          ) : (
+            <Download size={20} />
+          )}
         </button>
         
         <button

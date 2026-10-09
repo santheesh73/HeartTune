@@ -18,6 +18,8 @@ import {
   Sparkles,
   X,
   Trash2,
+  ChevronDown,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
@@ -27,6 +29,7 @@ import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
 import { lyricsService } from '../services/lyrics'
 import { smartMixEngine } from '../services/smartmix/smartMixEngine'
+import { detectMoodProfile } from '../services/mood/moodEngine'
 import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
 import { useEffect, useState, useMemo, useCallback, type CSSProperties } from 'react'
@@ -93,6 +96,10 @@ export default function PlayerBar() {
     palette,
     isSmartMixEnabled,
     toggleSmartMix,
+    visualizerMode,
+    cycleVisualizerMode,
+    currentMood,
+    isSmartMoodEnabled,
   } = useExperience()
 
   const [muted, setMuted] = useState(false)
@@ -167,6 +174,7 @@ export default function PlayerBar() {
         void extractSongTheme(nextArt, `${nextSong.id}-${nextSong.name}`)
         void extractArtworkPalette(nextArt, nextSong.id, nextSong.name)
       }
+      void detectMoodProfile(nextSong)
     }
   }, [upcomingQueue])
 
@@ -251,7 +259,7 @@ export default function PlayerBar() {
     return () => {
       cancelled = true
     }
-  }, [currentSong?.id, image, fullscreenImage])
+  }, [currentSong, image, fullscreenImage])
 
   if (!currentSong) return null
   const liked = isLiked(currentSong.id)
@@ -265,10 +273,10 @@ export default function PlayerBar() {
 
   const toggleMute = () => {
     if (muted) {
-      setVolume(prevVolume)
+      setVolume(prevVolume > 0 ? prevVolume : 0.8)
       setMuted(false)
     } else {
-      setPrevVolume(volume)
+      setPrevVolume(volume > 0 ? volume : 0.8)
       setVolume(0)
       setMuted(true)
     }
@@ -600,51 +608,93 @@ export default function PlayerBar() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             >
               <div className="player-fullscreen-bg" aria-hidden="true">
-                <DynamicPlayerBackground song={currentSong} artworkUrl={fullscreenImage || image} />
+                <DynamicPlayerBackground song={currentSong} artworkUrl={fullscreenImage || image} dimmed={showLyrics} />
               </div>
 
               <div className="player-fullscreen-content-wrapper w-full flex flex-col justify-between">
-                <div className="player-fullscreen-topbar">
-                  <button
-                    className="icon-btn fullscreen-minimize-btn"
-                    onClick={() => {
-                      setExpanded(false)
-                      setShowFullscreenQueue(false)
-                      setSheetExpanded(false)
-                    }}
-                    title="Minimize player"
-                    aria-label="Minimize player"
-                  >
-                    <Minimize2 size={24} color="white" />
-                  </button>
-                  <div className="player-fullscreen-header-text">
-                    <p className="kicker">Playing From:</p>
-                    <p className="context">{currentSong.album?.name || 'HeartTune'}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
+                {showLyrics ? (
+                  <div className="player-fullscreen-topbar player-fullscreen-topbar-lyrics">
                     <button
-                      className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
-                      onClick={() => setShowLyrics((v) => !v)}
-                      title={showLyrics ? 'Close lyrics' : 'View lyrics'}
-                      aria-label={showLyrics ? 'Close lyrics' : 'View lyrics'}
+                      className="icon-btn fullscreen-minimize-btn"
+                      onClick={() => setShowLyrics(false)}
+                      title="Back to Now Playing"
+                      aria-label="Back to Now Playing"
                     >
-                      <Mic2 size={22} color={showLyrics ? 'var(--song-accent-light, #ff446c)' : 'white'} />
+                      <ChevronDown size={24} color="white" />
                     </button>
-                    <button
-                      className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
-                      onClick={() => setShowFullscreenQueue((v) => !v)}
-                      title={showFullscreenQueue ? 'Close queue' : 'View queue'}
-                      aria-label={showFullscreenQueue ? 'Close queue' : 'View queue'}
-                    >
-                      <ListMusic size={22} color="white" />
-                      {upcomingQueue.length > 0 && (
-                        <span className="fullscreen-queue-badge">{upcomingQueue.length}</span>
-                      )}
-                    </button>
+                    <div className="player-fullscreen-header-text player-lyrics-header-text">
+                      <p className="lyrics-header-title">{currentSong.name}</p>
+                      <p className="lyrics-header-artist">{getArtistNames(currentSong)}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        className="icon-btn fullscreen-lyrics-btn active"
+                        onClick={() => setShowLyrics(false)}
+                        title="Show album artwork"
+                        aria-label="Show album artwork"
+                      >
+                        <ImageIcon size={20} color="var(--song-accent-light, #ff446c)" />
+                      </button>
+                      <button
+                        className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
+                        onClick={() => setShowFullscreenQueue((v) => !v)}
+                        title={showFullscreenQueue ? 'Close queue' : 'View queue'}
+                        aria-label={showFullscreenQueue ? 'Close queue' : 'View queue'}
+                      >
+                        <ListMusic size={20} color="white" />
+                        {upcomingQueue.length > 0 && (
+                          <span className="fullscreen-queue-badge">{upcomingQueue.length}</span>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="player-fullscreen-topbar">
+                    <button
+                      className="icon-btn fullscreen-minimize-btn"
+                      onClick={() => {
+                        setExpanded(false)
+                        setShowFullscreenQueue(false)
+                        setSheetExpanded(false)
+                      }}
+                      title="Minimize player"
+                      aria-label="Minimize player"
+                    >
+                      <Minimize2 size={24} color="white" />
+                    </button>
+                    <div className="player-fullscreen-header-text">
+                      <p className="kicker">Playing From:</p>
+                      <p className="context">{currentSong.album?.name || 'HeartTune'}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
+                        onClick={() => setShowLyrics((v) => !v)}
+                        title={showLyrics ? 'Close lyrics' : 'View lyrics'}
+                        aria-label={showLyrics ? 'Close lyrics' : 'View lyrics'}
+                      >
+                        <Mic2 size={22} color={showLyrics ? 'var(--song-accent-light, #ff446c)' : 'white'} />
+                      </button>
+                      <button
+                        className={`icon-btn fullscreen-queue-btn ${showFullscreenQueue ? 'active' : ''}`}
+                        onClick={() => setShowFullscreenQueue((v) => !v)}
+                        title={showFullscreenQueue ? 'Close queue' : 'View queue'}
+                        aria-label={showFullscreenQueue ? 'Close queue' : 'View queue'}
+                      >
+                        <ListMusic size={22} color="white" />
+                        {upcomingQueue.length > 0 && (
+                          <span className="fullscreen-queue-badge">{upcomingQueue.length}</span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                <div className="player-fullscreen-main w-full flex flex-col flex-1 min-h-0">
+                <div
+                  className={`player-fullscreen-main w-full flex flex-col flex-1 min-h-0 mx-auto ${
+                    showLyrics ? 'player-fullscreen-main-lyrics max-w-[820px]' : 'max-w-[540px]'
+                  }`}
+                >
                   {showLyrics ? (
                     <div className="player-fullscreen-stage !p-0 !overflow-hidden flex-1 min-h-0 w-full flex flex-col">
                       <LyricsPanel isOpen={showLyrics} onClose={() => setShowLyrics(false)} />
@@ -674,20 +724,16 @@ export default function PlayerBar() {
                       <div className="player-fullscreen-info-row">
                         <div className="player-fullscreen-middle-info">
                           <h2 className="title">{currentSong.name}</h2>
-                          <p className="artist">{getArtistNames(currentSong)}</p>
+                          <div className="player-fullscreen-subtitle-row flex items-center gap-2 mt-1 w-full min-w-0">
+                            <p className="artist truncate min-w-0 flex-1">{getArtistNames(currentSong)}</p>
+                            {currentMood && isSmartMoodEnabled && (
+                              <span className="player-fullscreen-mood-pill shrink-0">
+                                {currentMood.atmosphere} • {currentMood.mood}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="player-fullscreen-actions">
-                          <button
-                            className={`icon-btn fullscreen-lyrics-btn ${showLyrics ? 'active' : ''}`}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setShowLyrics((v) => !v)
-                            }}
-                            title="Lyrics"
-                            aria-label="Lyrics"
-                          >
-                            <Mic2 size={24} />
-                          </button>
                           <button
                             className={`icon-btn fullscreen-download-btn ${
                               isAppDownloaded
@@ -713,9 +759,9 @@ export default function PlayerBar() {
                             aria-label={`Download options for ${currentSong.name}`}
                           >
                             {isCurrentSongDownloading ? (
-                              <Loader2 size={24} className="spin" />
+                              <Loader2 size={20} className="spin" />
                             ) : (
-                              <Download size={24} />
+                              <Download size={20} />
                             )}
                           </button>
                           <button
@@ -724,14 +770,15 @@ export default function PlayerBar() {
                             title={liked ? 'Remove from liked' : 'Like song'}
                             aria-label={liked ? 'Remove from liked' : 'Like song'}
                           >
-                            <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+                            <Heart size={20} fill={liked ? 'currentColor' : 'none'} />
                           </button>
+                          {/* fullscreen-visualizer-btn removed per user request */}
                         </div>
                       </div>
                     </>
                   )}
 
-                  <div className="player-fullscreen-bottom">
+                  <div className={`player-fullscreen-bottom ${showLyrics ? 'player-fullscreen-bottom-lyrics' : ''}`}>
 
                     <div className="player-fullscreen-progress">
                       <div className="player-fullscreen-progress-row">
@@ -750,18 +797,20 @@ export default function PlayerBar() {
                         </div>
                         <span className="time">{formatDuration(totalDuration)}</span>
                       </div>
-                      <div className="player-fullscreen-times" aria-hidden="true">
-                        <span className="time">{formatDuration(progress)}</span>
-                        <span className="time">{formatDuration(totalDuration)}</span>
-                      </div>
+                      {!showLyrics && (
+                        <div className="player-fullscreen-times" aria-hidden="true">
+                          <span className="time">{formatDuration(progress)}</span>
+                          <span className="time">{formatDuration(totalDuration)}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="player-fullscreen-controls">
                       <button className={`icon-btn control-btn ${shuffle ? 'active' : ''}`} onClick={toggleShuffle}>
-                        <Shuffle size={24} />
+                        <Shuffle size={showLyrics ? 20 : 24} />
                       </button>
                       <button className="icon-btn control-btn" onClick={playPrev}>
-                        <SkipBack size={30} fill="white" color="white" />
+                        <SkipBack size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <motion.button
                         className="play-btn-circle"
@@ -770,16 +819,16 @@ export default function PlayerBar() {
                         whileTap={{ scale: 0.96 }}
                       >
                         {isPlaying ? (
-                          <Pause size={34} fill="currentColor" color="currentColor" />
+                          <Pause size={showLyrics ? 28 : 34} fill="currentColor" color="currentColor" />
                         ) : (
-                          <Play size={34} fill="currentColor" color="currentColor" />
+                          <Play size={showLyrics ? 28 : 34} fill="currentColor" color="currentColor" />
                         )}
                       </motion.button>
                       <button className="icon-btn control-btn" onClick={playNext}>
-                        <SkipForward size={30} fill="white" color="white" />
+                        <SkipForward size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <button className={`icon-btn control-btn ${repeat !== 'off' ? 'active' : ''}`} onClick={toggleRepeat}>
-                        <Repeat size={24} />
+                        <Repeat size={showLyrics ? 20 : 24} />
                       </button>
                     </div>
                   </div>
@@ -857,10 +906,10 @@ export default function PlayerBar() {
                       >
                         <div className="fullscreen-queue-header-row">
                           <div className="fullscreen-queue-header-left">
-                            <div className="flex items-center gap-2">
-                              <ListMusic size={20} className="fullscreen-queue-header-icon" />
+                            <div className="fullscreen-queue-title-row flex items-center gap-2 min-w-0">
+                              <ListMusic size={20} className="fullscreen-queue-header-icon shrink-0" />
                               <h3 className="fullscreen-queue-title">Queue</h3>
-                              <span className="fullscreen-queue-pill-count">
+                              <span className="fullscreen-queue-pill-count shrink-0">
                                 {upcomingQueue.length} {upcomingQueue.length === 1 ? 'song' : 'songs'}
                               </span>
                             </div>
@@ -876,7 +925,7 @@ export default function PlayerBar() {
                               title={isSmartMixEnabled ? 'Smart Mix: Active (Continues the vibe)' : 'Smart Mix: Off'}
                             >
                               <Sparkles size={14} />
-                              <span>Smart Mix</span>
+                              <span className="fullscreen-queue-smartmix-text">Smart Mix</span>
                             </button>
                             {upcomingQueue.length > 0 && (
                               <button
@@ -886,7 +935,7 @@ export default function PlayerBar() {
                                 title="Shuffle queue"
                               >
                                 <Shuffle size={14} />
-                                <span>Shuffle</span>
+                                <span className="fullscreen-queue-btn-text-optional">Shuffle</span>
                               </button>
                             )}
                             {upcomingQueue.length > 0 && (
@@ -897,7 +946,7 @@ export default function PlayerBar() {
                                 title="Clear queue"
                               >
                                 <Trash2 size={14} />
-                                <span>Clear</span>
+                                <span className="fullscreen-queue-btn-text-optional">Clear</span>
                               </button>
                             )}
                             <button

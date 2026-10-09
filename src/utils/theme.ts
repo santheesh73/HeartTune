@@ -110,32 +110,32 @@ export function buildThemeFromHsl(
   secondaryH?: number
 ): SongTheme {
   const targetS = clamp(s * 1.25, 0.65, 0.98)
-  const targetL = clamp(l, 0.48, 0.62)
+  const targetL = clamp(l, 0.50, 0.66)
 
   const [accR, accG, accB] = hslToRgb(h, targetS, targetL)
-  const [lightR, lightG, lightB] = hslToRgb(h, targetS, clamp(targetL + 0.1, 0, 0.82))
-  const [darkR, darkG, darkB] = hslToRgb(h, targetS, clamp(targetL - 0.12, 0.18, 1))
+  const [lightR, lightG, lightB] = hslToRgb(h, targetS, clamp(targetL + 0.12, 0, 0.85))
+  const [darkR, darkG, darkB] = hslToRgb(h, targetS, clamp(targetL - 0.10, 0.22, 1))
 
   const secHue = secondaryH !== undefined ? secondaryH : (h + 32) % 360
-  const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.9, 0.55, 0.95), targetL)
+  const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.92, 0.58, 0.96), targetL)
 
-  // Surface dark colors: deep tinted dark tones rather than washed-out black
-  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.4, 0.09)
-  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.28, 0.05)
-  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.45, 0.14)
+  // Surface colors: luminous tinted dark tones rather than pitch black
+  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.35, 0.13)
+  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.25, 0.08)
+  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.40, 0.18)
 
   return {
     accent: toRgbString(accR, accG, accB),
     accentLight: toRgbString(lightR, lightG, lightB),
     accentDark: toRgbString(darkR, darkG, darkB),
-    accentSoft: toRgbaString(accR, accG, accB, 0.18),
-    accentGlow: toRgbaString(accR, accG, accB, 0.44),
+    accentSoft: toRgbaString(accR, accG, accB, 0.28),
+    accentGlow: toRgbaString(accR, accG, accB, 0.52),
     accentContrast: targetL > 0.72 ? '#0b0b0e' : '#ffffff',
     secondary: toRgbString(secR, secG, secB),
-    secondaryGlow: toRgbaString(secR, secG, secB, 0.35),
+    secondaryGlow: toRgbaString(secR, secG, secB, 0.42),
     surface: toRgbString(surfR, surfG, surfB),
     surfaceStrong: toRgbString(surfStrongR, surfStrongG, surfStrongB),
-    surfaceSoft: toRgbaString(surfSoftR, surfSoftG, surfSoftB, 0.55),
+    surfaceSoft: toRgbaString(surfSoftR, surfSoftG, surfSoftB, 0.65),
   }
 }
 

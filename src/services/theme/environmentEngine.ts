@@ -142,8 +142,8 @@ class EnvironmentEngine {
   private targetPalette: PlayerPalette = DEFAULT_HEARTTUNE_PALETTE
   private animationFrameId: number | null = null
   private transitionStartTime = 0
-  private transitionDuration = 750 // transitionDuration = 750 baseline musical morphing duration
-  private fastDuration = 220 // Fast 220ms responsive track morphing
+  private transitionDuration = 750 // 750ms musical morphing duration (500-1200ms target)
+  private currentTransitionId = 0
   private listeners = new Set<(palette: PlayerPalette) => void>()
 
   getCurrentPalette(): PlayerPalette {
@@ -172,7 +172,13 @@ class EnvironmentEngine {
    * Triggers a smooth morphing transition to a new song's palette
    */
   async transitionToArtwork(artworkUrl: string, trackId: string): Promise<PlayerPalette> {
+    const transitionId = ++this.currentTransitionId
     const nextPalette = await extractArtworkPalette(artworkUrl, trackId)
+
+    // Stale check: if another track transition was requested while extracting palette, drop stale result
+    if (transitionId !== this.currentTransitionId) {
+      return this.currentPalette
+    }
 
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId)
@@ -183,8 +189,12 @@ class EnvironmentEngine {
     this.transitionStartTime = performance.now()
 
     const step = (now: number) => {
+      if (transitionId !== this.currentTransitionId) {
+        return
+      }
+
       const elapsed = now - this.transitionStartTime
-      const progress = Math.min(1, elapsed / this.fastDuration)
+      const progress = Math.min(1, elapsed / this.transitionDuration)
 
       // Cubic ease-in-out curve
       const eased =

@@ -407,9 +407,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-  }, [currentSong?.id, queue, queueIndex])
+  }, [currentSong?.id, currentSong?.image, queue, queueIndex])
 
   const [volume, setVolumeState] = useState(0.8)
+  const volumeRef = useRef(volume)
+  useEffect(() => {
+    volumeRef.current = volume
+  }, [volume])
   const [shuffle, setShuffle] = useState(initialState?.shuffle || false)
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>(initialState?.repeat || 'off')
   const [isPlayerExpanded, setIsPlayerExpanded] = useState(false)
@@ -494,7 +498,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const updateDuration = useCallback((audio: HTMLAudioElement, song: Song | null) => {
     setDuration(getSongDuration(song, audio.duration))
-  }, [])
+  }, [setDuration])
 
   const updateMediaSession = useCallback((song: Song | null) => {
     if ('mediaSession' in navigator && song) {
@@ -977,6 +981,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
 
           isExplicitlyPausedRef.current = false
+          audio.muted = false
+          if (audio.volume === 0 && volumeRef.current > 0) {
+            audio.volume = volumeRef.current
+          }
           console.log('[Player] play() started')
           audioAnalysisService.connect(audio)
           void audioAnalysisService.resume()
@@ -1160,6 +1168,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         isExplicitlyPausedRef.current = false
+        audio.muted = false
+        if (audio.volume === 0 && volumeRef.current > 0) {
+          audio.volume = volumeRef.current
+        }
         audioAnalysisService.connect(audio)
         void audioAnalysisService.resume()
         smartMixEngine.recordTrackPlayed(resolvedSong.id)
@@ -1248,7 +1260,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return false
       }
     },
-    [updateDuration, updateMediaSession]
+    [updateDuration, updateMediaSession, setDuration, setProgress]
   )
 
   const playSmartAutoplay = useCallback(async (): Promise<boolean> => {
@@ -1604,7 +1616,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } finally {
       isAdvancingRef.current = false
     }
-  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession])
+  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession, setDuration, setProgress])
 
   // Callbacks
   const togglePlay = useCallback(() => {
@@ -1617,6 +1629,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.pause()
     } else {
       isExplicitlyPausedRef.current = false
+      audio.muted = false
+      if (audio.volume === 0 && volumeRef.current > 0) {
+        audio.volume = volumeRef.current
+      }
       if (!audio.src || audio.src === window.location.href) {
         void loadAndPlay(currentSong, true)
       } else {
@@ -1674,7 +1690,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-  }, [])
+  }, [setProgress])
 
   // Assign functions to stable refs for Media Session handlers and callbacks
   useEffect(() => {
@@ -1766,7 +1782,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const audio = audioRef.current
     if (!audio) return
 
-    // Ensure playsinline and preload attributes are set
+    // Ensure audio starts unmuted with active volume and preload
+    audio.muted = false
+    audio.volume = typeof volumeRef.current === 'number' && volumeRef.current > 0 ? volumeRef.current : 0.8
     audio.preload = 'auto'
     try {
       // @ts-expect-error - webkit-playsinline for iOS Safari
@@ -1811,6 +1829,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     const onPlayEvent = () => {
       isExplicitlyPausedRef.current = false
+      if (audio) {
+        audio.muted = false
+        if (audio.volume === 0 && volumeRef.current > 0) {
+          audio.volume = volumeRef.current
+        }
+      }
       setIsPlaying(true)
       isPlayingRef.current = true
       if (audio) {
@@ -2023,7 +2047,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         activeFetchAbortControllerRef.current = null
       }
     }
-  }, [])
+  }, [setDuration, setProgress])
 
   // Volume synchronization
   useEffect(() => {
@@ -2258,7 +2282,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const setVolume = useCallback((v: number) => {
     setVolumeState(v)
-    if (audioRef.current) audioRef.current.volume = v
+    if (audioRef.current) {
+      audioRef.current.volume = v
+      audioRef.current.muted = v === 0
+    }
   }, [])
 
   const toggleShuffle = useCallback(() => {

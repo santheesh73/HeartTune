@@ -32,6 +32,8 @@ import {
   saveAudioBlobToDevice,
 } from '../services/downloadManager'
 
+export type DownloadPackageType = 'audio_only' | 'audio_lyrics' | 'full'
+
 interface LibraryContextType {
   likedSongs: Song[]
   likedSongsLoading: boolean
@@ -52,7 +54,7 @@ interface LibraryContextType {
   isDownloadedInsideApp: (id: string) => boolean
   isDownloadedLocally: (id: string) => boolean
   downloadSong: (song: Song) => Promise<void>
-  downloadInsideApp: (song: Song) => Promise<void>
+  downloadInsideApp: (song: Song, packageType?: DownloadPackageType) => Promise<void>
   downloadToDevice: (song: Song) => Promise<void>
   cancelDownload: (id: string, destination?: DownloadDestination) => void
   removeDownloaded: (id: string) => Promise<void>
@@ -278,7 +280,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const downloadInsideApp = useCallback(
-    async (song: Song) => {
+    async (song: Song, packageType: DownloadPackageType = 'full') => {
       if (downloadingAppIds.has(song.id) || downloadedIds.has(song.id)) return
 
       const controller = new AbortController()
@@ -300,56 +302,59 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
         if (controller.signal.aborted) return
 
-        // Fetch artwork and lyrics
-        const artworkUrl = getArtworkUrl(resolved.image, '500x500')
+        // 1. Fetch artwork only if requested in package (Audio + artwork + lyrics)
         let artworkBlob: Blob | undefined
-        if (artworkUrl && artworkUrl !== FALLBACK_ARTWORK_URL && !controller.signal.aborted) {
-          const fetchUrls = [
-            artworkUrl,
-            mirrorArtworkUrl(artworkUrl, '500x500'),
-            `/api/artwork?url=${encodeURIComponent(artworkUrl)}`,
-          ].filter(Boolean)
+        if (packageType === 'full') {
+          const artworkUrl = getArtworkUrl(resolved.image, '500x500')
+          if (artworkUrl && artworkUrl !== FALLBACK_ARTWORK_URL && !controller.signal.aborted) {
+            const fetchUrls = [
+              artworkUrl,
+              mirrorArtworkUrl(artworkUrl, '500x500'),
+              `/api/artwork?url=${encodeURIComponent(artworkUrl)}`,
+            ].filter(Boolean)
 
-          for (const candidate of fetchUrls) {
-            if (controller.signal.aborted) break
-            try {
-              const artRes = await fetch(candidate, { signal: controller.signal })
-              if (artRes.ok) {
-                const b = await artRes.blob()
-                if (b && b.size > 0) {
-                  artworkBlob = b
-                  try {
-                    const imgCache = await window.caches.open('hearttune-images-v3')
-                    const cachedUrls = new Set([artworkUrl, candidate])
-                    for (const s of ['500x500', '150x150', '50x50']) {
-                      const r = resizeArtworkUrl(artworkUrl, s)
-                      if (r) cachedUrls.add(r)
-                    }
-                    for (const cUrl of cachedUrls) {
-                      await imgCache.put(
-                        cUrl,
-                        new Response(artworkBlob.slice(), {
-                          headers: { 'Content-Type': artworkBlob.type || 'image/jpeg' },
-                        })
-                      )
-                    }
-                  } catch (err) {
-                    console.warn('Failed to cache artwork in window caches', err)
-                  }
-                  break
-                }
-              }
-            } catch (err) {
+            for (const candidate of fetchUrls) {
               if (controller.signal.aborted) break
-              console.warn('Failed to fetch artwork blob candidate during download', candidate, err)
+              try {
+                const artRes = await fetch(candidate, { signal: controller.signal })
+                if (artRes.ok) {
+                  const b = await artRes.blob()
+                  if (b && b.size > 0) {
+                    artworkBlob = b
+                    try {
+                      const imgCache = await window.caches.open('hearttune-images-v3')
+                      const cachedUrls = new Set([artworkUrl, candidate])
+                      for (const s of ['500x500', '150x150', '50x50']) {
+                        const r = resizeArtworkUrl(artworkUrl, s)
+                        if (r) cachedUrls.add(r)
+                      }
+                      for (const cUrl of cachedUrls) {
+                        await imgCache.put(
+                          cUrl,
+                          new Response(artworkBlob.slice(), {
+                            headers: { 'Content-Type': artworkBlob.type || 'image/jpeg' },
+                          })
+                        )
+                      }
+                    } catch (err) {
+                      console.warn('Failed to cache artwork in window caches', err)
+                    }
+                    break
+                  }
+                }
+              } catch (err) {
+                if (controller.signal.aborted) break
+                console.warn('Failed to fetch artwork blob candidate during download', candidate, err)
+              }
             }
           }
         }
 
         if (controller.signal.aborted) return
 
+        // 2. Fetch lyrics if package is 'audio_lyrics' or 'full'
         let lyrics: LyricsData | null = null
-        if (!controller.signal.aborted) {
+        if (packageType !== 'audio_only' && !controller.signal.aborted) {
           try {
             const normLyrics = await lyricsService.getLyricsForSong(resolved, { signal: controller.signal })
             if (normLyrics) {

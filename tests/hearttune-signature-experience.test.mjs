@@ -269,18 +269,23 @@ test('Player Integration: connects visualizer, environment morphing, and smart m
   assert.ok(playerBarSource.includes('useExperience()'), 'PlayerBar consumes Smart Mix controls from ExperienceContext')
 })
 
-test('Visualizer Modes: supports wave, aurora, and bars rendering with interactive toggle', () => {
-  // Re-read files to ensure fresh content
+test('Visualizer Modes: supports all 6 interchangeable modes (Wave, Aurora, Particles, Spectrum, Pulse, Minimal)', () => {
   const freshVisualizerSource = fs.readFileSync(path.join(ROOT, 'src/components/HearttuneWaveVisualizer.tsx'), 'utf8')
   const freshExperienceSource = fs.readFileSync(path.join(ROOT, 'src/context/ExperienceContext.tsx'), 'utf8')
   const freshPlayerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
 
   assert.ok(freshVisualizerSource.includes("mode === 'aurora'"), 'Visualizer handles aurora mode')
-  assert.ok(freshVisualizerSource.includes("mode === 'bars'"), 'Visualizer handles spectrum bars mode')
+  assert.ok(freshVisualizerSource.includes("mode === 'particles'"), 'Visualizer handles particles mode')
+  assert.ok(freshVisualizerSource.includes("mode === 'pulse'"), 'Visualizer handles pulse mode')
+  assert.ok(freshVisualizerSource.includes("mode === 'minimal'"), 'Visualizer handles minimal mode')
+  assert.ok(freshVisualizerSource.includes("s.mode === 'bars' || s.mode === 'spectrum'"), 'Visualizer handles spectrum/bars mode')
   assert.ok(freshVisualizerSource.includes('renderAuroraMode('), 'Implements renderAuroraMode')
+  assert.ok(freshVisualizerSource.includes('renderParticlesMode('), 'Implements renderParticlesMode')
+  assert.ok(freshVisualizerSource.includes('renderPulseMode('), 'Implements renderPulseMode')
+  assert.ok(freshVisualizerSource.includes('renderMinimalMode('), 'Implements renderMinimalMode')
   assert.ok(freshVisualizerSource.includes('renderBarsMode('), 'Implements renderBarsMode')
   assert.ok(freshExperienceSource.includes('cycleVisualizerMode'), 'ExperienceContext provides cycleVisualizerMode')
-  assert.ok(freshPlayerBarSource.includes('fullscreen-lyrics-btn'), 'PlayerBar includes fullscreen-lyrics-btn button')
+  assert.ok(freshPlayerBarSource.includes('fullscreen-visualizer-btn'), 'PlayerBar includes fullscreen-visualizer-btn button')
 })
 
 test('Color Environment: PlayerBar themedStyle dynamically binds to song theme and ExperienceContext palette', () => {
@@ -302,7 +307,7 @@ test('Color Environment: PlayerBar themedStyle dynamically binds to song theme a
   )
 })
 
-test('Smart Mix: Continue the Vibe manual queue action and duplicate penalty', () => {
+test('Smart Mix: Continue the Vibe manual queue action, duplicate penalty and offline fallback', () => {
   const freshPlayerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
   const freshSmartMixSource = fs.readFileSync(path.join(ROOT, 'src/services/smartmix/smartMixEngine.ts'), 'utf8')
 
@@ -310,4 +315,43 @@ test('Smart Mix: Continue the Vibe manual queue action and duplicate penalty', (
   assert.ok(freshPlayerBarSource.includes('Continue the Vibe'), 'PlayerBar exposes Continue the Vibe button')
   assert.ok(freshSmartMixSource.includes('Duplicate song penalty'), 'SmartMix penalizes duplicate songs')
   assert.ok(freshSmartMixSource.includes('Vibe discovery bonus'), 'SmartMix awards discovery bonus for variety')
+  assert.ok(freshSmartMixSource.includes('offlineRepository.getDownloadedSongs()'), 'SmartMix falls back to local downloaded songs when offline')
+})
+
+test('Artwork Transition: 2-layer crossfade stack and transition versioning in SongArtwork', () => {
+  const artworkSource = fs.readFileSync(path.join(ROOT, 'src/components/SongArtwork.tsx'), 'utf8')
+  assert.ok(artworkSource.includes('transitionVersionRef'), 'SongArtwork uses transition versioning to cancel stale transitions')
+  assert.ok(artworkSource.includes('previousTrack'), 'SongArtwork maintains previous artwork layer')
+  assert.ok(artworkSource.includes('isCrossfading'), 'SongArtwork coordinates crossfade opacity state')
+  assert.ok(artworkSource.includes('opacity 700ms'), 'SongArtwork uses 700ms perceptual crossfade duration')
+})
+
+test('Intelligent Downloads: supports Audio only, Audio + lyrics, and Audio + artwork + lyrics packages', () => {
+  const libraryContextSource = fs.readFileSync(path.join(ROOT, 'src/context/LibraryContext.tsx'), 'utf8')
+  const downloadModalSource = fs.readFileSync(path.join(ROOT, 'src/components/DownloadDestinationModal.tsx'), 'utf8')
+
+  assert.ok(libraryContextSource.includes("DownloadPackageType = 'audio_only' | 'audio_lyrics' | 'full'"), 'Exports DownloadPackageType union')
+  assert.ok(downloadModalSource.includes('selectedPackage'), 'DownloadDestinationModal maintains selectedPackage state')
+  assert.ok(downloadModalSource.includes('audio_only'), 'DownloadDestinationModal exposes audio_only option')
+  assert.ok(downloadModalSource.includes('audio_lyrics'), 'DownloadDestinationModal exposes audio_lyrics option')
+  assert.ok(downloadModalSource.includes('full'), 'DownloadDestinationModal exposes full package option')
+})
+
+test('Playlist & Album Downloads: provides storage estimation and progress indicators', () => {
+  const playlistSource = fs.readFileSync(path.join(ROOT, 'src/views/PlaylistDetail.tsx'), 'utf8')
+  const albumSource = fs.readFileSync(path.join(ROOT, 'src/views/Album.tsx'), 'utf8')
+
+  assert.ok(playlistSource.includes('handleDownloadPlaylist'), 'PlaylistDetail implements handleDownloadPlaylist')
+  assert.ok(playlistSource.includes('estimatedStorageMb'), 'PlaylistDetail calculates storage estimate')
+  assert.ok(playlistSource.includes('playlistDownloadProgress'), 'PlaylistDetail tracks sequential progress')
+  assert.ok(albumSource.includes('albumDownloadProgress'), 'Album page tracks download progress')
+  assert.ok(albumSource.includes('songs.reduce'), 'Album page calculates duration-based storage estimate')
+})
+
+test('Beautiful Offline Mode: Library view presents non-error Offline Sanctuary with local stats', () => {
+  const librarySource = fs.readFileSync(path.join(ROOT, 'src/views/Library.tsx'), 'utf8')
+  assert.ok(librarySource.includes('isOffline'), 'Library tracks online/offline connectivity')
+  assert.ok(librarySource.includes('Offline Mode Active'), 'Presents clean offline mode indicator')
+  assert.ok(librarySource.includes('Your Offline Sanctuary'), 'Presents empowered offline sanctuary instead of error page')
+  assert.ok(librarySource.includes('downloadCount'), 'Displays downloaded songs counter in offline banner')
 })

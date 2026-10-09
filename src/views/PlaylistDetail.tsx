@@ -4,12 +4,13 @@ import { getCuratedPlaylist, getGenericSections } from '../services/recommendati
 import { getPlaylist } from '../api/saavn'
 import { useLanguage } from '../context/LanguageContext'
 import { motion } from 'framer-motion'
-import { ArrowLeft, ListMusic, Play, Trash2, Edit2, Shuffle, FolderPlus } from 'lucide-react'
+import { ArrowLeft, ListMusic, Play, Trash2, Edit2, Shuffle, FolderPlus, Download, Loader2, Check } from 'lucide-react'
 import SongRow from '../components/SongRow'
 import ShareButton from '../components/ShareButton'
 import { useAuth } from '../hooks/useAuth'
 import { usePlaylists } from '../hooks/usePlaylists'
 import { usePlayer } from '../context/PlayerContext'
+import { useLibrary } from '../context/LibraryContext'
 import type { UserPlaylist } from '../types'
 import { formatDuration } from '../utils/format'
 import PlaylistModal from '../components/PlaylistModal'
@@ -28,6 +29,7 @@ export default function PlaylistDetail() {
   const { language } = useLanguage()
   const { playSong } = usePlayer()
   const { loadPlaylist, removeSongFromPlaylist, deletePlaylist } = usePlaylists()
+  const { downloadInsideApp, isDownloadedInsideApp } = useLibrary()
 
   const cacheKey = `${id}:${language}`
   const initialCached = playlistDetailCache.get(cacheKey) || null
@@ -37,6 +39,8 @@ export default function PlaylistDetail() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
+  const [isDownloadingPlaylist, setIsDownloadingPlaylist] = useState(false)
+  const [playlistDownloadProgress, setPlaylistDownloadProgress] = useState<{ current: number; total: number } | null>(null)
 
   const setAndCachePlaylist = useCallback((data: UserPlaylist | null) => {
     setPlaylist(data)
@@ -212,6 +216,28 @@ export default function PlaylistDetail() {
     playSong(shuffled[0], shuffled)
   }
 
+  const estimatedStorageMb = Math.round(
+    songs.reduce((acc, s) => acc + (s.duration ? s.duration * 0.038 : 7.5), 0)
+  )
+  const isAllDownloaded = songs.length > 0 && songs.every((s) => isDownloadedInsideApp(s.id))
+
+  const handleDownloadPlaylist = async () => {
+    if (isDownloadingPlaylist || !songs.length) return
+    setIsDownloadingPlaylist(true)
+    try {
+      const toDownload = songs.filter((s) => !isDownloadedInsideApp(s.id))
+      for (let i = 0; i < toDownload.length; i++) {
+        setPlaylistDownloadProgress({ current: i + 1, total: toDownload.length })
+        await downloadInsideApp(toDownload[i])
+      }
+    } catch (err) {
+      console.error('Playlist download failed:', err)
+    } finally {
+      setIsDownloadingPlaylist(false)
+      setPlaylistDownloadProgress(null)
+    }
+  }
+
   if (loading) {
     return (
       <div className="page">
@@ -335,6 +361,38 @@ export default function PlaylistDetail() {
                 <span className="playlist-btn-text">Save to Playlist</span>
               </motion.button>
             )}
+            <motion.button
+              className="play-all-btn large flex items-center justify-center gap-2 !bg-white/10 !text-white hover:!bg-white/20"
+              onClick={handleDownloadPlaylist}
+              disabled={isDownloadingPlaylist}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              title={`Download playlist (${songs.length} songs • Est. ~${estimatedStorageMb} MB)`}
+              aria-label="Download playlist"
+            >
+              {isDownloadingPlaylist ? (
+                <>
+                  <Loader2 size={18} className="spin" />
+                  <span className="playlist-btn-text">
+                    {playlistDownloadProgress
+                      ? `${playlistDownloadProgress.current}/${playlistDownloadProgress.total}`
+                      : 'Downloading...'}
+                  </span>
+                </>
+              ) : isAllDownloaded ? (
+                <>
+                  <Check size={18} className="text-emerald-400" />
+                  <span className="playlist-btn-text text-emerald-400">Downloaded</span>
+                </>
+              ) : (
+                <>
+                  <Download size={18} />
+                  <span className="playlist-btn-text">
+                    Download (~{estimatedStorageMb} MB)
+                  </span>
+                </>
+              )}
+            </motion.button>
           </>
         ) : null}
 

@@ -66,7 +66,6 @@ function sanitizeApiValue<T>(value: T): T {
 
 let lastErrorAuditLog = 0
 let primaryDownUntil = 0
-let primaryFailureCount = 0
 
 async function fetchApi<T>(path: string): Promise<T> {
   const cached = apiResponseCache.get(path)
@@ -92,7 +91,6 @@ async function fetchApi<T>(path: string): Promise<T> {
             Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
         })
         if (json.success && json.data) {
-          primaryFailureCount = 0
           const data = sanitizeApiValue(json.data) as T
           apiResponseCache.set(path, {
             data,
@@ -101,7 +99,6 @@ async function fetchApi<T>(path: string): Promise<T> {
           return data
         }
       } catch {
-        primaryFailureCount += 1
         primaryDownUntil = Date.now() + 15 * 60_000 // 15 min cooldown on failure
       }
     }

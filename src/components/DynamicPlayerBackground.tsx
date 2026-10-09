@@ -13,6 +13,7 @@ interface DynamicPlayerBackgroundProps {
   artworkUrl?: string
   className?: string
   showVisualizer?: boolean
+  dimmed?: boolean
 }
 
 /**
@@ -29,9 +30,19 @@ export function DynamicPlayerBackground({
   artworkUrl: explicitArtworkUrl,
   className = '',
   showVisualizer = true,
+  dimmed = false,
 }: DynamicPlayerBackgroundProps) {
-  const { isPlaying } = usePlayer()
-  const { palette, isVisualizerEnabled, visualizerIntensity, visualizerMode } = useExperience()
+  const {
+    isPlaying,
+  } = usePlayer()
+  const {
+    palette,
+    isVisualizerEnabled,
+    visualizerIntensity,
+    visualizerMode,
+    moodVisualProfile,
+    isSmartMoodEnabled,
+  } = useExperience()
 
   const artworkUrl = useMemo(() => {
     if (explicitArtworkUrl) return explicitArtworkUrl
@@ -64,6 +75,11 @@ export function DynamicPlayerBackground({
   }, [artworkUrl, seed])
 
   const backgroundStyle = useMemo(() => {
+    const brightness = isSmartMoodEnabled ? (moodVisualProfile?.brightness ?? 1.0) : 1.0
+    const contrast = isSmartMoodEnabled ? (moodVisualProfile?.contrast ?? 1.0) : 1.0
+    const saturation = isSmartMoodEnabled ? (moodVisualProfile?.saturation ?? 1.0) : 1.0
+    const speedSec = isSmartMoodEnabled ? (22 / Math.max(0.3, moodVisualProfile?.gradientSpeed ?? 1.0)).toFixed(1) : '22.0'
+
     return {
       '--song-accent': theme.accent || palette?.accent,
       '--song-accent-light': theme.accentLight || palette?.primaryCrest || theme.accent,
@@ -76,8 +92,13 @@ export function DynamicPlayerBackground({
       '--song-surface': theme.surface,
       '--song-surface-strong': theme.surfaceStrong,
       '--song-surface-soft': theme.surfaceSoft || theme.surface,
+      // Mood Atmosphere Modulation
+      '--mood-brightness': `${brightness}`,
+      '--mood-contrast': `${contrast}`,
+      '--mood-saturation': `${saturation}`,
+      '--mood-speed': `${speedSec}s`,
     } as React.CSSProperties
-  }, [theme, palette])
+  }, [theme, palette, moodVisualProfile, isSmartMoodEnabled])
 
   return (
     <div
@@ -87,19 +108,27 @@ export function DynamicPlayerBackground({
     >
       <div className="player-fullscreen-base" />
       <div className="player-fullscreen-backdrop-mesh" />
+      <div className="player-fullscreen-ambient-orb player-fullscreen-orb-1" />
+      <div className="player-fullscreen-ambient-orb player-fullscreen-orb-2" />
 
-      {/* Audio-Reactive Wave Visualizer Layer */}
+      {/* Audio-Reactive Wave Visualizer Layer Modulated by Mood */}
       {showVisualizer && isVisualizerEnabled && (
         <HearttuneWaveVisualizer
           isPlaying={isPlaying}
           palette={palette}
-          intensity={visualizerIntensity}
+          moodVisualProfile={isSmartMoodEnabled ? moodVisualProfile : null}
+          intensity={dimmed ? visualizerIntensity * 0.3 : visualizerIntensity}
           mode={visualizerMode}
-          className="opacity-75 mix-blend-screen"
+          className={
+            dimmed
+              ? 'opacity-55 mix-blend-screen transition-opacity duration-500'
+              : 'opacity-75 mix-blend-screen transition-opacity duration-500'
+          }
         />
       )}
 
       <div className="player-fullscreen-overlay" />
+      {dimmed && <div className="player-lyrics-backdrop-overlay" />}
     </div>
   )
 }
