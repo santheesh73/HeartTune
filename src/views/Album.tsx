@@ -208,15 +208,13 @@ export default function AlbumPage() {
         
         <button 
           className="shuffle-btn flex"
-          style={{ gap: '8px', alignItems: 'center', padding: '8px 24px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.2)', transition: 'all 0.2s' }}
+          style={{ gap: '8px', alignItems: 'center', padding: '8px 24px', borderRadius: '24px', border: 'none', outline: 'none', background: 'rgba(255,255,255,0.08)', transition: 'all 0.2s' }}
           onClick={shufflePlay}
           onMouseOver={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
-            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.4)';
+            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.16)';
           }}
           onMouseOut={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)';
+            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)';
           }}
         >
           <Shuffle size={20} />

@@ -263,7 +263,7 @@ export default function ArtistPage() {
         </motion.button>
         
         <button 
-          className="shuffle-btn flex gap-2 items-center px-6 py-2 rounded-full border border-white/20"
+          className="shuffle-btn flex gap-2 items-center px-6 py-2 rounded-full bg-white/10 hover:bg-white/20 border-0 outline-none"
           onClick={shufflePlay}
           aria-label="Shuffle play"
         >

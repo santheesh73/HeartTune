@@ -235,6 +235,7 @@ export interface Database {
           album_name: string | null
           image_url: string | null
           audio_url: string | null
+          duration: string | null
           downloaded_at: string
         }
         Insert: {
@@ -246,6 +247,7 @@ export interface Database {
           album_name?: string | null
           image_url?: string | null
           audio_url?: string | null
+          duration?: string | null
           downloaded_at?: string
         }
         Update: {
@@ -257,6 +259,7 @@ export interface Database {
           album_name?: string | null
           image_url?: string | null
           audio_url?: string | null
+          duration?: string | null
           downloaded_at?: string
         }
         Relationships: []

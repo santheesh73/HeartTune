@@ -72,10 +72,14 @@ export default function Downloads() {
 
       const nextEntries: DownloadListEntry[] = localDownloads.map((entry) => ({
         id: entry.id,
-        song: entry.song,
+        song: {
+          ...entry.song,
+          duration: (Number(entry.song?.duration) > 0 ? Number(entry.song.duration) : Number(entry.duration)) || 0,
+        },
       }))
       const seenIds = new Set(nextEntries.map((entry) => entry.id))
 
+      let currentEntries = nextEntries
       setEntries(nextEntries)
       setLocalRecords(getLocalDownloadRecords())
       // Data is ready, dismiss skeleton loader immediately
@@ -96,8 +100,8 @@ export default function Downloads() {
               song: mapRecordToSong(record),
             }))
 
-            const merged = [...nextEntries, ...initialTrackedEntries]
-            setEntries(merged)
+            currentEntries = [...nextEntries, ...initialTrackedEntries]
+            setEntries(currentEntries)
 
             // Best-effort enrichment: try to fetch full catalog song objects to enrich images/details,
             // but NEVER let catalog API errors (e.g. 429 rate limit or offline) fail the view or hide downloads.
@@ -108,7 +112,7 @@ export default function Downloads() {
 
                 if (fullSongs && fullSongs.length > 0) {
                   const fullSongsById = new Map(fullSongs.map((song) => [song.id, song]))
-                  const enriched = merged.map((entry) => {
+                  currentEntries = currentEntries.map((entry) => {
                     const record = missingRecords.find((r) => r.song_id === entry.id)
                     if (!record) return entry
                     return {
@@ -116,7 +120,7 @@ export default function Downloads() {
                       song: mergeTrackedSong(record, fullSongsById.get(entry.id)),
                     }
                   })
-                  setEntries(enriched)
+                  setEntries(currentEntries)
                 }
               } catch {
                 // Silently ignore catalog enrichment failure: saved metadata is already fully playable
@@ -128,6 +132,43 @@ export default function Downloads() {
           if (!isOfflineError(error)) {
             setCloudError(getErrorMessage(error, 'Unable to load downloads from your account'))
           }
+        }
+      }
+
+      // Proactively resolve and enrich any song whose duration is 0 or missing
+      const zeroDurationIds = currentEntries
+        .filter((e) => !e.song?.duration || Number(e.song.duration) <= 0)
+        .map((e) => e.id)
+
+      if (zeroDurationIds.length > 0 && !isOffline()) {
+        try {
+          const songsData = await getSongs(zeroDurationIds)
+          if (songsData && songsData.length > 0 && isMountedRef.current) {
+            const durMap = new Map<string, number>()
+            for (const s of songsData) {
+              const d = Number(s.duration) || 0
+              if (d > 0) durMap.set(s.id, d)
+            }
+            if (durMap.size > 0) {
+              setEntries((prev) =>
+                prev.map((entry) => {
+                  const resolved = durMap.get(entry.id)
+                  if (resolved && (!entry.song.duration || Number(entry.song.duration) <= 0)) {
+                    return {
+                      ...entry,
+                      song: {
+                        ...entry.song,
+                        duration: resolved,
+                      },
+                    }
+                  }
+                  return entry
+                })
+              )
+            }
+          }
+        } catch {
+          // Silently ignore catalog duration enrichment error
         }
       }
 

@@ -64,6 +64,43 @@ export default function SongRow({
   const [isDragging, setIsDragging] = useState(false)
   const [isAddToPlaylistModalOpen, setIsAddToPlaylistModalOpen] = useState(false)
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false)
+  const [resolvedDuration, setResolvedDuration] = useState<number>(() => Number(song.duration) || 0)
+
+  useEffect(() => {
+    const cur = Number(song.duration) || 0
+    if (cur > 0) {
+      setResolvedDuration(cur)
+      return
+    }
+
+    let active = true
+    void (async () => {
+      try {
+        const { getDownload, getAudioDurationFromBlob } = await import('../utils/downloads')
+        const entry = await getDownload(song.id)
+        if (!active) return
+        if (entry) {
+          const d = Number(entry.duration) || Number(entry.song?.duration) || 0
+          if (d > 0) {
+            setResolvedDuration(d)
+            return
+          }
+          if (entry.blob) {
+            const probed = await getAudioDurationFromBlob(entry.blob)
+            if (probed > 0 && active) {
+              setResolvedDuration(probed)
+            }
+          }
+        }
+      } catch {
+        // Fallback
+      }
+    })()
+
+    return () => {
+      active = false
+    }
+  }, [song.id, song.duration])
 
   const isCurrent = currentSong?.id === song.id
   const isResolving = loadingSongId === song.id
@@ -236,7 +273,7 @@ export default function SongRow({
       </div>
 
       <span className="song-row-album">{typeof song.album === 'string' ? song.album : song.album?.name || ''}</span>
-      <span className="song-row-duration">{formatDuration(song.duration)}</span>
+      <span className="song-row-duration">{formatDuration(resolvedDuration || song.duration)}</span>
 
       {/* Mobile action bar with three dots options button */}
       <div className="song-row-mobile-actions">

@@ -3648,7 +3648,9 @@ input {
   align-items: center;
   gap: 8px;
   padding: 14px 24px;
-  border: 1px solid var(--border);
+  border: none;
+  outline: none;
+  box-shadow: none;
   border-radius: 50px;
   font-weight: 600;
   margin-left: 12px;
@@ -3656,8 +3658,14 @@ input {
 }
 
 .shuffle-btn:hover {
-  border-color: var(--red-primary);
   color: var(--red-primary);
+}
+
+.shuffle-btn:focus,
+.shuffle-btn:focus-visible {
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 /* Playlist Hero */
@@ -7637,8 +7645,26 @@ input {
    ========================================================================== */
 
 .icon-btn.repeat-btn,
-.icon-btn.shuffle-btn {
+.icon-btn.shuffle-btn,
+.control-btn.repeat-btn,
+.control-btn.shuffle-btn {
   position: relative;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.icon-btn.repeat-btn:focus,
+.icon-btn.repeat-btn:focus-visible,
+.icon-btn.shuffle-btn:focus,
+.icon-btn.shuffle-btn:focus-visible,
+.control-btn.repeat-btn:focus,
+.control-btn.repeat-btn:focus-visible,
+.control-btn.shuffle-btn:focus,
+.control-btn.shuffle-btn:focus-visible {
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .icon-btn.repeat-btn.active,
