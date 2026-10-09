@@ -119,20 +119,20 @@ export function buildThemeFromHsl(
   const secHue = secondaryH !== undefined ? secondaryH : (h + 32) % 360
   const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.92, 0.58, 0.96), targetL)
 
-  // Surface colors: luminous tinted dark tones rather than pitch black
-  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.35, 0.13)
-  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.25, 0.08)
-  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.40, 0.18)
+  // Surface colors: luminous, lighter, softly tinted dark tones rather than pitch black
+  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.18, 0.18)
+  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.14, 0.14)
+  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.20, 0.22)
 
   return {
     accent: toRgbString(accR, accG, accB),
     accentLight: toRgbString(lightR, lightG, lightB),
     accentDark: toRgbString(darkR, darkG, darkB),
-    accentSoft: toRgbaString(accR, accG, accB, 0.28),
-    accentGlow: toRgbaString(accR, accG, accB, 0.52),
+    accentSoft: toRgbaString(accR, accG, accB, 0.15),
+    accentGlow: toRgbaString(accR, accG, accB, 0.25),
     accentContrast: targetL > 0.72 ? '#0b0b0e' : '#ffffff',
     secondary: toRgbString(secR, secG, secB),
-    secondaryGlow: toRgbaString(secR, secG, secB, 0.42),
+    secondaryGlow: toRgbaString(secR, secG, secB, 0.18),
     surface: toRgbString(surfR, surfG, surfB),
     surfaceStrong: toRgbString(surfStrongR, surfStrongG, surfStrongB),
     surfaceSoft: toRgbaString(surfSoftR, surfSoftG, surfSoftB, 0.65),
