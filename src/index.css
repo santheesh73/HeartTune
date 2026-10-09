@@ -1159,18 +1159,12 @@ input {
   pointer-events: none;
 }
 
-/* Atmospheric dynamic ambient readability layer for lyrics mode - preserves the song card theme */
+/* Atmospheric dynamic ambient overlay for lyrics mode - preserves the exact now-playing song card theme and color gradient */
 .player-lyrics-backdrop-overlay {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 100% 85% at 50% 22%, var(--song-accent-soft, rgba(225, 29, 72, 0.48)) 0%, transparent 72%),
-    radial-gradient(ellipse 90% 75% at 85% 65%, var(--song-secondary-glow, rgba(225, 29, 72, 0.40)) 0%, transparent 68%),
-    radial-gradient(ellipse 85% 70% at 15% 80%, var(--song-accent-soft, rgba(225, 29, 72, 0.35)) 0%, transparent 65%),
-    linear-gradient(180deg, rgba(14, 14, 18, 0.16) 0%, rgba(12, 12, 16, 0.06) 50%, rgba(10, 10, 14, 0.35) 100%);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   pointer-events: none;
+  opacity: 0;
   transition: opacity 500ms ease;
   z-index: 1;
 }
