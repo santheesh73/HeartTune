@@ -725,10 +725,10 @@ export default function PlayerBar() {
                       <div className="player-fullscreen-info-row">
                         <div className="player-fullscreen-middle-info">
                           <h2 className="title">{currentSong.name}</h2>
-                          <div className="flex items-center gap-2 mt-1">
-                            <p className="artist">{getArtistNames(currentSong)}</p>
+                          <div className="player-fullscreen-subtitle-row flex items-center gap-2 mt-1 w-full min-w-0">
+                            <p className="artist truncate min-w-0 flex-1">{getArtistNames(currentSong)}</p>
                             {currentMood && isSmartMoodEnabled && (
-                              <span className="player-fullscreen-mood-pill">
+                              <span className="player-fullscreen-mood-pill shrink-0">
                                 {currentMood.atmosphere} • {currentMood.mood}
                               </span>
                             )}
@@ -917,10 +917,10 @@ export default function PlayerBar() {
                       >
                         <div className="fullscreen-queue-header-row">
                           <div className="fullscreen-queue-header-left">
-                            <div className="flex items-center gap-2">
-                              <ListMusic size={20} className="fullscreen-queue-header-icon" />
+                            <div className="fullscreen-queue-title-row flex items-center gap-2 min-w-0">
+                              <ListMusic size={20} className="fullscreen-queue-header-icon shrink-0" />
                               <h3 className="fullscreen-queue-title">Queue</h3>
-                              <span className="fullscreen-queue-pill-count">
+                              <span className="fullscreen-queue-pill-count shrink-0">
                                 {upcomingQueue.length} {upcomingQueue.length === 1 ? 'song' : 'songs'}
                               </span>
                             </div>
@@ -936,7 +936,7 @@ export default function PlayerBar() {
                               title={isSmartMixEnabled ? 'Smart Mix: Active (Continues the vibe)' : 'Smart Mix: Off'}
                             >
                               <Sparkles size={14} />
-                              <span>Smart Mix</span>
+                              <span className="fullscreen-queue-smartmix-text">Smart Mix</span>
                             </button>
                             {upcomingQueue.length > 0 && (
                               <button
@@ -946,7 +946,7 @@ export default function PlayerBar() {
                                 title="Shuffle queue"
                               >
                                 <Shuffle size={14} />
-                                <span>Shuffle</span>
+                                <span className="fullscreen-queue-btn-text-optional">Shuffle</span>
                               </button>
                             )}
                             {upcomingQueue.length > 0 && (
@@ -957,7 +957,7 @@ export default function PlayerBar() {
                                 title="Clear queue"
                               >
                                 <Trash2 size={14} />
-                                <span>Clear</span>
+                                <span className="fullscreen-queue-btn-text-optional">Clear</span>
                               </button>
                             )}
                             <button
