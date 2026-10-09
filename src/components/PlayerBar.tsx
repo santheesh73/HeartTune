@@ -8,6 +8,7 @@ import {
   VolumeX,
   Shuffle,
   Repeat,
+  Repeat1,
   Heart,
   Download,
   Loader2,
@@ -478,10 +479,13 @@ export default function PlayerBar() {
                     <SkipForward size={20} fill="currentColor" />
                   </button>
                     <button
-                      className={`icon-btn ${repeat !== 'off' ? 'active' : ''}`}
+                      className={`icon-btn relative ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
                       onClick={toggleRepeat}
+                      title={repeat === 'one' ? 'Repeat One (Loops current song)' : repeat === 'all' ? 'Repeat All (Loops queue)' : 'Enable Repeat'}
+                      aria-label={repeat === 'one' ? 'Repeat One' : repeat === 'all' ? 'Repeat All' : 'Enable Repeat'}
                     >
-                      <Repeat size={18} />
+                      {repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
+                      {repeat !== 'off' && <span className="repeat-dot" />}
                     </button>
                 </div>
 
@@ -827,8 +831,18 @@ export default function PlayerBar() {
                       <button className="icon-btn control-btn" onClick={playNext}>
                         <SkipForward size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
-                      <button className={`icon-btn control-btn ${repeat !== 'off' ? 'active' : ''}`} onClick={toggleRepeat}>
-                        <Repeat size={showLyrics ? 20 : 24} />
+                      <button
+                        className={`icon-btn control-btn relative ${repeat !== 'off' ? 'active' : ''} ${repeat === 'one' ? 'repeat-one' : ''}`}
+                        onClick={toggleRepeat}
+                        title={repeat === 'one' ? 'Repeat One (Loops current song)' : repeat === 'all' ? 'Repeat All (Loops queue)' : 'Enable Repeat'}
+                        aria-label={repeat === 'one' ? 'Repeat One' : repeat === 'all' ? 'Repeat All' : 'Enable Repeat'}
+                      >
+                        {repeat === 'one' ? (
+                          <Repeat1 size={showLyrics ? 20 : 24} />
+                        ) : (
+                          <Repeat size={showLyrics ? 20 : 24} />
+                        )}
+                        {repeat !== 'off' && <span className="repeat-dot" />}
                       </button>
                     </div>
                   </div>

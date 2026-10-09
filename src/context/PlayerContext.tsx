@@ -475,6 +475,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     languageRef.current = language
     currentSongRef.current = currentSong
     isPlayingRef.current = isPlaying
+    if (audioRef.current) {
+      audioRef.current.loop = repeat === 'one'
+    }
 
     saveQueueStateSafely({
       currentSong,
@@ -966,6 +969,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (audio.src !== fast.url) {
             audio.src = fast.url
           }
+          audio.loop = repeatRef.current === 'one'
           performanceTracker.record('AUDIO_SOURCE_READY', { trackId: fast.resolvedSong.id, isFast: true })
 
           if (forceResumeProgress && restoreProgressRef.current > 0) {
@@ -1154,6 +1158,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (audio.src !== src) {
           audio.src = src
         }
+        audio.loop = repeatRef.current === 'one'
 
         if (forceResumeProgress && restoreProgressRef.current > 0) {
           audio.currentTime = restoreProgressRef.current
@@ -1376,6 +1381,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           if (audio) {
             audio.currentTime = 0
             audio.load()
+            setProgress(0)
+            progressRef.current = 0
+            setIsPlaying(true)
+            isPlayingRef.current = true
             if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
             try {
               const playPromise = audio.play()
@@ -1611,7 +1620,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      // Queue exhausted under repeat all / autoplay
+      if (rep === 'all' && q.length > 0) {
+        console.log('[HeartTune LockScreen] Queue ended and repeat is ALL: looping back to start of queue')
+        const targetIdx = sh && q.length > 1 ? Math.floor(Math.random() * q.length) : 0
+        const track = q[targetIdx]
+        if (track) {
+          setQueueIndex(targetIdx)
+          queueIndexRef.current = targetIdx
+          await loadAndPlay(track, false, { queue: q, index: targetIdx })
+          return
+        }
+      }
+
+      // Queue exhausted under repeat off / autoplay
       await playSmartAutoplay()
     } finally {
       isAdvancingRef.current = false
@@ -1980,7 +2001,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           void audio.play().catch((err) => {
             console.warn('[Player] Repeat one play error:', err)
           })
+          setProgress(0)
+          progressRef.current = 0
+          setIsPlaying(true)
+          isPlayingRef.current = true
         }
+        return
       } else {
         void playNextRef.current?.(true)
       }
@@ -2299,6 +2325,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const toggleRepeat = useCallback(() => setRepeat((r: 'off' | 'all' | 'one') => {
     const nextVal = r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'
     repeatRef.current = nextVal
+    if (audioRef.current) {
+      audioRef.current.loop = nextVal === 'one'
+    }
     return nextVal
   }), [])
 

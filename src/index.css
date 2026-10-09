@@ -7665,3 +7665,27 @@ input {
   }
 }
 
+/* Repeat Button Indicator */
+.icon-btn.repeat-one {
+  color: var(--song-accent, var(--red-primary));
+}
+
+.repeat-dot {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--song-accent, var(--red-primary));
+  box-shadow: 0 0 6px var(--song-accent, rgba(225, 29, 72, 0.6));
+}
+
+.control-btn .repeat-dot {
+  bottom: 1px;
+  width: 4px;
+  height: 4px;
+}
+
+
