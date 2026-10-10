@@ -37,9 +37,7 @@ export function DynamicPlayerBackground({
   } = usePlayer()
   const {
     palette,
-    isVisualizerEnabled,
     visualizerIntensity,
-    visualizerMode,
     moodVisualProfile,
     isSmartMoodEnabled,
   } = useExperience()
