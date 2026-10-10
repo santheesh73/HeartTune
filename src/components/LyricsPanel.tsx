@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2, ChevronDown, Globe, Languages, Sparkles } from 'lucide-react'
+import { RotateCcw, Loader2, AlertCircle, WifiOff, Mic2, ChevronDown } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import {
   lyricsService,
@@ -431,7 +431,7 @@ export default function LyricsPanel({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -4, scale: 0.96 }}
                   transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-full mt-2 w-48 min-w-[190px] p-1.5 rounded-2xl bg-[#18181b] border border-white/10 shadow-2xl shadow-black/90 backdrop-blur-2xl z-50 flex flex-col gap-0.5 origin-top-right focus:outline-none"
+                  className="absolute right-0 top-full mt-2 w-48 min-w-[190px] p-1.5 rounded-2xl bg-[#18181b]/98 border border-white/10 shadow-2xl shadow-black/90 backdrop-blur-2xl z-50 flex flex-col gap-0.5 origin-top-right focus:outline-none"
                   role="tablist"
                   aria-label="Lyrics language selector"
                 >
@@ -445,25 +445,15 @@ export default function LyricsPanel({
                       handleSelectMode('original')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`group flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
+                    className={`group flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
                       mode === 'original'
-                        ? 'bg-white/10 text-white'
+                        ? 'bg-white/10 text-white font-medium'
                         : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Globe
-                        size={16}
-                        className={
-                          mode === 'original'
-                            ? 'text-white shrink-0'
-                            : 'text-white/50 group-hover:text-white/80 shrink-0'
-                        }
-                      />
-                      <span className="text-sm font-medium leading-none truncate">Original</span>
-                    </div>
+                    <span className="text-sm font-medium leading-none">Original</span>
                     {mode === 'original' && (
-                      <span className="px-2 py-0.5 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 ml-2 shadow-sm">
+                      <span className="px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 shadow-sm">
                         Active
                       </span>
                     )}
@@ -479,25 +469,15 @@ export default function LyricsPanel({
                       handleSelectMode('tamil')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`group flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
+                    className={`group flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
                       mode === 'tamil'
-                        ? 'bg-white/10 text-white'
+                        ? 'bg-white/10 text-white font-medium'
                         : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Languages
-                        size={16}
-                        className={
-                          mode === 'tamil'
-                            ? 'text-white shrink-0'
-                            : 'text-white/50 group-hover:text-white/80 shrink-0'
-                        }
-                      />
-                      <span className="text-sm font-medium leading-none truncate">தமிழ்</span>
-                    </div>
+                    <span className="text-sm font-medium leading-none">தமிழ்</span>
                     {mode === 'tamil' && (
-                      <span className="px-2 py-0.5 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 ml-2 shadow-sm">
+                      <span className="px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 shadow-sm">
                         Active
                       </span>
                     )}
@@ -513,25 +493,15 @@ export default function LyricsPanel({
                       handleSelectMode('tanglish')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`group flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
+                    className={`group flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
                       mode === 'tanglish'
-                        ? 'bg-white/10 text-white'
+                        ? 'bg-white/10 text-white font-medium'
                         : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Sparkles
-                        size={16}
-                        className={
-                          mode === 'tanglish'
-                            ? 'text-white shrink-0'
-                            : 'text-white/50 group-hover:text-white/80 shrink-0'
-                        }
-                      />
-                      <span className="text-sm font-medium leading-none truncate">Tanglish</span>
-                    </div>
+                    <span className="text-sm font-medium leading-none">Tanglish</span>
                     {mode === 'tanglish' && (
-                      <span className="px-2 py-0.5 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 ml-2 shadow-sm">
+                      <span className="px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 shadow-sm">
                         Active
                       </span>
                     )}
