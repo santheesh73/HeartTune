@@ -31,6 +31,7 @@ export async function saveDownloadMetadata(userId: string, song: Song, skipQueue
     album_name: record.album_name,
     image_url: record.image_url,
     audio_url: record.audio_url,
+    duration: String(record.duration || song.duration || 0),
     downloaded_at: new Date().toISOString(),
   })
 
@@ -46,7 +47,7 @@ export async function getDownloads(userId: string) {
   const client = requireSupabase(supabase)
   const { data, error } = await client
     .from('downloads')
-    .select('id, user_id, song_id, song_title, artist_name, album_name, image_url, audio_url, downloaded_at')
+    .select('id, user_id, song_id, song_title, artist_name, album_name, image_url, audio_url, duration, downloaded_at')
     .eq('user_id', userId)
     .order('downloaded_at', { ascending: false })
 

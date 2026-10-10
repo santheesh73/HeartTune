@@ -17,7 +17,7 @@ export default function PlaylistPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { refreshPlaylists } = useLibrary()
-  const { playSong } = usePlayer()
+  const { playSong, shuffle, toggleShuffle } = usePlayer()
 
   const [playlist, setPlaylist] = useState<UserPlaylist | null>(null)
   const [loading, setLoading] = useState(true)
@@ -96,6 +96,7 @@ export default function PlaylistPage() {
     if (!songs.length) return
     const shuffled = [...songs].sort(() => Math.random() - 0.5)
     playSong(shuffled[0], shuffled)
+    if (!shuffle) toggleShuffle()
   }
 
   return (

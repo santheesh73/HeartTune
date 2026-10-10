@@ -242,7 +242,7 @@ class AudioAnalysisService {
     const midEnd = Math.min(28, binCount)
 
     for (let i = 0; i < binCount; i++) {
-      let val = 0
+      let val: number
       if (i < bassEnd) {
         val = calculatedBass * 210 + 35 * Math.sin(t * 1.5 + i * 0.45)
       } else if (i < midEnd) {

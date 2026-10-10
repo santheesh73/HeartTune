@@ -1,7 +1,7 @@
 import type { TrackLyricsQuery } from './types'
 
 // Version tags that identify distinct audio recordings/editions
-const VERSION_PATTERNS = [
+export const VERSION_PATTERNS = [
   /\b(?:live|in concert|unplugged)\b/i,
   /\b(?:acoustic|stripped|unplugged|piano version|orchestral)\b/i,
   /\b(?:remix|club mix|extended mix|vip mix|dub mix|radio edit|dj edit)\b/i,

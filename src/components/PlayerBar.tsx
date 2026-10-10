@@ -97,8 +97,6 @@ export default function PlayerBar() {
     palette,
     isSmartMixEnabled,
     toggleSmartMix,
-    visualizerMode,
-    cycleVisualizerMode,
     currentMood,
     isSmartMoodEnabled,
   } = useExperience()
@@ -455,10 +453,13 @@ export default function PlayerBar() {
               <div className="player-controls">
                 <div className="player-buttons">
                   <button
-                    className={`icon-btn ${shuffle ? 'active' : ''}`}
+                    className={`icon-btn shuffle-btn ${shuffle ? 'active' : ''}`}
                     onClick={toggleShuffle}
+                    title={shuffle ? 'Disable shuffle' : 'Enable shuffle'}
+                    aria-label={shuffle ? 'Disable shuffle' : 'Enable shuffle'}
                   >
                     <Shuffle size={18} />
+                    {shuffle && <span className="shuffle-dot" />}
                   </button>
                   <button className="icon-btn" onClick={playPrev}>
                     <SkipBack size={20} fill="currentColor" />
@@ -822,8 +823,14 @@ export default function PlayerBar() {
                     </div>
 
                     <div className="player-fullscreen-controls">
-                      <button className={`icon-btn control-btn ${shuffle ? 'active' : ''}`} onClick={toggleShuffle}>
+                      <button
+                        className={`icon-btn control-btn shuffle-btn ${shuffle ? 'active' : ''}`}
+                        onClick={toggleShuffle}
+                        title={shuffle ? 'Disable shuffle' : 'Enable shuffle'}
+                        aria-label={shuffle ? 'Disable shuffle' : 'Enable shuffle'}
+                      >
                         <Shuffle size={showLyrics ? 20 : 24} />
+                        {shuffle && <span className="shuffle-dot" />}
                       </button>
                       <button className="icon-btn control-btn" onClick={playPrev}>
                         <SkipBack size={showLyrics ? 24 : 30} fill="white" color="white" />

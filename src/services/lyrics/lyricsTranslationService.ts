@@ -1,7 +1,6 @@
 import type {
   NormalizedLyrics,
   NormalizedLyricLine,
-  LyricsLanguageMode,
   LyricsTranslationVariant,
   LyricsTranslationRequest,
   LyricsTranslationResponse,

@@ -104,13 +104,46 @@ export interface StoredDownloadRecord {
   lyrics?: LyricsData | null
 }
 
+export function getAudioDurationFromBlob(blob: Blob): Promise<number> {
+  if (!blob || blob.size === 0 || typeof window === 'undefined') return Promise.resolve(0)
+  return new Promise((resolve) => {
+    try {
+      const url = URL.createObjectURL(blob)
+      const audio = new Audio()
+      audio.preload = 'metadata'
+
+      let settled = false
+      const finish = (val: number) => {
+        if (settled) return
+        settled = true
+        URL.revokeObjectURL(url)
+        audio.removeAttribute('src')
+        audio.load()
+        resolve(val)
+      }
+
+      audio.onloadedmetadata = () => {
+        const d = Math.round(audio.duration)
+        finish(Number.isFinite(d) && d > 0 ? d : 0)
+      }
+
+      audio.onerror = () => finish(0)
+      setTimeout(() => finish(0), 3000)
+      audio.src = url
+    } catch {
+      resolve(0)
+    }
+  })
+}
+
 function normalizeDownloadedEntry(record: StoredDownloadRecord): DownloadedEntry {
   const song = record.song || ({} as Song)
   const id = record.id || song.id || ''
   const title = record.title || song.name || 'Unknown Track'
   const artist = record.artist || getArtistNames(song) || 'Unknown Artist'
   const album = record.album || song.album?.name || undefined
-  const duration = record.duration || song.duration || 0
+  const rawDuration = record.duration ?? song.duration ?? 0
+  const duration = Number(rawDuration) || 0
   const originalRemoteUrl = record.originalRemoteUrl || getBestAudioUrl(song) || ''
   const fileSize = record.fileSize || (record.blob ? record.blob.size : 0)
   const mimeType = record.mimeType || (record.blob ? record.blob.type : 'audio/mp4')
@@ -128,7 +161,10 @@ function normalizeDownloadedEntry(record: StoredDownloadRecord): DownloadedEntry
     fileSize,
     mimeType,
     version,
-    song,
+    song: {
+      ...song,
+      duration: duration > 0 ? duration : Number(song.duration) || 0,
+    },
     blob: record.blob,
   }
 }
@@ -158,6 +194,38 @@ export const offlineRepository = {
               }))
             }
           }
+
+          // If any entries have duration <= 0, probe audio blobs asynchronously
+          const missingDurEntries = entries.filter((e) => !e.duration || e.duration <= 0)
+          if (missingDurEntries.length > 0 && typeof window !== 'undefined') {
+            void Promise.all(
+              missingDurEntries.map(async (entry) => {
+                if (entry.blob) {
+                  const probed = await getAudioDurationFromBlob(entry.blob)
+                  if (probed > 0) {
+                    entry.duration = probed
+                    if (entry.song) entry.song.duration = probed
+                    try {
+                      const writeTx = db.transaction(STORE, 'readwrite')
+                      const store = writeTx.objectStore(STORE)
+                      const getReq = store.get(entry.id)
+                      getReq.onsuccess = () => {
+                        const rec = getReq.result as StoredDownloadRecord | undefined
+                        if (rec) {
+                          rec.duration = probed
+                          if (rec.song) rec.song.duration = probed
+                          store.put(rec)
+                        }
+                      }
+                    } catch {
+                      // Non-critical background save
+                    }
+                  }
+                }
+              })
+            )
+          }
+
           logOffline('downloaded metadata loaded', { count: entries.length })
           void syncArtworkStore(db, entries)
           resolve(entries)
@@ -233,18 +301,32 @@ export const offlineRepository = {
     logOffline(`download started for ${song.name || song.id}`)
     const db = await openDb()
 
+    let finalDuration = Number(song.duration) || 0
+    if ((!finalDuration || finalDuration <= 0) && blob && typeof window !== 'undefined') {
+      try {
+        finalDuration = await getAudioDurationFromBlob(blob)
+      } catch {
+        finalDuration = 0
+      }
+    }
+
+    const resolvedSong: Song = {
+      ...song,
+      duration: finalDuration > 0 ? finalDuration : Number(song.duration) || 0,
+    }
+
     const record: StoredDownloadRecord = {
       id: song.id,
       songId: song.id,
       title: song.name || 'Unknown Track',
       artist: getArtistNames(song) || 'Unknown Artist',
       album: song.album?.name || undefined,
-      duration: song.duration || 0,
+      duration: finalDuration,
       originalRemoteUrl: getBestAudioUrl(song) || '',
       fileSize: blob.size,
       mimeType: blob.type || 'audio/mp4',
       version: 'v1',
-      song,
+      song: resolvedSong,
       blob,
       artworkBlob,
       lyrics,

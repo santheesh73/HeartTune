@@ -22,7 +22,7 @@ export default function ArtistPage() {
   const { id } = useParams<{ id: string }>()
   const [scrollY, setScrollY] = useState(0)
   
-  const { playSong } = usePlayer()
+  const { playSong, shuffle, toggleShuffle } = usePlayer()
 
   useEffect(() => {
     const mainContent = document.querySelector('.main-content')
@@ -169,6 +169,7 @@ export default function ArtistPage() {
     if (!topSongs.length) return
     const shuffled = [...topSongs].sort(() => Math.random() - 0.5)
     playSong(shuffled[0], shuffled)
+    if (!shuffle) toggleShuffle()
   }
 
   const formatNumber = (num?: number | string) => {
@@ -262,7 +263,7 @@ export default function ArtistPage() {
         </motion.button>
         
         <button 
-          className="shuffle-btn flex gap-2 items-center px-6 py-2 rounded-full border border-white/20"
+          className="shuffle-btn flex gap-2 items-center px-6 py-2 rounded-full bg-white/10 hover:bg-white/20 border-0 outline-none"
           onClick={shufflePlay}
           aria-label="Shuffle play"
         >

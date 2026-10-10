@@ -20,9 +20,10 @@ import AddToPlaylistModal from '../components/AddToPlaylistModal'
 export default function AlbumPage() {
   const { id } = useParams<{ id: string }>()
   const [downloading, setDownloading] = useState(false)
+  const [albumDownloadProgress, setAlbumDownloadProgress] = useState<{ current: number; total: number } | null>(null)
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
 
-  const { playSong } = usePlayer()
+  const { playSong, shuffle, toggleShuffle } = usePlayer()
   const { isAlbumLiked, toggleLikedAlbum } = useLibrary()
   const cacheKey = id ? `album_cache_${id}` : ''
   const [cachedAlbum, setCachedAlbum] = useState<Album | null>(() => (cacheKey ? getAppCacheSync<Album>(cacheKey) : null))
@@ -124,9 +125,9 @@ export default function AlbumPage() {
     if (!songs.length) return
     const shuffled = [...songs].sort(() => Math.random() - 0.5)
     playSong(shuffled[0], shuffled)
+    if (!shuffle) toggleShuffle()
   }
 
-  const [albumDownloadProgress, setAlbumDownloadProgress] = useState<{ current: number; total: number } | null>(null)
 
   const handleDownloadAlbum = async () => {
     if (!songs.length || downloading) return
@@ -207,15 +208,13 @@ export default function AlbumPage() {
         
         <button 
           className="shuffle-btn flex"
-          style={{ gap: '8px', alignItems: 'center', padding: '8px 24px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.2)', transition: 'all 0.2s' }}
+          style={{ gap: '8px', alignItems: 'center', padding: '8px 24px', borderRadius: '24px', border: 'none', outline: 'none', background: 'rgba(255,255,255,0.08)', transition: 'all 0.2s' }}
           onClick={shufflePlay}
           onMouseOver={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
-            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.4)';
+            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.16)';
           }}
           onMouseOut={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)';
+            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)';
           }}
         >
           <Shuffle size={20} />

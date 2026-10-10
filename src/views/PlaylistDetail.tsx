@@ -27,7 +27,7 @@ export default function PlaylistDetail() {
   const navigate = useNavigate()
   const { user, isAuthenticated } = useAuth()
   const { language } = useLanguage()
-  const { playSong } = usePlayer()
+  const { playSong, shuffle, toggleShuffle } = usePlayer()
   const { loadPlaylist, removeSongFromPlaylist, deletePlaylist } = usePlaylists()
   const { downloadInsideApp, isDownloadedInsideApp } = useLibrary()
 
@@ -214,6 +214,7 @@ export default function PlaylistDetail() {
     if (songs.length === 0) return
     const shuffled = [...songs].sort(() => Math.random() - 0.5)
     playSong(shuffled[0], shuffled)
+    if (!shuffle) toggleShuffle()
   }
 
   const estimatedStorageMb = Math.round(
