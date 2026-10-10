@@ -1071,14 +1071,14 @@ input {
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
-  background: var(--song-surface-strong, #09090c);
+  background: var(--song-surface-strong, #07080a);
   transition: background 600ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .player-fullscreen-base {
   position: absolute;
   inset: 0;
-  background: var(--song-surface-strong, #0e1017);
+  background: #060709;
   transition: background 600ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1086,14 +1086,12 @@ input {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 95% 70% at 50% 18%, var(--song-accent-soft, rgba(225, 29, 72, 0.38)) 0%, transparent 72%),
-    radial-gradient(ellipse 85% 65% at 85% 65%, var(--song-secondary-glow, rgba(225, 29, 72, 0.32)) 0%, transparent 68%),
-    radial-gradient(ellipse 80% 60% at 15% 80%, var(--song-accent-soft, rgba(225, 29, 72, 0.28)) 0%, transparent 65%),
-    linear-gradient(180deg, rgba(16, 16, 22, 0.65) 0%, var(--song-surface-strong, #0a0b10) 100%);
-  opacity: 0.95;
-  filter: brightness(var(--mood-brightness, 1)) contrast(var(--mood-contrast, 1)) saturate(var(--mood-saturation, 1));
-  transition: background 800ms ease, filter 700ms ease;
+    radial-gradient(ellipse 80% 60% at 50% 28%, var(--song-accent-glow, rgba(225, 29, 72, 0.42)) 0%, var(--song-accent-soft, rgba(225, 29, 72, 0.20)) 38%, transparent 70%),
+    radial-gradient(ellipse 65% 50% at 50% 24%, var(--song-accent-light, rgba(255, 68, 108, 0.25)) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(7, 8, 11, 0.55) 0%, rgba(7, 8, 11, 0.12) 22%, rgba(6, 7, 9, 0.70) 58%, #060709 92%);
+  opacity: 1;
   pointer-events: none;
+  transition: background 800ms ease;
 }
 
 .player-fullscreen-mood-pill {
@@ -1126,36 +1124,30 @@ input {
 .player-fullscreen-ambient-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(100px);
-  opacity: 0.38;
+  filter: blur(85px);
   pointer-events: none;
 }
 
 .player-fullscreen-orb-1 {
-  width: min(75vw, 560px);
-  height: min(75vw, 560px);
-  top: 8%;
+  width: min(70vw, 520px);
+  height: min(70vw, 520px);
+  top: 12%;
   left: 50%;
   transform: translate(-50%, 0);
-  background: radial-gradient(circle, var(--song-accent-soft, rgba(225, 29, 72, 0.52)) 0%, var(--song-accent-glow, transparent) 55%, transparent 75%);
+  background: radial-gradient(circle, var(--song-accent-soft, rgba(225, 29, 72, 0.48)) 0%, var(--song-accent-glow, transparent) 52%, transparent 75%);
+  opacity: 0.65;
 }
 
 .player-fullscreen-orb-2 {
-  width: min(65vw, 460px);
-  height: min(65vw, 460px);
-  bottom: 12%;
-  right: 8%;
-  background: radial-gradient(circle, var(--song-secondary-glow, rgba(225, 29, 72, 0.44)) 0%, transparent 70%);
+  display: none; /* Hide secondary orb to eliminate off-color muddy blobs and maintain pure cohesive theme */
 }
 
 .player-fullscreen-overlay {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 90% 70% at 50% 30%, transparent 25%, rgba(12, 12, 16, 0.28) 70%, var(--song-surface-strong, #0a0b10) 100%),
-    linear-gradient(180deg, rgba(12, 12, 16, 0.20) 0%, transparent 30%, rgba(10, 10, 14, 0.18) 65%, var(--song-surface-strong, #0a0b10) 100%);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+    radial-gradient(ellipse 90% 70% at 50% 28%, transparent 22%, rgba(6, 7, 10, 0.60) 65%, #060709 100%),
+    linear-gradient(180deg, rgba(6, 7, 10, 0.55) 0%, transparent 18%, rgba(6, 7, 10, 0.65) 55%, #060709 92%);
   pointer-events: none;
 }
 

@@ -116,13 +116,14 @@ export function buildThemeFromHsl(
   const [lightR, lightG, lightB] = hslToRgb(h, targetS, clamp(targetL + 0.12, 0, 0.85))
   const [darkR, darkG, darkB] = hslToRgb(h, targetS, clamp(targetL - 0.10, 0.22, 1))
 
-  const secHue = secondaryH !== undefined ? secondaryH : (h + 32) % 360
-  const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.92, 0.58, 0.96), targetL)
+  // Secondary color stays harmoniously close to the dominant hue (preventing muddy clashing colors)
+  const secHue = secondaryH !== undefined ? secondaryH : (h + 12) % 360
+  const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.95, 0.60, 0.98), targetL)
 
-  // Surface colors: luminous tinted dark tones rather than pitch black
-  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.35, 0.13)
-  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.25, 0.08)
-  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.40, 0.18)
+  // Surface colors: deep solid dark tones with subtle artwork warmth, preventing washed-out transparency
+  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.15, 0.07)
+  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.10, 0.035)
+  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.20, 0.10)
 
   return {
     accent: toRgbString(accR, accG, accB),
@@ -329,9 +330,13 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
 
     let secondaryH: number | undefined
     if (sorted.length > 1) {
-      const secondCandidate = sorted.find(
-        (b) => Math.abs(b.h / b.weight - dominantH) >= 30
-      )
+      // Pick a secondary cluster only if it is harmonious with the dominant hue (within 40 degrees)
+      const secondCandidate = sorted.find((b) => {
+        const candidateH = b.h / b.weight
+        const diff = Math.abs(candidateH - dominantH)
+        const shortestDiff = Math.min(diff, 360 - diff)
+        return shortestDiff >= 12 && shortestDiff <= 40
+      })
       if (secondCandidate) {
         secondaryH = secondCandidate.h / secondCandidate.weight
       }
