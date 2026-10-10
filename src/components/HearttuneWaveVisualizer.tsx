@@ -26,12 +26,14 @@ interface Particle {
   hueOffset: number
 }
 
-function initParticles(width: number, height: number, count = 48): Particle[] {
+function initParticles(width: number, height: number, count = 52): Particle[] {
   const particles: Particle[] = []
+  const safeW = width > 0 ? width : (typeof window !== 'undefined' ? window.innerWidth : 1200)
+  const safeH = height > 0 ? height : (typeof window !== 'undefined' ? window.innerHeight : 800)
   for (let i = 0; i < count; i++) {
     particles.push({
-      x: Math.random() * width,
-      y: Math.random() * height,
+      x: Math.random() * safeW,
+      y: Math.random() * safeH,
       r: 1.5 + Math.random() * 3.5,
       vx: (Math.random() - 0.5) * 0.7,
       vy: 0.4 + Math.random() * 1.2,
@@ -122,28 +124,57 @@ export function HearttuneWaveVisualizer({
       if (!canvas) return
       const rect = canvas.getBoundingClientRect()
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      width = rect.width
-      height = rect.height
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      const measuredW = rect.width || canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
+      const measuredH = rect.height || canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
 
-      if (particlesRef.current.length === 0 && width > 0 && height > 0) {
-        particlesRef.current = initParticles(width, height)
+      if (measuredW > 0 && measuredH > 0) {
+        width = measuredW
+        height = measuredH
+        canvas.width = Math.max(1, Math.floor(width * dpr))
+        canvas.height = Math.max(1, Math.floor(height * dpr))
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+        if (particlesRef.current.length === 0) {
+          particlesRef.current = initParticles(width, height)
+        }
       }
     }
 
     handleResize()
     window.addEventListener('resize', handleResize)
 
+    let resizeObserver: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      try {
+        resizeObserver = new ResizeObserver(() => {
+          handleResize()
+        })
+        resizeObserver.observe(canvas)
+        if (canvas.parentElement) {
+          resizeObserver.observe(canvas.parentElement)
+        }
+      } catch {
+        // Safe catch
+      }
+    }
+
     // Rendering loop running outside React render cycle
     const render = () => {
       const s = stateRef.current
 
-      // If hidden/invisible or zero dimensions, throttle loop
-      if (!s.isVisible || width === 0 || height === 0) {
+      // If hidden/invisible, pause frame render
+      if (!s.isVisible) {
         animFrameIdRef.current = requestAnimationFrame(render)
         return
+      }
+
+      // If dimensions not yet measured, attempt resize and retry
+      if (width === 0 || height === 0) {
+        handleResize()
+        if (width === 0 || height === 0) {
+          animFrameIdRef.current = requestAnimationFrame(render)
+          return
+        }
       }
 
       // If reduced motion is requested, render a static soft gradient wave
@@ -186,7 +217,7 @@ export function HearttuneWaveVisualizer({
       if (s.mode === 'aurora') {
         renderAuroraMode(ctx, width, height, s, metrics)
       } else if (s.mode === 'particles') {
-        if (particlesRef.current.length === 0) {
+        if (particlesRef.current.length === 0 && width > 0 && height > 0) {
           particlesRef.current = initParticles(width, height)
         }
         renderParticlesMode(ctx, width, height, s, metrics, particlesRef.current)
@@ -243,6 +274,9 @@ export function HearttuneWaveVisualizer({
 
     return () => {
       window.removeEventListener('resize', handleResize)
+      if (resizeObserver) {
+        resizeObserver.disconnect()
+      }
       if (animFrameIdRef.current) {
         cancelAnimationFrame(animFrameIdRef.current)
       }

@@ -100,6 +100,23 @@ export function DynamicPlayerBackground({
     } as React.CSSProperties
   }, [theme, palette, moodVisualProfile, isSmartMoodEnabled])
 
+  const visualizerPalette = useMemo(() => {
+    return {
+      primary: theme.accent || palette?.primary || 'rgb(225, 29, 72)',
+      secondary: theme.secondary || palette?.secondary || 'rgb(244, 63, 94)',
+      accent: theme.accentLight || palette?.accent || 'rgb(225, 29, 72)',
+      tertiary: theme.accentDark || palette?.tertiary || 'rgb(244, 114, 182)',
+      darkBase: theme.surfaceStrong || palette?.darkBase || '#07080a',
+      ambientGlow: theme.accentGlow || palette?.ambientGlow || 'rgba(225, 29, 72, 0.45)',
+      secondaryGlow: theme.secondaryGlow || palette?.secondaryGlow || 'rgba(244, 63, 94, 0.35)',
+      accentGlow: theme.accentGlow || palette?.accentGlow || 'rgba(225, 29, 72, 0.42)',
+      ribbonGlow: theme.accentSoft || palette?.ribbonGlow || 'rgba(225, 29, 72, 0.25)',
+      primaryCrest: theme.accentLight || palette?.primaryCrest || 'rgb(255, 68, 108)',
+      secondaryCrest: theme.secondary || palette?.secondaryCrest || 'rgb(251, 113, 133)',
+      contrastText: theme.accentContrast || '#ffffff',
+    }
+  }, [theme, palette])
+
   return (
     <div
       className={`player-song-theme-bg ${className}`}
@@ -115,7 +132,7 @@ export function DynamicPlayerBackground({
       {showVisualizer && isVisualizerEnabled && (
         <HearttuneWaveVisualizer
           isPlaying={isPlaying}
-          palette={palette}
+          palette={visualizerPalette}
           moodVisualProfile={isSmartMoodEnabled ? moodVisualProfile : null}
           intensity={dimmed ? visualizerIntensity * 0.3 : visualizerIntensity}
           mode={visualizerMode}

@@ -52,9 +52,9 @@ const SMART_MOOD_ENABLED_KEY = 'hearttune_smart_mood_enabled'
 const INTENSITY_PREFERENCE_KEY = 'hearttune_visual_intensity_preference'
 
 const ORDERED_VISUALIZER_MODES: VisualizerMode[] = [
+  'particles',
   'wave',
   'aurora',
-  'particles',
   'spectrum',
   'pulse',
   'minimal',
@@ -87,7 +87,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         // Safe catch
       }
     }
-    return 'wave'
+    return 'particles'
   })
   const [visualizerIntensity, setVisualizerIntensity] = useState(1.0)
   const [isSmartMixEnabled, setIsSmartMixEnabled] = useState(() => smartMixEngine.getIsEnabled())
