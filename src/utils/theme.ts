@@ -121,9 +121,9 @@ export function buildThemeFromHsl(
   const [secR, secG, secB] = hslToRgb(secHue, clamp(targetS * 0.95, 0.60, 0.98), targetL)
 
   // Surface colors: deep solid dark tones with subtle artwork warmth, preventing washed-out transparency
-  const [surfR, surfG, surfB] = hslToRgb(h, targetS * 0.15, 0.07)
-  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, targetS * 0.10, 0.035)
-  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, targetS * 0.20, 0.10)
+  const [surfR, surfG, surfB] = hslToRgb(h, 0, 0.055)
+  const [surfStrongR, surfStrongG, surfStrongB] = hslToRgb(h, 0, 0.035)
+  const [surfSoftR, surfSoftG, surfSoftB] = hslToRgb(h, 0, 0.08)
 
   return {
     accent: toRgbString(accR, accG, accB),
