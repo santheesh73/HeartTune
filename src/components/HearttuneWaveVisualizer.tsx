@@ -35,8 +35,8 @@ function initParticles(width: number, height: number, count = 52): Particle[] {
       x: Math.random() * safeW,
       y: Math.random() * safeH,
       r: 1.5 + Math.random() * 3.5,
-      vx: (Math.random() - 0.5) * 0.7,
-      vy: 0.4 + Math.random() * 1.2,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: 0.2 + Math.random() * 0.45,
       colorIndex: i % 4,
       alpha: 0.35 + Math.random() * 0.45,
       hueOffset: Math.random() * Math.PI * 2,
@@ -206,8 +206,8 @@ export function HearttuneWaveVisualizer({
       // Advance wave phase based on rhythm, energy, and mood visual movement speed
       const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
       const speed = s.isPlaying
-        ? (0.018 * mv.movementSpeed + s.smoothedBass * 0.025 * mv.pulseStrength + s.smoothedEnergy * 0.02 * mv.visualIntensity) * s.intensity
-        : 0.005 * mv.movementSpeed // gentle ambient drift when paused
+        ? (0.006 * mv.movementSpeed + s.smoothedBass * 0.008 * mv.pulseStrength + s.smoothedEnergy * 0.006 * mv.visualIntensity) * s.intensity
+        : 0.0025 * mv.movementSpeed // gentle ambient drift when paused
       s.phase += speed
 
       // 3. Clear canvas
@@ -545,21 +545,21 @@ function renderParticlesMode(
     s.palette?.secondaryCrest || 'rgb(103, 232, 249)',
   ]
 
-  const bassBoost = s.smoothedBass * 3.2 * s.intensity * mv.pulseStrength
-  const energyBoost = s.smoothedEnergy * 2.0 * s.intensity * mv.visualIntensity
-  const beatScale = metrics.isBeat ? (1.4 * mv.pulseStrength) : 1.0
+  const bassBoost = s.smoothedBass * 0.55 * s.intensity * mv.pulseStrength
+  const energyBoost = s.smoothedEnergy * 0.35 * s.intensity * mv.visualIntensity
+  const beatScale = metrics.isBeat ? (1.18 * mv.pulseStrength) : 1.0
   const activeCount = Math.min(particles.length, Math.max(12, mv.particleAmount))
 
   for (let i = 0; i < activeCount; i++) {
     const p = particles[i]
 
-    // Audio-reactive particle motion modulated by mood particleSpeed
+    // Audio-reactive particle motion modulated by mood particleSpeed (smooth, slow and graceful when playing)
     if (s.isPlaying) {
-      p.y -= (p.vy * mv.particleSpeed + bassBoost + energyBoost * 0.6)
-      p.x += (p.vx * mv.particleSpeed) + Math.sin(s.phase + p.hueOffset) * (0.8 + s.smoothedMid * 1.5 * mv.visualIntensity)
+      p.y -= (p.vy * 0.45 * mv.particleSpeed + bassBoost + energyBoost * 0.35)
+      p.x += (p.vx * 0.4 * mv.particleSpeed) + Math.sin(s.phase * 0.7 + p.hueOffset) * (0.35 + s.smoothedMid * 0.45 * mv.visualIntensity)
     } else {
-      p.y -= p.vy * 0.3 * mv.particleSpeed
-      p.x += Math.sin(s.phase * 0.5 + p.hueOffset) * 0.3
+      p.y -= p.vy * 0.2 * mv.particleSpeed
+      p.x += Math.sin(s.phase * 0.35 + p.hueOffset) * 0.18
     }
 
     // Wrap around bounds smoothly

@@ -275,8 +275,9 @@ export default function SongRow({
       <span className="song-row-album">{typeof song.album === 'string' ? song.album : song.album?.name || ''}</span>
       <span className="song-row-duration">{formatDuration(resolvedDuration || song.duration)}</span>
 
-      {/* Mobile action bar with three dots options button */}
-      <div className="song-row-mobile-actions">
+      <div className="song-row-actions-cell">
+        {/* Mobile action bar with three dots options button */}
+        <div className="song-row-mobile-actions">
         {showMobileDownload ? (
           <button
             className={`icon-btn song-row-mobile-download ${isAppDownloaded ? 'downloaded' : isLocalDownloaded ? 'downloaded-local' : ''}`}
@@ -436,6 +437,7 @@ export default function SongRow({
           </button>
         </div>
       )}
+      </div>
 
       {isAddToPlaylistModalOpen && (
         <AddToPlaylistModal
