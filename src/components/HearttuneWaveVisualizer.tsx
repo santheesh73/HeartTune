@@ -56,7 +56,7 @@ export function HearttuneWaveVisualizer({
   className = '',
   intensity = 1.0,
   isVisible = true,
-  mode = 'wave',
+  mode = 'particles',
   moodVisualProfile,
 }: HearttuneWaveVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -68,7 +68,7 @@ export function HearttuneWaveVisualizer({
     isPlaying,
     isVisible,
     intensity,
-    mode,
+    mode: mode || 'particles',
     phase: 0,
     smoothedBass: 0,
     smoothedMid: 0,
@@ -85,7 +85,7 @@ export function HearttuneWaveVisualizer({
     stateRef.current.isPlaying = isPlaying
     stateRef.current.isVisible = isVisible
     stateRef.current.intensity = intensity
-    stateRef.current.mode = mode || 'wave'
+    stateRef.current.mode = mode || 'particles'
     if (palette) {
       stateRef.current.palette = palette
     }
@@ -213,7 +213,7 @@ export function HearttuneWaveVisualizer({
       // 3. Clear canvas
       ctx.clearRect(0, 0, width, height)
 
-      // 4. Branch based on selected visualizer mode (6 Interchangeable Modes)
+      // 4. Branch based on selected visualizer mode
       if (s.mode === 'aurora') {
         renderAuroraMode(ctx, width, height, s, metrics)
       } else if (s.mode === 'particles') {
@@ -228,8 +228,7 @@ export function HearttuneWaveVisualizer({
       } else if (s.mode === 'bars' || s.mode === 'spectrum') {
         const freqData = audioAnalysisService.getFrequencyData()
         renderBarsMode(ctx, width, height, s, metrics, freqData)
-      } else {
-        // Default: Signature 3-Layer Flowing Ocean Wave modulated by Mood Profile
+      } else if (s.mode === 'wave') {
         renderWaveLayer(ctx, width, height, {
           phase: s.phase * 0.7,
           amplitude: (height * 0.12 * mv.waveAmplitude + s.smoothedBass * height * 0.22 * mv.waveAmplitude) * s.intensity * mv.visualIntensity,
@@ -265,6 +264,12 @@ export function HearttuneWaveVisualizer({
           lineWidth: 2 * Math.min(1.4, mv.visualIntensity),
           glow: (metrics.isBeat ? 32 : s.smoothedTreble * 18) * mv.glowIntensity,
         })
+      } else {
+        // Default (and 'particles' mode): Signature ambient floating glowing particles
+        if (particlesRef.current.length === 0 && width > 0 && height > 0) {
+          particlesRef.current = initParticles(width, height)
+        }
+        renderParticlesMode(ctx, width, height, s, metrics, particlesRef.current)
       }
 
       animFrameIdRef.current = requestAnimationFrame(render)

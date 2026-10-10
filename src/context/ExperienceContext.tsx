@@ -64,17 +64,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const { currentSong } = usePlayer()
 
   const [palette, setPalette] = useState<PlayerPalette>(DEFAULT_HEARTTUNE_PALETTE)
-  const [isVisualizerEnabled, setIsVisualizerEnabled] = useState(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(VISUALIZER_ENABLED_KEY)
-        if (stored !== null) return stored === 'true'
-      } catch {
-        // Safe catch
-      }
-    }
-    return true
-  })
+  const [isVisualizerEnabled, setIsVisualizerEnabled] = useState(true)
   const [visualizerMode, setVisualizerModeState] = useState<VisualizerMode>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -82,7 +72,6 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         if (stored && ORDERED_VISUALIZER_MODES.includes(stored)) {
           return stored
         }
-        if (stored === 'bars') return 'spectrum'
       } catch {
         // Safe catch
       }

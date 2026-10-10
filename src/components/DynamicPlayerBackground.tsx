@@ -128,18 +128,18 @@ export function DynamicPlayerBackground({
       <div className="player-fullscreen-ambient-orb player-fullscreen-orb-1" />
       <div className="player-fullscreen-ambient-orb player-fullscreen-orb-2" />
 
-      {/* Audio-Reactive Wave Visualizer Layer Modulated by Mood */}
-      {showVisualizer && isVisualizerEnabled && (
+      {/* Audio-Reactive Particle Visualizer Layer Modulated by Mood */}
+      {showVisualizer && (
         <HearttuneWaveVisualizer
           isPlaying={isPlaying}
           palette={visualizerPalette}
           moodVisualProfile={isSmartMoodEnabled ? moodVisualProfile : null}
-          intensity={dimmed ? visualizerIntensity * 0.3 : visualizerIntensity}
-          mode={visualizerMode}
+          intensity={dimmed ? visualizerIntensity * 0.35 : visualizerIntensity}
+          mode="particles"
           className={
             dimmed
-              ? 'opacity-55 mix-blend-screen transition-opacity duration-500'
-              : 'opacity-75 mix-blend-screen transition-opacity duration-500'
+              ? 'opacity-65 mix-blend-screen transition-opacity duration-500'
+              : 'opacity-90 mix-blend-screen transition-opacity duration-500'
           }
         />
       )}
