@@ -396,7 +396,6 @@ export default function LyricsPanel({
           ) : null}
         </div>
 
-        {/* Dropdown for selecting language: [ Current Language ▼ ] */}
         <div className="flex items-center gap-2">
           <div ref={langDropdownRef} className="relative">
             <button
@@ -406,19 +405,19 @@ export default function LyricsPanel({
               aria-expanded={isLangDropdownOpen}
               aria-label="Select lyrics language"
               onClick={() => setIsLangDropdownOpen((prev) => !prev)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 select-none border outline-none cursor-pointer backdrop-blur-md ${
+              className={`flex items-center justify-between gap-2.5 min-w-[120px] sm:min-w-[130px] px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 select-none border outline-none cursor-pointer backdrop-blur-xl ${
                 isLangDropdownOpen
-                  ? 'bg-white/15 border-white/20 text-white shadow-md'
-                  : 'bg-white/[0.08] hover:bg-white/[0.12] border-white/10 text-white/90 hover:text-white shadow-sm'
+                  ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.12))] border-[var(--song-accent,#ff2d55)]/60 text-white shadow-[0_0_16px_var(--song-accent-glow,rgba(255,45,85,0.2))] ring-2 ring-[var(--song-accent,#ff2d55)]/20'
+                  : 'bg-white/[0.06] hover:bg-white/[0.1] border-white/15 hover:border-white/25 text-white/90 hover:text-white shadow-sm'
               }`}
             >
-              <span>
+              <span className="truncate tracking-wide text-left">
                 {mode === 'original' ? 'Original' : mode === 'tamil' ? 'தமிழ்' : 'Tanglish'}
               </span>
               <ChevronDown
-                size={13}
-                className={`transition-transform duration-200 ease-out ${
-                  isLangDropdownOpen ? 'rotate-180 text-white' : 'text-white/60'
+                size={14}
+                className={`shrink-0 transition-transform duration-250 ease-out ${
+                  isLangDropdownOpen ? 'rotate-180 text-[var(--song-accent-light,var(--song-accent,#ff446c))]' : 'text-white/60'
                 }`}
               />
             </button>
@@ -427,11 +426,11 @@ export default function LyricsPanel({
             <AnimatePresence>
               {isLangDropdownOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: -4, scale: 0.96 }}
+                  initial={{ opacity: 0, y: -4, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
                   transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute right-0 top-full mt-2 w-48 min-w-[190px] p-1.5 rounded-2xl bg-[#18181b]/98 border border-white/10 shadow-2xl shadow-black/90 backdrop-blur-2xl z-50 flex flex-col gap-0.5 origin-top-right focus:outline-none"
+                  className="absolute right-0 top-full mt-1.5 w-full min-w-[120px] sm:min-w-[130px] p-1 rounded-xl bg-[#141418]/95 backdrop-blur-2xl border border-white/10 shadow-[0_16px_40px_rgba(0,0,0,0.85),0_0_20px_var(--song-accent-glow,rgba(255,45,85,0.1))] z-50 flex flex-col gap-0.5 origin-top focus:outline-none overflow-hidden"
                   role="tablist"
                   aria-label="Lyrics language selector"
                 >
@@ -445,18 +444,13 @@ export default function LyricsPanel({
                       handleSelectMode('original')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`group flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
+                    className={`flex items-center justify-between w-full px-3 py-2 rounded-lg text-xs sm:text-sm text-left transition-all duration-150 outline-none cursor-pointer ${
                       mode === 'original'
-                        ? 'bg-white/10 text-white font-medium'
-                        : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
+                        ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.18))] border border-[var(--song-accent,#ff2d55)]/35 text-white font-semibold shadow-sm'
+                        : 'text-white/75 hover:text-white hover:bg-white/[0.06] font-normal border border-transparent'
                     }`}
                   >
-                    <span className="text-sm font-medium leading-none">Original</span>
-                    {mode === 'original' && (
-                      <span className="px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 shadow-sm">
-                        Active
-                      </span>
-                    )}
+                    <span className="truncate tracking-wide">Original</span>
                   </button>
 
                   {/* Option 2: Tamil */}
@@ -469,18 +463,13 @@ export default function LyricsPanel({
                       handleSelectMode('tamil')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`group flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
+                    className={`flex items-center justify-between w-full px-3 py-2 rounded-lg text-xs sm:text-sm text-left transition-all duration-150 outline-none cursor-pointer ${
                       mode === 'tamil'
-                        ? 'bg-white/10 text-white font-medium'
-                        : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
+                        ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.18))] border border-[var(--song-accent,#ff2d55)]/35 text-white font-semibold shadow-sm'
+                        : 'text-white/75 hover:text-white hover:bg-white/[0.06] font-normal border border-transparent'
                     }`}
                   >
-                    <span className="text-sm font-medium leading-none">தமிழ்</span>
-                    {mode === 'tamil' && (
-                      <span className="px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 shadow-sm">
-                        Active
-                      </span>
-                    )}
+                    <span className="truncate tracking-wide">தமிழ்</span>
                   </button>
 
                   {/* Option 3: Tanglish */}
@@ -493,18 +482,13 @@ export default function LyricsPanel({
                       handleSelectMode('tanglish')
                       setIsLangDropdownOpen(false)
                     }}
-                    className={`group flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-left transition-colors duration-150 outline-none cursor-pointer ${
+                    className={`flex items-center justify-between w-full px-3 py-2 rounded-lg text-xs sm:text-sm text-left transition-all duration-150 outline-none cursor-pointer ${
                       mode === 'tanglish'
-                        ? 'bg-white/10 text-white font-medium'
-                        : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
+                        ? 'bg-[var(--song-accent-soft,rgba(255,45,85,0.18))] border border-[var(--song-accent,#ff2d55)]/35 text-white font-semibold shadow-sm'
+                        : 'text-white/75 hover:text-white hover:bg-white/[0.06] font-normal border border-transparent'
                     }`}
                   >
-                    <span className="text-sm font-medium leading-none">Tanglish</span>
-                    {mode === 'tanglish' && (
-                      <span className="px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold tracking-wider uppercase leading-none shrink-0 shadow-sm">
-                        Active
-                      </span>
-                    )}
+                    <span className="truncate tracking-wide">Tanglish</span>
                   </button>
                 </motion.div>
               )}
