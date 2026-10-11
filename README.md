@@ -15,7 +15,7 @@
 
 ## 🌟 Executive Overview
 
-**HeartTune** is an enterprise-grade, high-fidelity music streaming Progressive Web Application (PWA) inspired by industry standards set by Spotify and Apple Music. Built from the ground up with **Next.js 16 (Turbopack)**, **React 19**, **TypeScript**, and **Supabase**, HeartTune combines state-of-the-art audio streaming architectures with a machine-learning-inspired two-stage recommendation funnel, resilient media pipelines, and a refined glassmorphic interface tailored for desktop and mobile environments.
+**HeartTune** is an enterprise grade, high-fidelity music streaming Progressive Web Application (PWA) inspired by industry standards set by Spotify and Apple Music. Built from the ground up with **Next.js 16 (Turbopack)**, **React 19**, **TypeScript**, and **Supabase**, HeartTune combines state-of-the-art audio streaming architectures with a machine-learning-inspired two-stage recommendation funnel, resilient media pipelines, and a refined glassmorphic interface tailored for desktop and mobile environments.
 
 ---
 
