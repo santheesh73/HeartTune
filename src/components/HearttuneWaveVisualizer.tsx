@@ -177,8 +177,8 @@ export function HearttuneWaveVisualizer({
         }
       }
 
-      // If reduced motion is requested, render a static soft gradient wave
-      if (s.reducedMotion) {
+      // If reduced motion is requested and not in ambient particles mode, render a static soft gradient wave
+      if (s.reducedMotion && s.mode !== 'particles') {
         ctx.clearRect(0, 0, width, height)
         renderStaticAmbient(ctx, width, height, s.palette)
         animFrameIdRef.current = requestAnimationFrame(render)

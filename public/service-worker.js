@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'hearttune-static-v6'
+const STATIC_CACHE = 'hearttune-static-v7'
 const PAGE_CACHE = 'hearttune-pages-v1'
 const IMAGE_CACHE = 'hearttune-images-v3'
 const OFFLINE_URL = '/offline.html'
@@ -28,7 +28,20 @@ self.addEventListener('activate', (event) => {
           .filter((key) => key !== IMAGE_CACHE)
           .map((key) => caches.delete(key))
       )
-    ).then(() => self.clients.claim())
+    )
+    .then(() => self.clients.claim())
+    .then(async () => {
+      const windowClients = await self.clients.matchAll({ type: 'window' })
+      for (const client of windowClients) {
+        if ('navigate' in client) {
+          try {
+            await client.navigate(client.url)
+          } catch {
+            // Ignore navigate failure
+          }
+        }
+      }
+    })
   )
 })
 
