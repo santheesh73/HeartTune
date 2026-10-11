@@ -1078,17 +1078,20 @@ input {
 .player-fullscreen-base {
   position: absolute;
   inset: 0;
-  background: #07080a;
+  background: var(--song-surface-strong, #07080a);
   transition: background 600ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .player-fullscreen-backdrop-mesh {
-  display: none;
   position: absolute;
   inset: 0;
-  background: transparent;
-  opacity: 0;
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 30%, var(--song-accent-soft, rgba(225, 29, 72, 0.22)) 0%, transparent 62%),
+    radial-gradient(ellipse 90% 70% at 50% 25%, var(--song-surface, #0d1e2d) 0%, var(--song-surface-strong, #070f17) 65%, #05070a 100%),
+    linear-gradient(180deg, rgba(5, 7, 10, 0.35) 0%, transparent 22%, rgba(5, 7, 10, 0.55) 60%, #05070a 95%);
+  opacity: 0.95;
   pointer-events: none;
+  transition: background 800ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .player-fullscreen-mood-pill {
@@ -1119,7 +1122,6 @@ input {
 }
 
 .player-fullscreen-ambient-orb {
-  display: none;
   position: absolute;
   border-radius: 50%;
   filter: blur(85px);
@@ -1127,7 +1129,13 @@ input {
 }
 
 .player-fullscreen-orb-1 {
-  display: none;
+  width: min(65vw, 460px);
+  height: min(65vw, 460px);
+  top: 15%;
+  left: 50%;
+  transform: translate(-50%, 0);
+  background: radial-gradient(circle, var(--song-accent-soft, rgba(225, 29, 72, 0.32)) 0%, transparent 70%);
+  opacity: 0.55;
 }
 
 .player-fullscreen-orb-2 {
@@ -1135,10 +1143,11 @@ input {
 }
 
 .player-fullscreen-overlay {
-  display: none;
   position: absolute;
   inset: 0;
-  background: transparent;
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 30%, transparent 30%, rgba(5, 7, 10, 0.55) 70%, #05070a 100%),
+    linear-gradient(180deg, rgba(5, 7, 10, 0.45) 0%, transparent 20%, rgba(5, 7, 10, 0.55) 60%, #05070a 95%);
   pointer-events: none;
 }
 
@@ -1480,6 +1489,7 @@ input {
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.75),
+    0 0 40px var(--song-accent-glow, rgba(225, 29, 72, 0.30)),
     0 0 0 1px rgba(255, 255, 255, 0.08) inset;
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -1492,6 +1502,7 @@ input {
   transform: scale(1.04);
   box-shadow:
     0 32px 80px rgba(0, 0, 0, 0.85),
+    0 0 60px var(--song-accent-glow, rgba(225, 29, 72, 0.50)),
     0 0 0 1px rgba(255, 255, 255, 0.16) inset;
 }
 
@@ -4962,10 +4973,12 @@ input {
     min-height: 52px;
     padding: 6px 7px;
     border-radius: 12px;
-    background: linear-gradient(135deg, rgba(13, 34, 52, 0.96), rgba(11, 28, 43, 0.98));
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background:
+      radial-gradient(circle at top left, var(--song-accent-soft, rgba(255, 255, 255, 0.14)), transparent 50%),
+      linear-gradient(135deg, var(--song-surface, #0d2234) 0%, var(--song-surface-strong, #0b1c2b) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     box-shadow:
-      0 18px 36px rgba(0, 0, 0, 0.3),
+      0 18px 36px rgba(0, 0, 0, 0.35),
       0 0 0 1px rgba(255, 255, 255, 0.02) inset;
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
