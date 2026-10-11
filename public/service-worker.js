@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'hearttune-static-v5'
+const STATIC_CACHE = 'hearttune-static-v6'
 const PAGE_CACHE = 'hearttune-pages-v1'
 const IMAGE_CACHE = 'hearttune-images-v3'
 const OFFLINE_URL = '/offline.html'
@@ -55,23 +55,24 @@ function isFontRequest(requestUrl) {
 }
 
 async function appShellNavigation(request) {
+  try {
+    const networkResponse = await fetch(request)
+    if (networkResponse && networkResponse.ok) {
+      const pageCache = await caches.open(PAGE_CACHE)
+      await pageCache.put(request, networkResponse.clone())
+      return networkResponse
+    }
+  } catch {
+    // Offline or network error - fall back to cached shell
+  }
+
+  const pageCache = await caches.open(PAGE_CACHE)
+  const cachedPage = await pageCache.match(request)
+  if (cachedPage) return cachedPage
+
   const staticCache = await caches.open(STATIC_CACHE)
   const cachedShell = (await staticCache.match('/')) || (await staticCache.match(OFFLINE_URL))
-
-  const networkPromise = fetch(request)
-    .then(async (response) => {
-      if (response && response.ok) {
-        const pageCache = await caches.open(PAGE_CACHE)
-        await pageCache.put(request, response.clone())
-      }
-      return response
-    })
-    .catch(async () => {
-      return cachedShell || caches.match(OFFLINE_URL)
-    })
-
-  // Return instant cached App Shell if available, with background network synchronization
-  return cachedShell || networkPromise
+  return cachedShell || (await caches.match(OFFLINE_URL))
 }
 
 async function cacheFirst(request, cacheName) {

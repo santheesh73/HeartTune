@@ -47,6 +47,15 @@ export default function PWARegistration() {
     let cancelled = false
     let visibilityHandler: (() => void) | null = null
     let onlineHandler: (() => void) | null = null
+    let refreshing = false
+
+    const handleControllerChange = () => {
+      if (!refreshing) {
+        refreshing = true
+        window.location.reload()
+      }
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange)
 
     // Register the service worker in production so browsers can cache assets and pages.
     const registerServiceWorker = async () => {
@@ -54,6 +63,23 @@ export default function PWARegistration() {
         const registration = await navigator.serviceWorker.register('/service-worker.js', {
           scope: '/',
           updateViaCache: 'none',
+        })
+
+        // If an updated worker is already waiting, prompt it to skip waiting immediately
+        if (registration.waiting) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' })
+        }
+
+        registration.addEventListener('updatefound', () => {
+          const installingWorker = registration.installing
+          if (installingWorker) {
+            installingWorker.addEventListener('statechange', () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                // New worker available: activate it immediately
+                installingWorker.postMessage({ type: 'SKIP_WAITING' })
+              }
+            })
+          }
         })
 
         const triggerUpdate = () => {
@@ -81,6 +107,7 @@ export default function PWARegistration() {
 
     return () => {
       cancelled = true
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange)
       if (visibilityHandler) {
         document.removeEventListener('visibilitychange', visibilityHandler)
       }
