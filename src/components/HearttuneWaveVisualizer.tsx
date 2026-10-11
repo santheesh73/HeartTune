@@ -532,12 +532,11 @@ function renderParticlesMode(
   width: number,
   height: number,
   s: VisualizerModeState,
-  metrics: AudioMetrics,
+  _metrics: AudioMetrics,
   particles: Particle[]
 ) {
   ctx.save()
 
-  const mv = s.moodVisualProfile || DEFAULT_MOOD_VISUAL_PROFILE
   const colors = [
     s.palette?.primaryCrest || 'rgb(96, 165, 250)',
     s.palette?.accent || 'rgb(147, 51, 234)',
@@ -545,22 +544,15 @@ function renderParticlesMode(
     s.palette?.secondaryCrest || 'rgb(103, 232, 249)',
   ]
 
-  const bassBoost = s.smoothedBass * 0.55 * s.intensity * mv.pulseStrength
-  const energyBoost = s.smoothedEnergy * 0.35 * s.intensity * mv.visualIntensity
-  const beatScale = metrics.isBeat ? (1.18 * mv.pulseStrength) : 1.0
-  const activeCount = Math.min(particles.length, Math.max(12, mv.particleAmount))
+  const activeCount = particles.length
 
   for (let i = 0; i < activeCount; i++) {
     const p = particles[i]
 
-    // Audio-reactive particle motion modulated by mood particleSpeed (smooth, slow and graceful when playing)
-    if (s.isPlaying) {
-      p.y -= (p.vy * 0.45 * mv.particleSpeed + bassBoost + energyBoost * 0.35)
-      p.x += (p.vx * 0.4 * mv.particleSpeed) + Math.sin(s.phase * 0.7 + p.hueOffset) * (0.35 + s.smoothedMid * 0.45 * mv.visualIntensity)
-    } else {
-      p.y -= p.vy * 0.2 * mv.particleSpeed
-      p.x += Math.sin(s.phase * 0.35 + p.hueOffset) * 0.18
-    }
+    // Constant, uniform, graceful speed — maintains the exact same speed continuously without changing
+    p.y -= p.vy * 0.35
+    p.hueOffset = (p.hueOffset + 0.012) % (Math.PI * 2)
+    p.x += p.vx * 0.35 + Math.sin(p.hueOffset) * 0.2
 
     // Wrap around bounds smoothly
     if (p.y < -15) {
@@ -570,18 +562,15 @@ function renderParticlesMode(
     if (p.x < -15) p.x = width + 10
     if (p.x > width + 15) p.x = -10
 
-    const radius = Math.max(1, p.r * (1 + s.smoothedBass * 0.75) * beatScale * Math.min(1.5, s.intensity * mv.visualIntensity))
-    const alpha = Math.min(0.95, Math.max(0.15, (p.alpha + s.smoothedTreble * 0.3) * Math.min(1.2, mv.visualIntensity)))
+    const radius = Math.max(1, p.r)
+    const alpha = Math.min(0.9, Math.max(0.2, p.alpha))
     const color = colors[p.colorIndex]
 
     ctx.save()
     ctx.globalAlpha = alpha
     ctx.fillStyle = color
-
-    if (metrics.isBeat || s.smoothedBass > 0.4) {
-      ctx.shadowColor = color
-      ctx.shadowBlur = (12 * s.smoothedBass) * mv.glowIntensity
-    }
+    ctx.shadowColor = color
+    ctx.shadowBlur = 8
 
     ctx.beginPath()
     ctx.arc(p.x, p.y, radius, 0, Math.PI * 2)
