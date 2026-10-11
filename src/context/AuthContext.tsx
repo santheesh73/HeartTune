@@ -92,14 +92,29 @@ function readLocalSession(): User | null {
   }
 }
 
+function setSessionCookie(hasSession: boolean) {
+  if (typeof document === 'undefined') return
+  try {
+    if (hasSession) {
+      document.cookie = 'hearttune-session=1; path=/; max-age=2592000; SameSite=Lax'
+    } else {
+      document.cookie = 'hearttune-session=; path=/; max-age=0; SameSite=Lax'
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
 function writeLocalSession(nextUser: User | null) {
   if (typeof window === 'undefined') return
 
   try {
     if (nextUser) {
       window.localStorage.setItem(LOCAL_AUTH_SESSION_KEY, JSON.stringify(nextUser))
+      setSessionCookie(true)
     } else {
       window.localStorage.removeItem(LOCAL_AUTH_SESSION_KEY)
+      setSessionCookie(false)
     }
   } catch {
     // Ignore storage failures so auth state updates stay non-fatal.
@@ -155,7 +170,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(nextSession)
 
     if (!nextSession?.user) {
-      setUser(null)
+      const existing = readLocalSession()
+      if (existing) {
+        setUser(existing)
+        setSessionCookie(true)
+      } else {
+        setUser(null)
+        setSessionCookie(false)
+      }
       return
     }
 
@@ -204,7 +226,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const currentUser = await getCurrentUser()
       if (!currentUser) {
         setSession(null)
-        setUser(null)
+        const local = readLocalSession()
+        if (local) {
+          setUser(local)
+          setSessionCookie(true)
+        } else {
+          setUser(null)
+          setSessionCookie(false)
+        }
         return
       }
 
@@ -233,11 +262,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
         setError(null)
-        setUser(readLocalSession())
+        const local = readLocalSession()
+        setUser(local)
+        if (local) setSessionCookie(true)
         return
       }
-      setError(getErrorMessage(nextError, 'Unable to restore session'))
-      setUser(null)
+      const local = readLocalSession()
+      if (local) {
+        setUser(local)
+        setSessionCookie(true)
+      } else {
+        setError(getErrorMessage(nextError, 'Unable to restore session'))
+        setUser(null)
+        setSessionCookie(false)
+      }
     } finally {
       setLoading(false)
     }
@@ -267,7 +305,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (isSupabaseNetworkError(userError)) {
               setAuthAvailable(false)
               setError(null)
-              setUser(readLocalSession())
+              const savedUser = readLocalSession()
+              setUser(savedUser)
+              if (savedUser) setSessionCookie(true)
               return
             }
             const isBannedMessage = userError.message?.toLowerCase().includes('ban') || userError.message?.toLowerCase().includes('suspend')
@@ -279,19 +319,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (mounted) setLoading(false)
             return
           }
+          await hydrateSessionUser(data.session)
+        } else {
+          const savedUser = readLocalSession()
+          if (savedUser) {
+            setUser(savedUser)
+            setSessionCookie(true)
+          } else {
+            setUser(null)
+            setSessionCookie(false)
+          }
         }
-
-        await hydrateSessionUser(data.session)
       } catch (nextError) {
         if (mounted) {
           if (isSupabaseNetworkError(nextError)) {
             setAuthAvailable(false)
             setError(null)
-            setUser(readLocalSession())
+            const savedUser = readLocalSession()
+            setUser(savedUser)
+            if (savedUser) setSessionCookie(true)
             return
           }
-          setError(getErrorMessage(nextError, 'Unable to restore session'))
-          setUser(null)
+          const savedUser = readLocalSession()
+          if (savedUser) {
+            setUser(savedUser)
+            setSessionCookie(true)
+          } else {
+            setError(getErrorMessage(nextError, 'Unable to restore session'))
+            setUser(null)
+            setSessionCookie(false)
+          }
         }
       } finally {
         if (mounted) setLoading(false)
@@ -303,8 +360,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const {
       data: { subscription },
     } = requireSupabase(supabase).auth.onAuthStateChange(
-      (_event: AuthChangeEvent, nextSession: Session | null) => {
-        void hydrateSessionUser(nextSession)
+      (event: AuthChangeEvent, nextSession: Session | null) => {
+        if (event === 'SIGNED_OUT') {
+          writeLocalSession(null)
+          setSession(null)
+          setUser(null)
+        } else if (nextSession) {
+          void hydrateSessionUser(nextSession)
+        }
       }
     )
 

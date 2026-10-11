@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createBrowserClient } from '@supabase/ssr'
 import type { Database } from '../types/database'
 
 const supabaseUrl =
@@ -17,6 +18,8 @@ export const isSupabaseConfigured = Boolean(
   (supabaseUrl.startsWith('http://') || supabaseUrl.startsWith('https://'))
 )
 
+let browserClientInstance: SupabaseClient<Database> | null = null
+
 export function getSupabaseClient(): SupabaseClient<Database> {
   if (!isSupabaseConfigured) {
     throw new Error(
@@ -24,7 +27,17 @@ export function getSupabaseClient(): SupabaseClient<Database> {
     )
   }
 
-  return createClient<Database>(supabaseUrl as string, supabaseAnonKey as string, {
+  if (typeof window !== 'undefined') {
+    if (!browserClientInstance) {
+      browserClientInstance = createBrowserClient<Database>(
+        supabaseUrl as string,
+        supabaseAnonKey as string
+      )
+    }
+    return browserClientInstance
+  }
+
+  return createSupabaseClient<Database>(supabaseUrl as string, supabaseAnonKey as string, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
@@ -36,3 +49,4 @@ export function getSupabaseClient(): SupabaseClient<Database> {
 export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
   ? getSupabaseClient()
   : null
+

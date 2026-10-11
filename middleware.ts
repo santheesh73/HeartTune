@@ -27,8 +27,10 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl
   const { response, user } = await updateSession(request)
+  const hasLocalSessionCookie = request.cookies.get('hearttune-session')?.value === '1'
+  const isAuth = Boolean(user || hasLocalSessionCookie)
 
-  if (isProtectedRoute(pathname) && !user) {
+  if (isProtectedRoute(pathname) && !isAuth) {
     return applySecurityHeaders(redirectToLogin(request))
   }
 
@@ -39,7 +41,7 @@ export async function middleware(request: NextRequest) {
     return applySecurityHeaders(NextResponse.redirect(url))
   }
 
-  if (PUBLIC_AUTH_ROUTES.includes(pathname) && user?.email_confirmed_at) {
+  if (PUBLIC_AUTH_ROUTES.includes(pathname) && (user?.email_confirmed_at || hasLocalSessionCookie)) {
     const url = request.nextUrl.clone()
     url.pathname = '/'
     return applySecurityHeaders(NextResponse.redirect(url))
