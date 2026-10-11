@@ -334,17 +334,6 @@ export default function PlayerBar() {
                 </div>
                 <div className="mobile-mini-actions">
                   <button
-                    className={`icon-btn mobile-mini-lyrics ${showLyrics ? 'active' : ''}`}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setShowLyrics(true)
-                    }}
-                    aria-label="Lyrics"
-                    title="Lyrics"
-                  >
-                    <Mic2 size={20} />
-                  </button>
-                  <button
                     className={`icon-btn mobile-mini-like ${liked ? 'liked' : ''}`}
                     onClick={(event) => {
                       event.stopPropagation()
