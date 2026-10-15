@@ -38,7 +38,7 @@ import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
 import { audioAnalysisService } from '../services/visualizer/audioAnalysisService'
 import { smartMixEngine } from '../services/smartmix/smartMixEngine'
-import { preloadArtwork } from '../lib/utils/artwork'
+import { preloadArtwork, getArtworkUrl, getSourceArtworkUrl, resizeArtworkUrl, FALLBACK_ARTWORK_URL } from '../lib/utils/artwork'
 import { performanceTracker } from '../utils/performanceMetrics'
 import {
   prefetchManager,
@@ -521,24 +521,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
         }
       }
-      if (!artwork.length) {
-        const defaultImg = song.image?.find(i => i.quality === '500x500')?.url || song.image?.[0]?.url || ''
-        if (defaultImg) {
-          artwork.push({ src: defaultImg, sizes: '500x500', type: 'image/jpeg' })
-        }
-      }
 
-      // Ensure Android media session card has valid HeartTune app icon fallbacks
-      artwork.push(
-        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }
-      )
+      const songArtworkUrl =
+        getSourceArtworkUrl(song.image, '500x500') ||
+        getArtworkUrl(song.image, '500x500') ||
+        ''
+      const hasSongArtwork = Boolean(songArtworkUrl && songArtworkUrl !== FALLBACK_ARTWORK_URL)
+
+      if (hasSongArtwork) {
+        // Standard MediaSession artwork sizes expected by OS widgets (Windows SMTC, Android, iOS, macOS)
+        // Ensure high-resolution song artwork takes absolute priority over app icons in all OS widgets
+        artwork.push(
+          { src: resizeArtworkUrl(songArtworkUrl, '512x512') || songArtworkUrl, sizes: '512x512', type: 'image/jpeg' },
+          { src: resizeArtworkUrl(songArtworkUrl, '384x384') || songArtworkUrl, sizes: '384x384', type: 'image/jpeg' },
+          { src: resizeArtworkUrl(songArtworkUrl, '256x256') || songArtworkUrl, sizes: '256x256', type: 'image/jpeg' },
+          { src: resizeArtworkUrl(songArtworkUrl, '192x192') || songArtworkUrl, sizes: '192x192', type: 'image/jpeg' },
+          { src: resizeArtworkUrl(songArtworkUrl, '128x128') || songArtworkUrl, sizes: '128x128', type: 'image/jpeg' },
+          { src: resizeArtworkUrl(songArtworkUrl, '96x96') || songArtworkUrl, sizes: '96x96', type: 'image/jpeg' }
+        )
+      } else {
+        // Only fallback to HeartTune logo if no song artwork is available
+        artwork.push(
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }
+        )
+      }
 
       const toAbsoluteUrl = (url: string): string => {
         if (!url) return ''
         if (typeof window === 'undefined') return url
         try {
-          return new URL(url, window.location.origin).href
+          const resolved = new URL(url, window.location.origin)
+          if (resolved.protocol === 'http:' && !resolved.hostname.includes('localhost') && !resolved.hostname.includes('127.0.0.1')) {
+            resolved.protocol = 'https:'
+          }
+          return resolved.href
         } catch {
           return url
         }
@@ -561,6 +578,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [])
+
+  // Keep OS media widgets (Windows SMTC, Android/iOS lock screen) synchronized with currentSong artwork
+  useEffect(() => {
+    if (currentSong) {
+      updateMediaSession(currentSong)
+    }
+  }, [currentSong, updateMediaSession])
 
 
   // Proactively prefetch autoplay tracks before queue runs out
@@ -1695,7 +1719,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } finally {
       isAdvancingRef.current = false
     }
-  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, updateMediaSession])
+  }, [loadAndPlay, playSmartAutoplay, preloadUpcomingTracks, setDuration, setProgress, updateMediaSession])
 
   // Callbacks
   const togglePlay = useCallback(() => {
@@ -1936,6 +1960,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing'
+        if (currentSongRef.current) {
+          updateMediaSession(currentSongRef.current)
+        }
       }
       updateMediaPositionState()
     }
@@ -2167,7 +2194,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         activeFetchAbortControllerRef.current = null
       }
     }
-  }, [setDuration, setProgress])
+  }, [setDuration, setProgress, updateMediaSession])
 
   // Volume synchronization
   useEffect(() => {

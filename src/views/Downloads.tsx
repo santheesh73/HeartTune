@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Download, Play, Search, X, Smartphone, FolderDown, Trash2 } from 'lucide-react'
-import { getAllDownloads } from '../utils/downloads'
+import { getAllDownloads, updateDownloadDuration } from '../utils/downloads'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
 import { useAuth } from '../hooks/useAuth'
@@ -147,7 +147,10 @@ export default function Downloads() {
             const durMap = new Map<string, number>()
             for (const s of songsData) {
               const d = Number(s.duration) || 0
-              if (d > 0) durMap.set(s.id, d)
+              if (d > 0) {
+                durMap.set(s.id, d)
+                void updateDownloadDuration(s.id, d)
+              }
             }
             if (durMap.size > 0) {
               setEntries((prev) =>

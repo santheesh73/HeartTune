@@ -17,6 +17,7 @@ export interface ArtworkImageProps {
   alt: string
   className?: string
   priority?: boolean
+  loading?: 'eager' | 'lazy'
   sizes?: string
   fallbackSrcs?: string[]
   songId?: string
@@ -27,6 +28,7 @@ function ArtworkImageComponent({
   alt,
   className = '',
   priority = false,
+  loading = 'eager',
   sizes = '(max-width: 640px) 96px, 200px',
   fallbackSrcs = [],
   songId,
@@ -41,8 +43,10 @@ function ArtworkImageComponent({
         if (isJioSaavnArtworkUrl(safeUrl)) {
           const resized500 = resizeArtworkUrl(safeUrl, '500x500')
           const resized150 = resizeArtworkUrl(safeUrl, '150x150')
+          const resized50 = resizeArtworkUrl(safeUrl, '50x50')
           if (resized500) urls.add(resized500)
           if (resized150) urls.add(resized150)
+          if (resized50) urls.add(resized50)
           const proxy = proxyArtworkUrl(safeUrl)
           if (proxy) urls.add(proxy)
           const mirror = mirrorArtworkUrl(safeUrl, '500x500')
@@ -134,7 +138,8 @@ function ArtworkImageComponent({
       height={500}
       sizes={sizes}
       priority={priority}
-      loading={priority ? 'eager' : 'lazy'}
+      loading={priority ? 'eager' : loading}
+      decoding="async"
       unoptimized={true}
       placeholder="empty"
       referrerPolicy="no-referrer"
@@ -143,7 +148,12 @@ function ArtworkImageComponent({
         setLoaded((prev) => (prev ? prev : true))
       }}
       onError={() => {
-        if (localBlobUrl || isOfflineMode) {
+        if (localBlobUrl) {
+          setLocalBlobUrl(null)
+          return
+        }
+        if (isOfflineMode) {
+          setLoaded(false)
           return
         }
         setLoaded(false)

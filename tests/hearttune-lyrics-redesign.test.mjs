@@ -149,3 +149,18 @@ test('Section 24 & 25 — Accessibility & Micro-Tick Rendering Performance', () 
     'index.css disables active line transforms when reduced motion is preferred'
   )
 })
+
+test('Section 26 — Beginning of lyrics starts vertically centered in the middle of viewport', () => {
+  assert.ok(
+    lyricsPanelSource.includes('lyrics-lines-scroll-wrapper'),
+    'LyricsPanel uses lyrics-lines-scroll-wrapper'
+  )
+  assert.ok(
+    indexCssSource.includes('.lyrics-lines-scroll-wrapper'),
+    'index.css defines .lyrics-lines-scroll-wrapper'
+  )
+  assert.ok(
+    indexCssSource.includes('padding-top: calc(44vh') || indexCssSource.includes('padding-top: calc(42vh'),
+    'Lyrics lines wrapper has vertical centering padding to start from the middle'
+  )
+})

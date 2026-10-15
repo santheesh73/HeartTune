@@ -16,8 +16,11 @@ function cleanText(value: unknown): string {
 
 function formatImages(url?: string) {
   if (!url) return []
-  const clean = String(url).trim()
+  let clean = String(url).trim()
   if (!clean) return []
+  if (clean.startsWith('http://')) {
+    clean = `https://${clean.slice('http://'.length)}`
+  }
   const hasDimension = /(?:500|300|250|150|50)x(?:500|300|250|150|50)/i.test(clean)
   if (hasDimension) {
     return [
@@ -270,7 +273,7 @@ export async function executeSaavnFallback(reqPath: string): Promise<{ success: 
     const query = parsedUrl.searchParams.get('query') || parsedUrl.searchParams.get('q') || ''
     const page = parsedUrl.searchParams.get('page') || parsedUrl.searchParams.get('p') || '1'
     const limit = parsedUrl.searchParams.get('limit') || parsedUrl.searchParams.get('n') || '20'
-    const id = parsedUrl.searchParams.get('id') || pathname.split('/').filter(Boolean).pop() || ''
+    const id = parsedUrl.searchParams.get('ids') || parsedUrl.searchParams.get('id') || pathname.split('/').filter(Boolean).pop() || ''
 
     let saavnUrl = ''
 
@@ -324,8 +327,11 @@ export async function executeSaavnFallback(reqPath: string): Promise<{ success: 
       const results = Array.isArray(json.results) ? json.results.map(formatPlaylist) : []
       data = { results, total: Number(json.total || results.length) }
     } else if (pathname.includes('/songs')) {
-      const songsList = Object.values(json).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && 'id' in item))
-      data = songsList.map(formatSong)
+      const jsonRec = json as Record<string, unknown>
+      const rawSongs = Array.isArray(jsonRec.songs)
+        ? (jsonRec.songs as Record<string, unknown>[])
+        : Object.values(jsonRec).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && ('id' in item || 'song' in item)))
+      data = rawSongs.map(formatSong)
     } else if (pathname.includes('/albums')) {
       data = formatAlbum(json)
     } else if (pathname.includes('/playlists')) {

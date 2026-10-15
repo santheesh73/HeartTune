@@ -166,6 +166,7 @@ export default function PlaylistPage() {
             index={i} 
             hideIndex
             queue={songs} 
+            showMobileRemove
             removeTitle="Remove from playlist"
             onRemove={() => handleRemoveSong(song.id)}
           />

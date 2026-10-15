@@ -189,6 +189,15 @@ export async function matchSingleTrack(
         candidates = searchResult.results || []
       }
 
+      // 3. Fallback query with raw title if normalized title stripped critical words
+      if (candidates.length === 0 && externalTrack.title && externalTrack.title !== normTitle) {
+        const rawClean = externalTrack.title.replace(/[()[\]{}]/g, ' ').replace(/\s+/g, ' ').trim()
+        if (rawClean && rawClean !== normTitle) {
+          searchResult = await searchSongs(rawClean, 1, 25)
+          candidates = searchResult.results || []
+        }
+      }
+
       if (searchCache) {
         searchCache.set(cacheKey, candidates)
       }

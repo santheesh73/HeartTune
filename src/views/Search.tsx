@@ -799,7 +799,7 @@ export default function Search() {
                       }
                     }}
                   >
-                    <SongArtwork images={song.image} alt={`${song.name} album artwork`} className="suggestion-thumb" size="150x150" />
+                    <SongArtwork images={song.image} alt={`${song.name} album artwork`} className="suggestion-thumb" size="150x150" songId={song.id} />
                     <div className="suggestion-info">
                       <span className="suggestion-title">{song.name}</span>
                       <span className="suggestion-artist">{getArtistNames(song)}</span>

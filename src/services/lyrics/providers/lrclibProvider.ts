@@ -10,6 +10,38 @@ import {
 const LRCLIB_BASE = 'https://lrclib.net/api'
 const USER_AGENT = 'HeartTune/2.0 (https://github.com/HeartTune; music app)'
 
+async function fetchLrclibWithRetry(
+  url: string,
+  signal?: AbortSignal,
+  maxRetries = 1
+): Promise<Response | null> {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (signal?.aborted) return null
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal,
+      })
+      if (res.status === 429 || res.status === 503) {
+        if (attempt < maxRetries && !signal?.aborted) {
+          const retryAfter = Number(res.headers.get('retry-after')) || 1
+          await new Promise((resolve) => setTimeout(resolve, Math.min(retryAfter * 1000, 1500)))
+          continue
+        }
+      }
+      return res
+    } catch (err: unknown) {
+      if ((err as Error)?.name === 'AbortError') return null
+      if (attempt < maxRetries && !signal?.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        continue
+      }
+      return null
+    }
+  }
+  return null
+}
+
 export class LrclibProvider implements LyricsProvider {
   readonly id = 'lrclib'
   readonly name = 'LRCLIB'
@@ -19,12 +51,10 @@ export class LrclibProvider implements LyricsProvider {
     signal?: AbortSignal
   ): Promise<NormalizedLyrics | null> {
     try {
-      // 1. Try exact lookup first if duration is available
-      if (query.duration && query.duration > 0) {
-        const exactResult = await this.fetchExact(query, signal)
-        if (exactResult) {
-          return exactResult
-        }
+      // 1. Try exact lookup first (fast, reliable, handles primary artist & duration)
+      const exactResult = await this.fetchExact(query, signal)
+      if (exactResult) {
+        return exactResult
       }
 
       // 2. Fallback to candidate search and score matches
@@ -49,26 +79,53 @@ export class LrclibProvider implements LyricsProvider {
       namesToTry.push(cleanName)
     }
 
+    const primaryArtist = query.artistName.split(/[,&/]|feat\.?|ft\.?/)[0].trim()
+    const artistsToTry = [query.artistName]
+    if (primaryArtist && primaryArtist.toLowerCase() !== query.artistName.toLowerCase()) {
+      artistsToTry.push(primaryArtist)
+    }
+
     for (const trackName of namesToTry) {
-      try {
-        const url = new URL(`${LRCLIB_BASE}/get`)
-        url.searchParams.set('track_name', trackName)
-        url.searchParams.set('artist_name', query.artistName)
-        if (query.albumName) url.searchParams.set('album_name', query.albumName)
-        if (query.duration) url.searchParams.set('duration', Math.round(query.duration).toString())
+      for (const artist of artistsToTry) {
+        if (!artist) continue
 
-        const res = await fetch(url.toString(), {
-          headers: { 'User-Agent': USER_AGENT },
-          signal,
-        })
+        // First attempt: with duration if available
+        if (query.duration && query.duration > 0) {
+          try {
+            const url = new URL(`${LRCLIB_BASE}/get`)
+            url.searchParams.set('track_name', trackName)
+            url.searchParams.set('artist_name', artist)
+            if (query.albumName) url.searchParams.set('album_name', query.albumName)
+            url.searchParams.set('duration', Math.round(query.duration).toString())
 
-        if (!res.ok) continue
-        const data = await res.json()
-        if (!data || (!data.plainLyrics && !data.syncedLyrics)) continue
+            const res = await fetchLrclibWithRetry(url.toString(), signal)
+            if (res && res.ok) {
+              const data = await res.json()
+              if (data && (data.plainLyrics || data.syncedLyrics)) {
+                return this.transformCandidateToNormalized(query, data)
+              }
+            }
+          } catch {
+            // Continue to fallback without duration
+          }
+        }
 
-        return this.transformCandidateToNormalized(query, data)
-      } catch {
-        continue
+        // Second attempt: without duration / album constraint for resilient match
+        try {
+          const url = new URL(`${LRCLIB_BASE}/get`)
+          url.searchParams.set('track_name', trackName)
+          url.searchParams.set('artist_name', artist)
+
+          const res = await fetchLrclibWithRetry(url.toString(), signal)
+          if (res && res.ok) {
+            const data = await res.json()
+            if (data && (data.plainLyrics || data.syncedLyrics)) {
+              return this.transformCandidateToNormalized(query, data)
+            }
+          }
+        } catch {
+          continue
+        }
       }
     }
     return null
@@ -85,51 +142,53 @@ export class LrclibProvider implements LyricsProvider {
 
       const searchUrls: string[] = []
 
-      // 1. Precise search with cleaned title and artist
+      // 1. Search with title + primary artist
       const u1 = new URL(`${LRCLIB_BASE}/search`)
-      u1.searchParams.set('track_name', cleanName)
-      if (primaryArtist) u1.searchParams.set('artist_name', primaryArtist)
+      u1.searchParams.set('q', `${cleanName} ${primaryArtist}`.trim())
       searchUrls.push(u1.toString())
 
-      // 2. Full text query with title + primary artist
-      const u2 = new URL(`${LRCLIB_BASE}/search`)
-      u2.searchParams.set('q', `${cleanName} ${primaryArtist}`.trim())
-      searchUrls.push(u2.toString())
-
-      // 3. Fallback title-only query if distinct from raw name
+      // 2. Fallback title-only query if distinct
       if (cleanName !== rawName) {
-        const u3 = new URL(`${LRCLIB_BASE}/search`)
-        u3.searchParams.set('q', cleanName)
-        searchUrls.push(u3.toString())
+        const u2 = new URL(`${LRCLIB_BASE}/search`)
+        u2.searchParams.set('q', cleanName)
+        searchUrls.push(u2.toString())
       }
 
-      // Execute queries in parallel
-      const responses = await Promise.all(
-        searchUrls.map(url =>
-          fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal })
-            .then(res => (res.ok ? res.json() : []))
-            .catch(() => [])
-        )
-      )
-
-      // Deduplicate items across search responses
       const candidateMap = new Map<string | number, CandidateResult>()
-      for (const list of responses) {
-        if (!Array.isArray(list)) continue
-        for (const item of list as Record<string, unknown>[]) {
-          const key = (item.id as number | string) ?? `${item.trackName}:${item.artistName}:${item.duration}`
-          if (!candidateMap.has(key)) {
-            candidateMap.set(key, {
-              id: item.id as number | string,
-              trackName: (item.trackName as string) || '',
-              artistName: (item.artistName as string) || '',
-              albumName: item.albumName as string | undefined,
-              duration: (item.duration as number) || undefined,
-              plainLyrics: (item.plainLyrics as string) || null,
-              syncedLyrics: (item.syncedLyrics as string) || null,
-              isrc: (item.isrc as string) || null,
-            })
+
+      for (const url of searchUrls) {
+        if (signal?.aborted) break
+        try {
+          const res = await fetchLrclibWithRetry(url, signal)
+          if (res && res.ok) {
+            const list = await res.json()
+            if (Array.isArray(list)) {
+              for (const item of list as Record<string, unknown>[]) {
+                const key =
+                  (item.id as number | string) ??
+                  `${item.trackName}:${item.artistName}:${item.duration}`
+                if (!candidateMap.has(key)) {
+                  candidateMap.set(key, {
+                    id: item.id as number | string,
+                    trackName: (item.trackName as string) || '',
+                    artistName: (item.artistName as string) || '',
+                    albumName: item.albumName as string | undefined,
+                    duration: (item.duration as number) || undefined,
+                    plainLyrics: (item.plainLyrics as string) || null,
+                    syncedLyrics: (item.syncedLyrics as string) || null,
+                    isrc: (item.isrc as string) || null,
+                  })
+                }
+              }
+            }
           }
+        } catch {
+          // Continue to next search url
+        }
+
+        // If we found candidates, no need to fire more search queries
+        if (candidateMap.size > 0) {
+          break
         }
       }
 

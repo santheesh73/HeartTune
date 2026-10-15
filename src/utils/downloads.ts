@@ -104,13 +104,100 @@ export interface StoredDownloadRecord {
   lyrics?: LyricsData | null
 }
 
-export function getAudioDurationFromBlob(blob: Blob): Promise<number> {
-  if (!blob || blob.size === 0 || typeof window === 'undefined') return Promise.resolve(0)
+/**
+ * Fast binary parser for MP4/M4A duration from 'mvhd' atom
+ */
+export function parseMp4Duration(buffer: ArrayBuffer): number | null {
+  const bytes = new Uint8Array(buffer)
+  const len = bytes.length
+  if (len < 32) return null
+  const view = new DataView(buffer)
+
+  for (let i = 0; i <= len - 32; i++) {
+    // 0x6d, 0x76, 0x68, 0x64 = 'm', 'v', 'h', 'd'
+    if (
+      bytes[i] === 0x6d &&
+      bytes[i + 1] === 0x76 &&
+      bytes[i + 2] === 0x68 &&
+      bytes[i + 3] === 0x64
+    ) {
+      const version = bytes[i + 4]
+      let timescale = 0
+      let duration = 0
+
+      if (version === 0) {
+        timescale = view.getUint32(i + 16, false)
+        duration = view.getUint32(i + 20, false)
+      } else if (version === 1) {
+        timescale = view.getUint32(i + 24, false)
+        const durHigh = view.getUint32(i + 28, false)
+        const durLow = view.getUint32(i + 32, false)
+        duration = durHigh * 4294967296 + durLow
+      }
+
+      if (timescale > 0 && duration > 0) {
+        const secs = Math.round(duration / timescale)
+        if (secs > 0 && secs < 86400) {
+          return secs
+        }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Fast binary parser for MP3 ID3v2 'TLEN' frame
+ */
+export function parseId3Duration(buffer: ArrayBuffer): number | null {
+  const bytes = new Uint8Array(buffer)
+  const len = bytes.length
+  if (len < 16) return null
+  const view = new DataView(buffer)
+
+  const scanLimit = Math.min(len - 16, 131072)
+  for (let i = 0; i <= scanLimit; i++) {
+    // 0x54, 0x4c, 0x45, 0x4e = 'T', 'L', 'E', 'N'
+    if (
+      bytes[i] === 0x54 &&
+      bytes[i + 1] === 0x4c &&
+      bytes[i + 2] === 0x45 &&
+      bytes[i + 3] === 0x4e
+    ) {
+      const frameSize = view.getUint32(i + 4, false)
+      if (frameSize > 1 && frameSize < 64 && i + 10 + frameSize <= len) {
+        let str = ''
+        for (let k = i + 10; k < i + 10 + frameSize; k++) {
+          const code = bytes[k]
+          if (code >= 48 && code <= 57) {
+            str += String.fromCharCode(code)
+          }
+        }
+        const ms = parseInt(str, 10)
+        if (!isNaN(ms) && ms > 0) {
+          const secs = Math.round(ms / 1000)
+          if (secs > 0 && secs < 86400) return secs
+        }
+      }
+    }
+  }
+  return null
+}
+
+export function parseAudioDurationFromBytes(buffer: ArrayBuffer): number | null {
+  return parseMp4Duration(buffer) || parseId3Duration(buffer)
+}
+
+function probeWithHtmlAudio(blob: Blob): Promise<number> {
+  if (typeof window === 'undefined') return Promise.resolve(0)
   return new Promise((resolve) => {
     try {
-      const url = URL.createObjectURL(blob)
+      const mime = blob.type && blob.type.startsWith('audio/') ? blob.type : 'audio/mp4'
+      const typedBlob = blob.type ? blob : new Blob([blob], { type: mime })
+      const url = URL.createObjectURL(typedBlob)
       const audio = new Audio()
       audio.preload = 'metadata'
+      audio.muted = true
 
       let settled = false
       const finish = (val: number) => {
@@ -118,22 +205,98 @@ export function getAudioDurationFromBlob(blob: Blob): Promise<number> {
         settled = true
         URL.revokeObjectURL(url)
         audio.removeAttribute('src')
-        audio.load()
+        try {
+          audio.load()
+        } catch {
+          // ignore
+        }
         resolve(val)
       }
 
-      audio.onloadedmetadata = () => {
+      const check = () => {
         const d = Math.round(audio.duration)
-        finish(Number.isFinite(d) && d > 0 ? d : 0)
+        if (Number.isFinite(d) && d > 0) {
+          finish(d)
+        }
       }
 
+      audio.onloadedmetadata = check
+      audio.ondurationchange = check
+      audio.oncanplay = check
+      audio.oncanplaythrough = check
       audio.onerror = () => finish(0)
       setTimeout(() => finish(0), 3000)
+
       audio.src = url
+      try {
+        audio.load()
+      } catch {
+        // ignore
+      }
     } catch {
       resolve(0)
     }
   })
+}
+
+export async function getAudioDurationFromBlob(blob: Blob): Promise<number> {
+  if (!blob || blob.size === 0) return 0
+
+  // 1. FAST-PATH: Binary scan of the first 262KB (covers standard faststart MP4 and ID3 tags in <1ms)
+  try {
+    const headSlice = blob.slice(0, Math.min(blob.size, 262144))
+    const headBuf = await headSlice.arrayBuffer()
+    const headDur = parseAudioDurationFromBytes(headBuf)
+    if (headDur && headDur > 0) {
+      return headDur
+    }
+
+    // If MP4 container placed 'moov' atom at the end (faststart not applied), scan the last 512KB
+    if (blob.size > 262144) {
+      const tailSlice = blob.slice(Math.max(0, blob.size - 524288))
+      const tailBuf = await tailSlice.arrayBuffer()
+      const tailDur = parseMp4Duration(tailBuf)
+      if (tailDur && tailDur > 0) {
+        return tailDur
+      }
+    }
+  } catch {
+    // Continue to browser fallback
+  }
+
+  // 2. Browser HTML5 Audio fallback
+  try {
+    const htmlDur = await probeWithHtmlAudio(blob)
+    if (htmlDur > 0) return htmlDur
+  } catch {
+    // Continue to Web Audio fallback
+  }
+
+  // 3. Browser Web Audio API decodeAudioData fallback
+  if (typeof window !== 'undefined') {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (AudioCtx) {
+        const ctx = new AudioCtx()
+        try {
+          const slice = blob.slice(0, Math.min(blob.size, 2097152))
+          const buf = await slice.arrayBuffer()
+          const audioBuffer = await ctx.decodeAudioData(buf)
+          if (audioBuffer && Number.isFinite(audioBuffer.duration) && audioBuffer.duration > 0) {
+            return Math.round(audioBuffer.duration)
+          }
+        } finally {
+          if (ctx.state !== 'closed') {
+            void ctx.close()
+          }
+        }
+      }
+    } catch {
+      // Fallback exhausted
+    }
+  }
+
+  return 0
 }
 
 function normalizeDownloadedEntry(record: StoredDownloadRecord): DownloadedEntry {
@@ -179,7 +342,7 @@ export const offlineRepository = {
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, 'readonly')
         const req = tx.objectStore(STORE).getAll()
-        req.onsuccess = () => {
+        req.onsuccess = async () => {
           const rawEntries = (req.result as StoredDownloadRecord[]) || []
           const entries = rawEntries
             .filter((e) => Boolean(e && e.id && e.blob && e.blob.size > 0))
@@ -195,35 +358,42 @@ export const offlineRepository = {
             }
           }
 
-          // If any entries have duration <= 0, probe audio blobs asynchronously
+          // If any entries have duration <= 0, probe audio blobs and await resolution
           const missingDurEntries = entries.filter((e) => !e.duration || e.duration <= 0)
-          if (missingDurEntries.length > 0 && typeof window !== 'undefined') {
-            void Promise.all(
-              missingDurEntries.map(async (entry) => {
-                if (entry.blob) {
-                  const probed = await getAudioDurationFromBlob(entry.blob)
-                  if (probed > 0) {
-                    entry.duration = probed
-                    if (entry.song) entry.song.duration = probed
-                    try {
-                      const writeTx = db.transaction(STORE, 'readwrite')
-                      const store = writeTx.objectStore(STORE)
-                      const getReq = store.get(entry.id)
-                      getReq.onsuccess = () => {
-                        const rec = getReq.result as StoredDownloadRecord | undefined
-                        if (rec) {
-                          rec.duration = probed
-                          if (rec.song) rec.song.duration = probed
-                          store.put(rec)
+          if (missingDurEntries.length > 0) {
+            try {
+              await Promise.race([
+                Promise.all(
+                  missingDurEntries.map(async (entry) => {
+                    if (entry.blob) {
+                      const probed = await getAudioDurationFromBlob(entry.blob)
+                      if (probed > 0) {
+                        entry.duration = probed
+                        if (entry.song) entry.song.duration = probed
+                        try {
+                          const writeTx = db.transaction(STORE, 'readwrite')
+                          const store = writeTx.objectStore(STORE)
+                          const getReq = store.get(entry.id)
+                          getReq.onsuccess = () => {
+                            const rec = getReq.result as StoredDownloadRecord | undefined
+                            if (rec) {
+                              rec.duration = probed
+                              if (rec.song) rec.song.duration = probed
+                              store.put(rec)
+                            }
+                          }
+                        } catch {
+                          // Non-critical background save
                         }
                       }
-                    } catch {
-                      // Non-critical background save
                     }
-                  }
-                }
-              })
-            )
+                  })
+                ),
+                new Promise((r) => setTimeout(r, 2500)),
+              ])
+            } catch {
+              // Ignore probing failure
+            }
           }
 
           logOffline('downloaded metadata loaded', { count: entries.length })
@@ -249,11 +419,28 @@ export const offlineRepository = {
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, 'readonly')
         const req = tx.objectStore(STORE).get(songId)
-        req.onsuccess = () => {
+        req.onsuccess = async () => {
           const res = req.result as StoredDownloadRecord | undefined
           if (res && res.blob && res.blob.size > 0) {
             logOffline(`local audio found for ${songId} (${res.blob.size} bytes)`)
-            resolve(normalizeDownloadedEntry(res))
+            const entry = normalizeDownloadedEntry(res)
+            if ((!entry.duration || entry.duration <= 0) && entry.blob) {
+              const probed = await getAudioDurationFromBlob(entry.blob)
+              if (probed > 0) {
+                entry.duration = probed
+                if (entry.song) entry.song.duration = probed
+                try {
+                  const writeTx = db.transaction(STORE, 'readwrite')
+                  const store = writeTx.objectStore(STORE)
+                  res.duration = probed
+                  if (res.song) res.song.duration = probed
+                  store.put(res)
+                } catch {
+                  // Non-critical background save
+                }
+              }
+            }
+            resolve(entry)
           } else {
             logOffline(`local audio missing for ${songId}`)
             resolve(null)
@@ -613,6 +800,30 @@ export async function updatePlaybackPosition(id: string, position: number) {
     })
   } catch (err) {
     console.warn('Failed to update playback position in local DB', err)
+  }
+}
+
+export async function updateDownloadDuration(id: string, duration: number) {
+  if (!id || !duration || duration <= 0) return
+  try {
+    const db = await openDb()
+    return new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      const store = tx.objectStore(STORE)
+      const req = store.get(id)
+      req.onsuccess = () => {
+        const entry = req.result as StoredDownloadRecord | undefined
+        if (entry) {
+          entry.duration = duration
+          if (entry.song) entry.song.duration = duration
+          store.put(entry)
+        }
+        resolve()
+      }
+      req.onerror = () => reject(req.error)
+    })
+  } catch (err) {
+    console.warn('Failed to update download duration in local DB', err)
   }
 }
 

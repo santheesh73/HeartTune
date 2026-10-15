@@ -103,7 +103,9 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
           alt={song.name}
           className="song-card-image"
           size="500x500"
-          loading={eager ? 'eager' : 'lazy'}
+          loading="eager"
+          priority={eager}
+          songId={song.id}
         />
         <motion.button
           className={`play-overlay ${isCurrent && isPlaying ? 'playing' : ''} ${isResolving ? 'playing opacity-100' : ''}`}

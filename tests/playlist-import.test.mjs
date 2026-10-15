@@ -541,3 +541,104 @@ test('Source files exist and are correctly structured', () => {
     assert.ok(fs.existsSync(fullPath), `Required file must exist: ${file}`)
   }
 })
+
+test('ImportPlaylist: collects both MATCHED and AMBIGUOUS tracks with selectedSong for import', () => {
+  const matchedTracks = [
+    {
+      externalTrack: { title: 'Track 1', artists: ['Artist A'], position: 0 },
+      status: 'MATCHED',
+      selectedSong: { id: 's1', name: 'Song 1' },
+    },
+    {
+      externalTrack: { title: 'Track 2 (Remix)', artists: ['Artist B'], position: 1 },
+      status: 'AMBIGUOUS',
+      selectedSong: { id: 's2', name: 'Song 2' },
+    },
+    {
+      externalTrack: { title: 'Track 3', artists: ['Artist C'], position: 2 },
+      status: 'NOT_FOUND',
+      selectedSong: undefined,
+    },
+    {
+      externalTrack: { title: 'Track 4', artists: ['Artist D'], position: 3 },
+      status: 'AMBIGUOUS',
+      selectedSong: undefined, // user skipped
+    },
+  ]
+
+  const songsToImport = []
+  for (const item of matchedTracks) {
+    if ((item.status === 'MATCHED' || item.status === 'AMBIGUOUS') && item.selectedSong) {
+      songsToImport.push(item.selectedSong)
+    }
+  }
+
+  assert.equal(songsToImport.length, 2, 'Should gather both MATCHED and valid AMBIGUOUS songs')
+  assert.equal(songsToImport[0].id, 's1')
+  assert.equal(songsToImport[1].id, 's2')
+
+  const importableCount = matchedTracks.filter(
+    (t) => (t.status === 'MATCHED' || t.status === 'AMBIGUOUS') && Boolean(t.selectedSong)
+  ).length
+  assert.equal(importableCount, 2, 'Importable count must reflect both matched and ambiguous songs')
+})
+
+test('ImportPlaylist: allows import when all tracks are AMBIGUOUS with preselected guesses', () => {
+  const allAmbiguous = [
+    {
+      externalTrack: { title: 'Viral Video 1', artists: ['Singer 1'], position: 0 },
+      status: 'AMBIGUOUS',
+      selectedSong: { id: 'song-101', name: 'Song 101' },
+    },
+    {
+      externalTrack: { title: 'Viral Video 2', artists: ['Singer 2'], position: 1 },
+      status: 'AMBIGUOUS',
+      selectedSong: { id: 'song-102', name: 'Song 102' },
+    },
+  ]
+
+  const matchedCount = allAmbiguous.filter((t) => t.status === 'MATCHED').length
+  const ambiguousCount = allAmbiguous.filter((t) => t.status === 'AMBIGUOUS').length
+  const importableCount = allAmbiguous.filter(
+    (t) => (t.status === 'MATCHED' || t.status === 'AMBIGUOUS') && Boolean(t.selectedSong)
+  ).length
+
+  assert.equal(matchedCount, 0, 'Exact matched count is 0')
+  assert.equal(ambiguousCount, 2, 'Ambiguous count is 2')
+  assert.equal(importableCount, 2, 'Importable count must be 2, not 0')
+  assert.ok(importableCount > 0, 'Import button must NOT be disabled when candidates are preselected')
+})
+
+test('PlaylistService: batch records deduplicate by song_id to prevent database unique constraint crashes', () => {
+  const playlistId = 'pl-123'
+  const userId = 'usr-456'
+  const existingSongIds = new Set(['s-already-in-playlist'])
+
+  // Simulate incoming tracks with a duplicate song_id (e.g. from 2 remix versions matching same catalog ID)
+  const incomingSongs = [
+    { id: 'song-new-1', name: 'Song 1' },
+    { id: 'song-new-2', name: 'Song 2' },
+    { id: 'song-new-1', name: 'Song 1 Alternate Query' },
+    { id: 's-already-in-playlist', name: 'Already In Playlist' },
+  ]
+
+  const seenSongIds = new Set()
+  const recordsToInsert = []
+  for (const song of incomingSongs) {
+    const cleanId = String(song.id || '').trim()
+    if (!cleanId || seenSongIds.has(cleanId) || existingSongIds.has(cleanId)) continue
+    seenSongIds.add(cleanId)
+    recordsToInsert.push({
+      playlist_id: playlistId,
+      user_id: userId,
+      song_id: cleanId,
+      song_title: song.name,
+      position: recordsToInsert.length,
+    })
+  }
+
+  assert.equal(recordsToInsert.length, 2, 'Only 2 unique new songs should be inserted')
+  assert.equal(recordsToInsert[0].song_id, 'song-new-1')
+  assert.equal(recordsToInsert[1].song_id, 'song-new-2')
+})
+

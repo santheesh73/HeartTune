@@ -105,7 +105,7 @@ export default function TopPicks() {
                         song={entry.song}
                         queue={recentlyPlayed.map((item) => item.song)}
                         index={i}
-                        eager={i === 0}
+                        eager={i < 4}
                       />
                     </div>
                   ))}
@@ -133,7 +133,7 @@ export default function TopPicks() {
                       song={song}
                       queue={trending}
                       index={i}
-                      eager={i === 0 && (!user || recentlyPlayed.length === 0)}
+                      eager={i < 4 && (!user || recentlyPlayed.length === 0)}
                     />
                   </div>
                 ))}

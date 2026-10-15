@@ -511,7 +511,7 @@ export async function getSong(id: string) {
   if (fullSongCache.has(id)) return fullSongCache.get(id)!
   const data = await fetchApi<Song[]>(`/songs?ids=${id}`)
   const s = data[0] || null
-  if (s?.downloadUrl?.length) fullSongCache.set(s.id, s)
+  if (s?.id) fullSongCache.set(s.id, s)
   return s
 }
 
@@ -528,7 +528,7 @@ export async function getSongs(ids: string[]) {
     const data = await fetchApi<Song[]>(`/songs?ids=${missingIds.map(encodeURIComponent).join(',')}`)
     const songs = Array.isArray(data) ? data : []
     for (const s of songs) {
-      if (s?.downloadUrl?.length) fullSongCache.set(s.id, s)
+      if (s?.id) fullSongCache.set(s.id, s)
     }
     return uniqueIds.map((id) => fullSongCache.get(id)).filter(Boolean) as Song[]
   } catch (err) {

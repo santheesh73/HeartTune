@@ -46,7 +46,10 @@ export function isJioSaavnArtworkUrl(value?: string | null) {
 
   try {
     const parsed = new URL(normalized)
-    return parsed.protocol === 'https:' && parsed.hostname === JIOSAAVN_ARTWORK_HOST
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === JIOSAAVN_ARTWORK_HOST || parsed.hostname.endsWith('.saavncdn.com'))
+    )
   } catch {
     return false
   }
@@ -107,9 +110,11 @@ export function getArtworkCandidates(images?: ImageQuality[] | string | null, pr
   } else if (Array.isArray(images)) {
     const safeImages = images.filter((image) => image && typeof image.url === 'string')
     const preferred = safeImages.find((image) => image.quality === size)
-    const orderedImages = preferred
-      ? [preferred, ...safeImages.filter((image) => image !== preferred)]
-      : safeImages
+    const qualityScore = (q?: string) => (q === '500x500' ? 3 : q === '150x150' ? 2 : 1)
+    const remaining = safeImages
+      .filter((image) => image !== preferred)
+      .sort((a, b) => qualityScore(b.quality) - qualityScore(a.quality))
+    const orderedImages = preferred ? [preferred, ...remaining] : remaining
 
     // Attempt the exact catalog URLs before any proxy, mirror, or fallback.
     for (const image of orderedImages) addOriginalCandidate(urls, image.url)
