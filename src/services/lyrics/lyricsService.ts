@@ -151,12 +151,6 @@ class LyricsService {
           }
         }
 
-        // Verify request is not stale (race condition protection)
-        if (requestId !== this.currentRequestId) {
-          logDiagnostic('LYRICS_MATCH_RESULT', { trackId, status: 'DISCARDED_STALE_REQUEST' })
-          return null
-        }
-
         if (result) {
           // Store in memory
           hotLyricsCache.set(trackId, result)

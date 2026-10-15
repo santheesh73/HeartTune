@@ -24,11 +24,13 @@ function parseArtists(artistName: string) {
 
 export function buildSongRecord(song: Song): SongRecordShape {
   const artworkUrl = getSourceArtworkUrl(song.image, '500x500')
+  const artist = getArtistNames(song)?.trim() || 'Unknown Artist'
+  const title = song.name?.trim() || 'Untitled Song'
 
   return {
-    song_id: song.id,
-    song_title: song.name,
-    artist_name: getArtistNames(song),
+    song_id: String(song.id || '').trim(),
+    song_title: title,
+    artist_name: artist,
     album_name: song.album?.name || '',
     // The app icon is a rendering fallback, not song metadata. Saving it here
     // makes a temporary missing image permanent across every future session.

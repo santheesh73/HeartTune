@@ -12,6 +12,8 @@ const syncSource = fs.readFileSync(path.join(ROOT, 'src/services/lyrics/sync.ts'
 const serviceSource = fs.readFileSync(path.join(ROOT, 'src/services/lyrics/lyricsService.ts'), 'utf8')
 const panelSource = fs.readFileSync(path.join(ROOT, 'src/components/LyricsPanel.tsx'), 'utf8')
 const playerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
+const lrclibSource = fs.readFileSync(path.join(ROOT, 'src/services/lyrics/providers/lrclibProvider.ts'), 'utf8')
+const indexCssSource = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8')
 
 // Minimal pure-JS implementations of parser, matcher, and sync for runtime verification
 function parseLrc(lrcContent) {
@@ -300,5 +302,50 @@ test('11. Auto-scroll centering offset calculation', () => {
   // Top element near beginning (offsetTop 100px)
   const topScroll = computeCenterScroll(100, 40, 600)
   assert.equal(topScroll, 0, 'Cannot scroll below 0')
+})
+
+test('12. Single-line lyrics enforcement: never wrap into two lines', () => {
+  assert.ok(
+    panelSource.includes('getActiveLyricFontSize'),
+    'LyricsPanel adapts active line font size to text length'
+  )
+  assert.ok(
+    panelSource.includes("whiteSpace: 'nowrap'") || panelSource.includes('whiteSpace: "nowrap"'),
+    'Lyrics line inline style explicitly enforces whiteSpace nowrap'
+  )
+  assert.ok(
+    indexCssSource.includes('.lyrics-line-active') && indexCssSource.includes('white-space: nowrap !important'),
+    'CSS strictly enforces white-space nowrap on active lyric line'
+  )
+  assert.ok(
+    indexCssSource.includes('text-overflow: ellipsis'),
+    'CSS includes text-overflow ellipsis to prevent unexpected page blowout'
+  )
+})
+
+test('13. LRCLIB provider resiliency: backoff retries and primary artist fallback', () => {
+  assert.ok(
+    lrclibSource.includes('fetchLrclibWithRetry'),
+    'LrclibProvider implements retry logic with rate-limit handling'
+  )
+  assert.ok(
+    lrclibSource.includes('retry-after') || lrclibSource.includes('429'),
+    'LrclibProvider respects 429 rate limit backoff'
+  )
+  assert.ok(
+    lrclibSource.includes('primaryArtist'),
+    'LrclibProvider falls back to primary artist for accurate Indian soundtrack lookups'
+  )
+})
+
+test('14. LyricsPanel state retention across player updates', () => {
+  assert.ok(
+    panelSource.includes('previousSongIdRef'),
+    'LyricsPanel tracks previous song id to avoid wiping loaded lyrics on playback ticks'
+  )
+  assert.ok(
+    panelSource.includes('lyrics?.trackId === currentSongId'),
+    'LyricsPanel retains existing lyrics if song ID has not changed'
+  )
 })
 

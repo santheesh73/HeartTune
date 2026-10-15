@@ -9,6 +9,7 @@ interface SongArtworkProps {
   className: string
   size?: string
   loading?: 'eager' | 'lazy'
+  priority?: boolean
   songId?: string
 }
 
@@ -23,10 +24,11 @@ export default function SongArtwork({
   alt = '',
   className,
   size = '500x500',
-  loading = 'lazy',
+  loading = 'eager',
+  priority = false,
   songId,
 }: SongArtworkProps) {
-  const isEager = loading === 'eager'
+  const isHighPriority = priority || loading === 'eager'
 
   const [previousTrack, setPreviousTrack] = useState<TrackArtworkState | null>(null)
   const [isCrossfading, setIsCrossfading] = useState(false)
@@ -36,7 +38,7 @@ export default function SongArtwork({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (!isEager) {
+    if (!isHighPriority) {
       prevSongIdRef.current = songId
       prevTrackDataRef.current = { songId, images, alt }
       return
@@ -74,14 +76,14 @@ export default function SongArtwork({
         clearTimeout(timerRef.current)
       }
     }
-  }, [songId, images, alt, isEager])
+  }, [songId, images, alt, isHighPriority])
 
   const sizesProp = useMemo(
     () => (size === '150x150' ? '(max-width: 640px) 56px, 150px' : '(max-width: 640px) 50vw, 240px'),
     [size]
   )
 
-  if (!isEager || !previousTrack) {
+  if (!isHighPriority || !previousTrack) {
     const candidates = getArtworkCandidates(images, size)
     return (
       <ArtworkImage
@@ -89,7 +91,8 @@ export default function SongArtwork({
         fallbackSrcs={candidates.slice(1)}
         alt={alt}
         className={className}
-        priority={isEager}
+        priority={priority}
+        loading={loading}
         sizes={sizesProp}
         songId={songId}
       />

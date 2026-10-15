@@ -101,13 +101,45 @@ export default function ImportPlaylist() {
 
       setMatchedTracks(results)
       setStep('preview')
-      setActiveTab('matched')
+      const matchedLen = results.filter((t) => t.status === 'MATCHED').length
+      const ambigLen = results.filter((t) => t.status === 'AMBIGUOUS').length
+      if (matchedLen === 0 && ambigLen > 0) {
+        setActiveTab('ambiguous')
+      } else {
+        setActiveTab('matched')
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'An unexpected error occurred.'
       setErrorMessage(message)
       setStep('error')
     }
   }
+
+  // Restore any pending import state after returning from login
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('hearttune_pending_import')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed && Array.isArray(parsed.matchedTracks) && parsed.matchedTracks.length > 0) {
+          setExternalPlaylist(parsed.externalPlaylist || null)
+          setPlaylistTitle(parsed.playlistTitle || '')
+          setMatchedTracks(parsed.matchedTracks)
+          setStep('preview')
+          const matchedLen = parsed.matchedTracks.filter((t: MatchedTrackItem) => t.status === 'MATCHED').length
+          const ambigLen = parsed.matchedTracks.filter((t: MatchedTrackItem) => t.status === 'AMBIGUOUS').length
+          if (matchedLen === 0 && ambigLen > 0) {
+            setActiveTab('ambiguous')
+          } else {
+            setActiveTab('matched')
+          }
+          sessionStorage.removeItem('hearttune_pending_import')
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
 
   // Inspect incoming query parameters (from Android Share Sheet or query params)
   useEffect(() => {
@@ -166,6 +198,18 @@ export default function ImportPlaylist() {
   // Confirm and create the native HeartTune playlist
   const handleCreatePlaylist = async () => {
     if (!user) {
+      try {
+        sessionStorage.setItem(
+          'hearttune_pending_import',
+          JSON.stringify({
+            externalPlaylist,
+            playlistTitle,
+            matchedTracks,
+          })
+        )
+      } catch {
+        // Ignore session storage errors
+      }
       navigate('/login', { state: { from: location.pathname + location.search } })
       return
     }
@@ -176,10 +220,10 @@ export default function ImportPlaylist() {
     setErrorMessage(null)
 
     try {
-      // 1. Gather all songs to import in authoritative order
+      // 1. Gather all songs to import in authoritative order (both MATCHED and AMBIGUOUS with a selected song)
       const songsToImport: Song[] = []
       for (const item of matchedTracks) {
-        if (item.status === 'MATCHED' && item.selectedSong) {
+        if ((item.status === 'MATCHED' || item.status === 'AMBIGUOUS') && item.selectedSong) {
           songsToImport.push(item.selectedSong)
         }
       }
@@ -197,7 +241,11 @@ export default function ImportPlaylist() {
 
       // 3. Add songs in preserved order
       await addSongsToPlaylist(newPlaylist.id, user.id, songsToImport)
-      await refreshPlaylists()
+      try {
+        await refreshPlaylists()
+      } catch (refreshErr) {
+        console.warn('Playlist refresh non-fatal warning:', refreshErr)
+      }
 
       setCreatedPlaylistId(newPlaylist.id)
       setFinalImportedCount(songsToImport.length)
@@ -213,6 +261,9 @@ export default function ImportPlaylist() {
   const matchedCount = matchedTracks.filter((t) => t.status === 'MATCHED').length
   const ambiguousCount = matchedTracks.filter((t) => t.status === 'AMBIGUOUS').length
   const unavailableCount = matchedTracks.filter((t) => t.status === 'NOT_FOUND').length
+  const importableCount = matchedTracks.filter(
+    (t) => (t.status === 'MATCHED' || t.status === 'AMBIGUOUS') && Boolean(t.selectedSong)
+  ).length
 
   return (
     <div className="page import-page" style={{ maxWidth: '860px', margin: '0 auto', padding: '24px 16px' }}>
@@ -520,23 +571,29 @@ export default function ImportPlaylist() {
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button
                 onClick={handleCreatePlaylist}
-                disabled={matchedCount === 0}
+                disabled={importableCount === 0}
                 style={{
                   padding: '12px 24px',
                   borderRadius: 'var(--radius, 8px)',
-                  background: matchedCount > 0 ? 'var(--primary, #3b82f6)' : 'rgba(255,255,255,0.1)',
+                  background: importableCount > 0 ? 'var(--primary, #3b82f6)' : 'rgba(255,255,255,0.1)',
                   color: '#fff',
                   fontWeight: 700,
                   border: 'none',
-                  cursor: matchedCount > 0 ? 'pointer' : 'not-allowed',
+                  cursor: importableCount > 0 ? 'pointer' : 'not-allowed',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  boxShadow: matchedCount > 0 ? '0 4px 14px rgba(59, 130, 246, 0.35)' : 'none',
+                  boxShadow: importableCount > 0 ? '0 4px 14px rgba(59, 130, 246, 0.35)' : 'none',
                 }}
               >
                 <Sparkles size={18} />
-                <span>Import {matchedCount} Matched Songs</span>
+                <span>
+                  {ambiguousCount > 0 && matchedCount > 0
+                    ? `Import ${importableCount} Songs (${matchedCount} exact, ${ambiguousCount} best matches)`
+                    : ambiguousCount > 0 && matchedCount === 0
+                    ? `Import ${importableCount} Songs (Best Matches)`
+                    : `Import ${matchedCount} Matched Songs`}
+                </span>
               </button>
 
               {ambiguousCount > 0 && (
@@ -643,7 +700,41 @@ export default function ImportPlaylist() {
             {activeTab === 'matched' && (
               <>
                 {matchedCount === 0 ? (
-                  <p style={{ color: 'var(--text-muted)', padding: '16px' }}>No songs matched yet.</p>
+                  ambiguousCount > 0 ? (
+                    <div
+                      style={{
+                        padding: '24px 16px',
+                        textAlign: 'center',
+                        background: 'rgba(245, 158, 11, 0.05)',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(245, 158, 11, 0.2)',
+                      }}
+                    >
+                      <p style={{ color: '#f59e0b', margin: 0, fontWeight: 600, fontSize: '0.95rem' }}>
+                        All {ambiguousCount} extracted song{ambiguousCount > 1 ? 's are' : ' is'} matched with top candidate guesses!
+                      </p>
+                      <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '6px 0 14px' }}>
+                        You can import them directly right now or review candidate choices under "Needs Review".
+                      </p>
+                      <button
+                        onClick={() => setActiveTab('ambiguous')}
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: '6px',
+                          background: '#f59e0b',
+                          color: '#000',
+                          fontWeight: 700,
+                          fontSize: '0.85rem',
+                          border: 'none',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Review {ambiguousCount} Tracks
+                      </button>
+                    </div>
+                  ) : (
+                    <p style={{ color: 'var(--text-muted)', padding: '16px' }}>No songs matched yet.</p>
+                  )
                 ) : (
                   matchedTracks
                     .filter((t) => t.status === 'MATCHED')
@@ -904,18 +995,12 @@ export default function ImportPlaylist() {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981', fontSize: '0.9rem', fontWeight: 600 }}>
               <CheckCircle2 size={16} />
-              <span>{finalImportedCount} matched automatically</span>
+              <span>{finalImportedCount} songs imported into HeartTune</span>
             </div>
-            {matchedTracks.filter((t) => t.status === 'AMBIGUOUS').length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f59e0b', fontSize: '0.88rem' }}>
-                <AlertCircle size={16} />
-                <span>{matchedTracks.filter((t) => t.status === 'AMBIGUOUS').length} uncertain tracks skipped</span>
-              </div>
-            )}
             {unavailableCount > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#9ca3af', fontSize: '0.88rem' }}>
                 <XCircle size={16} />
-                <span>{unavailableCount} tracks unavailable in HeartTune</span>
+                <span>{unavailableCount} track{unavailableCount > 1 ? 's' : ''} unavailable in catalog</span>
               </div>
             )}
           </div>

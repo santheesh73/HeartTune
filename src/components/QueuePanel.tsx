@@ -98,7 +98,7 @@ export default function QueuePanel({ isOpen, onClose }: QueuePanelProps) {
                           <GripVertical size={16} />
                         </div>
                         <div className="relative w-10 h-10 flex-shrink-0 bg-white/5 rounded overflow-hidden">
-                          <SongArtwork images={song.image} alt={song.name} className="w-full h-full object-cover" size="50x50" />
+                          <SongArtwork images={song.image} alt={song.name} className="w-full h-full object-cover" size="50x50" songId={song.id} />
                           {isActive && (
                             <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                               <div className="w-4 h-4 flex items-end justify-center gap-[2px]">

@@ -56,6 +56,37 @@ function ActiveIndexTracker({
   return null
 }
 
+const cleanLyricText = (text: string) => {
+  if (!text) return '♪'
+  return text.replace(/<br\s*\/?>/gi, ' ').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim() || '♪'
+}
+
+const getActiveLyricFontSize = (text: string) => {
+  const len = text ? text.trim().length : 0
+  if (len > 46) {
+    return 'clamp(15px, 2.7vw, 22px)'
+  }
+  if (len > 34) {
+    return 'clamp(18px, 3.4vw, 27px)'
+  }
+  if (len > 24) {
+    return 'clamp(22px, 4.0vw, 32px)'
+  }
+  return 'clamp(26px, 4.8vw, 38px)'
+}
+
+const getInactiveLyricFontSize = (text: string, isNearby: boolean) => {
+  const len = text ? text.trim().length : 0
+  if (isNearby) {
+    if (len > 46) return 'clamp(13px, 2.2vw, 17px)'
+    if (len > 34) return 'clamp(15px, 2.6vw, 21px)'
+    return 'clamp(18px, 3.2vw, 25px)'
+  }
+  if (len > 46) return 'clamp(13px, 2.0vw, 16px)'
+  if (len > 34) return 'clamp(15px, 2.4vw, 19px)'
+  return 'clamp(17px, 2.8vw, 23px)'
+}
+
 export default function LyricsPanel({
   isOpen = true,
   onClose,
@@ -81,9 +112,28 @@ export default function LyricsPanel({
   const userScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const translationAbortRef = useRef<AbortController | null>(null)
   const currentSongIdRef = useRef<string | null>(null)
+  const previousSongIdRef = useRef<string | null>(null)
 
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false)
   const langDropdownRef = useRef<HTMLDivElement>(null)
+  const [containerHeight, setContainerHeight] = useState<number>(0)
+
+  // Measure container height to ensure dynamic, pixel-perfect vertical centering
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    const updateHeight = () => {
+      if (container.clientHeight > 0) {
+        setContainerHeight(container.clientHeight)
+      }
+    }
+
+    updateHeight()
+    const observer = new ResizeObserver(updateHeight)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
 
   // Sync preference changes from other components/tabs
   useEffect(() => {
@@ -212,15 +262,17 @@ export default function LyricsPanel({
         const data = await lyricsService.getLyricsForSong(currentSong)
 
         if (currentSongIdRef.current === songId) {
-          setLyrics(data)
-          if (!data) {
-            if (typeof navigator !== 'undefined' && !navigator.onLine) {
-              setIsOffline(true)
-            }
-          } else {
+          if (data) {
+            setLyrics(data)
             const preferredMode = getLyricsModePreference()
             if (preferredMode === 'tamil' || preferredMode === 'tanglish') {
               void resolveTranslationForMode(data, preferredMode, songId)
+            }
+          } else {
+            // Retain previous lyrics if already cached for this track, otherwise null
+            setLyrics((prev) => (prev?.trackId === songId ? prev : null))
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+              setIsOffline(true)
             }
           }
         }
@@ -261,27 +313,104 @@ export default function LyricsPanel({
   )
 
   // React to track change or panel open
+  const currentSongId = currentSong?.id
   useEffect(() => {
-    if (!isOpen || !currentSong) return
+    if (!isOpen || !currentSongId) return
 
-    const songId = currentSong.id
-    currentSongIdRef.current = songId
+    // If already loaded for this track and not forcing, keep existing lyrics intact
+    if (previousSongIdRef.current === currentSongId && lyrics?.trackId === currentSongId) {
+      return
+    }
 
-    setLyrics(null)
+    const isNewTrack = previousSongIdRef.current !== currentSongId
+    previousSongIdRef.current = currentSongId
+    currentSongIdRef.current = currentSongId
+
+    if (isNewTrack) {
+      setLyrics(null)
+    }
     setActiveIndex(-1)
     setUserScrolled(false)
     setTranslationError(null)
     setTranslatingMode(null)
 
-    void loadLyrics(songId)
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0
+    }
+
+    void loadLyrics(currentSongId)
 
     return () => {
-      currentSongIdRef.current = null
       if (translationAbortRef.current) {
         translationAbortRef.current.abort()
       }
     }
-  }, [isOpen, currentSong, loadLyrics])
+  }, [isOpen, currentSongId, loadLyrics, lyrics?.trackId])
+
+  const scrollAnimationRef = useRef<number | null>(null)
+
+  const stopScrollAnimation = useCallback(() => {
+    if (scrollAnimationRef.current !== null) {
+      cancelAnimationFrame(scrollAnimationRef.current)
+      scrollAnimationRef.current = null
+    }
+  }, [])
+
+  const smoothScrollTo = useCallback((target: number, duration = 700) => {
+    const container = containerRef.current
+    if (!container) return
+
+    stopScrollAnimation()
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
+    const clampedTarget = Math.max(0, Math.min(target, maxScroll))
+
+    if (prefersReducedMotion || duration <= 0) {
+      container.scrollTop = clampedTarget
+      return
+    }
+
+    const start = container.scrollTop
+    const distance = clampedTarget - start
+
+    if (Math.abs(distance) < 1) {
+      return
+    }
+
+    const startTime = performance.now()
+    // Ease-out quartic: smooth floating movement that glides gently to rest
+    const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4)
+
+    const step = (currentTime: number) => {
+      const elapsed = currentTime - startTime
+      const progress = Math.min(elapsed / duration, 1)
+      const ease = easeOutQuart(progress)
+
+      container.scrollTop = start + distance * ease
+
+      if (progress < 1) {
+        scrollAnimationRef.current = requestAnimationFrame(step)
+      } else {
+        scrollAnimationRef.current = null
+      }
+    }
+
+    scrollAnimationRef.current = requestAnimationFrame(step)
+  }, [stopScrollAnimation])
+
+  // Cleanup scroll animation on unmount
+  useEffect(() => {
+    return () => {
+      stopScrollAnimation()
+      if (userScrollTimeoutRef.current) {
+        clearTimeout(userScrollTimeoutRef.current)
+      }
+    }
+  }, [stopScrollAnimation])
 
   // Smooth auto-scroll keeping the active line in focal zone (40–55% of viewport height)
   useEffect(() => {
@@ -296,18 +425,12 @@ export default function LyricsPanel({
     const targetScroll =
       activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    container.scrollTo({
-      top: Math.max(0, targetScroll),
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-    })
-  }, [activeIndex, userScrolled, mode])
+    smoothScrollTo(targetScroll, 700)
+  }, [activeIndex, userScrolled, mode, smoothScrollTo])
 
   // Detect manual user scrolling to temporarily pause auto-scroll
   const handleUserScroll = useCallback(() => {
+    stopScrollAnimation()
     setUserScrolled(true)
 
     if (userScrollTimeoutRef.current) {
@@ -317,7 +440,7 @@ export default function LyricsPanel({
     userScrollTimeoutRef.current = setTimeout(() => {
       setUserScrolled(false)
     }, 5000)
-  }, [])
+  }, [stopScrollAnimation])
 
   const resumeAutoScroll = useCallback(() => {
     if (userScrollTimeoutRef.current) {
@@ -335,12 +458,13 @@ export default function LyricsPanel({
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-      container.scrollTo({
-        top: Math.max(0, targetScroll),
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      })
+      if (prefersReducedMotion) {
+        container.scrollTop = Math.max(0, targetScroll)
+      } else {
+        smoothScrollTo(targetScroll, 600)
+      }
     }
-  }, [])
+  }, [smoothScrollTo])
 
   // Tap-to-seek handler directly driving player seek
   const handleLineClick = useCallback(
@@ -524,7 +648,7 @@ export default function LyricsPanel({
         ref={containerRef}
         onWheel={handleUserScroll}
         onTouchMove={handleUserScroll}
-        className="lyrics-viewport-container relative z-10 px-4 sm:px-8 py-6 scroll-smooth"
+        className="lyrics-viewport-container relative z-10 px-4 sm:px-8"
       >
         {!currentSong ? (
           <div className="flex h-full items-center justify-center text-white/40 text-center text-sm font-medium">
@@ -555,7 +679,19 @@ export default function LyricsPanel({
             </p>
           </div>
         ) : displayedLines.length > 0 ? (
-          <div className={`max-w-3xl mx-auto w-full text-center space-y-6 sm:space-y-8 py-[28vh] ${isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'}`}>
+          <div
+            className={`lyrics-lines-scroll-wrapper max-w-3xl mx-auto w-full text-center space-y-5 sm:space-y-7 ${
+              isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
+            }`}
+            style={{
+              paddingTop: containerHeight
+                ? `${Math.max(120, Math.round(containerHeight * 0.44))}px`
+                : undefined,
+              paddingBottom: containerHeight
+                ? `${Math.max(150, Math.round(containerHeight * 0.52))}px`
+                : undefined,
+            }}
+          >
             {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
               const dist = activeIndex >= 0 ? Math.abs(i - activeIndex) : 999
@@ -568,25 +704,43 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none tracking-tight transition-all duration-300 text-center outline-none ${
+                  className={`cursor-pointer select-none tracking-tight transition-[transform,opacity,filter,color,font-size] duration-500 ease-out text-center outline-none will-change-transform truncate max-w-full ${
                     isActive
-                      ? 'lyrics-line-active text-white text-[28px] sm:text-[34px] md:text-[38px] font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
+                      ? 'lyrics-line-active text-white text-[26px] sm:text-[32px] md:text-[38px] font-extrabold scale-[1.025] origin-center drop-shadow-[0_2px_18px_var(--song-accent-glow,rgba(255,255,255,0.28))]'
                       : isNearby
-                      ? 'text-white/65 hover:text-white/90 text-[22px] sm:text-[26px] md:text-[28px] font-semibold drop-shadow-sm'
-                      : 'text-white/35 hover:text-white/65 text-[20px] sm:text-[24px] md:text-[26px] font-medium'
+                      ? 'text-white/60 hover:text-white/90 text-[19px] sm:text-[23px] md:text-[26px] font-semibold drop-shadow-sm'
+                      : 'text-white/30 hover:text-white/60 text-[19px] sm:text-[23px] md:text-[26px] font-medium'
                   }`}
+                  style={{
+                    fontSize: isActive
+                      ? getActiveLyricFontSize(line.text)
+                      : getInactiveLyricFontSize(line.text, isNearby),
+                    whiteSpace: 'nowrap',
+                  }}
                 >
-                  {line.text || '♪'}
+                  {cleanLyricText(line.text)}
                 </p>
               )
             })}
           </div>
         ) : displayedPlainLyrics ? (
-          <div className="space-y-6 py-6 max-w-2xl mx-auto text-center">
+          <div
+            className={`lyrics-lines-scroll-wrapper space-y-5 max-w-2xl mx-auto text-center ${
+              isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
+            }`}
+            style={{
+              paddingTop: containerHeight
+                ? `${Math.max(100, Math.round(containerHeight * 0.38))}px`
+                : undefined,
+              paddingBottom: containerHeight
+                ? `${Math.max(120, Math.round(containerHeight * 0.48))}px`
+                : undefined,
+            }}
+          >
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
                 key={i}
-                className={`text-lg sm:text-xl leading-relaxed text-white/80 font-medium text-center select-text ${
+                className={`text-base sm:text-lg leading-relaxed text-white/80 font-medium text-center select-text ${
                   isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
                 }`}
               >

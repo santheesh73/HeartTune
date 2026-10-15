@@ -89,6 +89,8 @@ export default function SongRow({
             const probed = await getAudioDurationFromBlob(entry.blob)
             if (probed > 0 && active) {
               setResolvedDuration(probed)
+              const { updateDownloadDuration } = await import('../utils/downloads')
+              void updateDownloadDuration(song.id, probed)
             }
           }
         }
@@ -246,7 +248,7 @@ export default function SongRow({
       )}
 
       <div className="song-row-info" onClick={handlePlay}>
-        <div className="song-row-thumb-wrap">
+        <div className="song-row-thumb-wrap flex-shrink-0">
           <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} />
           {hideIndex && (
             isResolving ? (
@@ -266,9 +268,9 @@ export default function SongRow({
             )
           )}
         </div>
-        <div>
-          <p className={`song-row-title ${isCurrent ? 'playing' : ''}`}>{song.name || ''}</p>
-          <p className="song-row-artist">{getArtistNames(song)}</p>
+        <div className="song-row-text min-w-0">
+          <p className={`song-row-title ${isCurrent ? 'playing' : ''}`} title={song.name || ''}>{song.name || ''}</p>
+          <p className="song-row-artist" title={getArtistNames(song)}>{getArtistNames(song)}</p>
         </div>
       </div>
 

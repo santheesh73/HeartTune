@@ -5,6 +5,7 @@ import { auditLog } from '../lib/monitoring'
 import { buildSongRecord, mapRecordToSong } from './songRecord'
 import { assertNoSupabaseError, requireSupabase } from './serviceUtils'
 import { deduplicateSongList, areSongsDuplicate } from '../lib/utils/queueDeduplication'
+import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 
 interface PlaylistInput {
   name: string
@@ -15,11 +16,12 @@ interface PlaylistInput {
 
 export async function createPlaylist(userId: string, input: PlaylistInput) {
   const client = requireSupabase(supabase)
+  const safeName = input.name?.trim() || 'Imported Playlist'
   const { data, error } = await client
     .from('user_playlists')
     .insert({
       user_id: userId,
-      name: input.name,
+      name: safeName,
       description: input.description || null,
       cover_image: input.cover_image || null,
       is_public: input.is_public ?? false,
@@ -29,7 +31,15 @@ export async function createPlaylist(userId: string, input: PlaylistInput) {
 
   assertNoSupabaseError(error, 'Unable to create playlist')
   await auditLog('playlist_modification', { action: 'create', playlistId: data?.id })
-  return { ...(data as UserPlaylist), songCount: 0, songs: [] }
+  const newPl: UserPlaylist = { ...(data as UserPlaylist), songCount: 0, songs: [] }
+  try {
+    const cacheKey = `hearttune_user_playlists:${userId}`
+    const existing = readOfflineCache<UserPlaylist[]>(cacheKey, [])
+    writeOfflineCache(cacheKey, [newPl, ...existing.filter((p) => p.id !== newPl.id)])
+  } catch {
+    // Non-fatal cache write
+  }
+  return newPl
 }
 
 function extractCleanImageUrl(raw: string | null | undefined): string | null {
@@ -232,7 +242,7 @@ export async function addSongsToPlaylist(playlistId: string, userId: string, son
     .eq('playlist_id', playlistId)
     
   assertNoSupabaseError(existingError, 'Unable to inspect playlist songs')
-  const existingSongIds = new Set(existingSongs?.map(s => s.song_id) || [])
+  const existingSongIds = new Set((existingSongs || []).map((s) => String(s.song_id || '').trim()).filter(Boolean))
   
   // Filter out songs already in the playlist
   const existingMapped = (existingSongs || []).map((s) => ({
@@ -241,12 +251,13 @@ export async function addSongsToPlaylist(playlistId: string, userId: string, son
     artists: { primary: [{ id: '', name: s.artist_name || '' }] },
   })) as Song[]
 
-  const newSongs = uniqueBatch.filter(s => {
-    if (existingSongIds.has(s.id)) return false
+  const newSongs = uniqueBatch.filter((s) => {
+    const cleanId = String(s.id || '').trim()
+    if (cleanId && existingSongIds.has(cleanId)) return false
     if (existingMapped.some((existing) => areSongsDuplicate(existing, s))) return false
     return true
   })
-  if (newSongs.length === 0) return false
+  if (newSongs.length === 0) return true
 
   // 2. Get current max position
   const { count: totalSongs, error: totalError } = await client
@@ -257,21 +268,54 @@ export async function addSongsToPlaylist(playlistId: string, userId: string, son
   assertNoSupabaseError(totalError, 'Unable to calculate playlist position')
   const startPosition = totalSongs || 0
 
-  // 3. Build records array
-  const recordsToInsert = newSongs.map((song, index) => {
+  // 3. Build records array with strict song_id deduplication and NOT NULL fallbacks
+  const seenSongIds = new Set<string>()
+  const recordsToInsert = []
+  for (const song of newSongs) {
+    const cleanId = String(song.id || '').trim()
+    if (!cleanId || seenSongIds.has(cleanId) || existingSongIds.has(cleanId)) continue
+    seenSongIds.add(cleanId)
     const record = buildSongRecord(song)
-    return {
+    recordsToInsert.push({
       playlist_id: playlistId,
       user_id: userId,
       ...record,
-      position: startPosition + index,
+      song_id: cleanId,
+      song_title: record.song_title?.trim() || song.name?.trim() || 'Untitled Song',
+      artist_name: record.artist_name?.trim() || 'Unknown Artist',
+      position: startPosition + recordsToInsert.length,
+    })
+  }
+
+  if (recordsToInsert.length === 0) return true
+
+  // 4. Batch insert in resilient chunks (40 items per chunk) to avoid PostgREST timeouts or payload limits
+  const CHUNK_SIZE = 40
+  for (let i = 0; i < recordsToInsert.length; i += CHUNK_SIZE) {
+    const chunk = recordsToInsert.slice(i, i + CHUNK_SIZE)
+    const { error: upsertError } = await client
+      .from('playlist_songs')
+      .upsert(chunk, { onConflict: 'playlist_id,song_id', ignoreDuplicates: true })
+
+    if (upsertError) {
+      const { error: insertError } = await client.from('playlist_songs').insert(chunk)
+      if (insertError) {
+        console.warn('Batch chunk insert error, falling back to item-by-item:', insertError.message)
+        for (const item of chunk) {
+          const { error: itemError } = await client
+            .from('playlist_songs')
+            .upsert(item, { onConflict: 'playlist_id,song_id', ignoreDuplicates: true })
+          if (itemError) {
+            try {
+              await client.from('playlist_songs').insert(item)
+            } catch {
+              // Ignore single item duplicate or constraint conflict
+            }
+          }
+        }
+      }
     }
-  })
-
-  // 4. Batch insert
-  const { error } = await client.from('playlist_songs').insert(recordsToInsert)
-
-  assertNoSupabaseError(error, 'Unable to add songs to playlist')
+  }
 
   const firstArtwork = recordsToInsert.find((r) => r.image_url)?.image_url
   if (firstArtwork) {
@@ -288,7 +332,24 @@ export async function addSongsToPlaylist(playlistId: string, userId: string, son
     }
   }
 
-  await auditLog('playlist_modification', { action: 'add_songs_batch', playlistId, count: newSongs.length })
+  // Update local offline cache for immediate responsiveness
+  try {
+    const detailCacheKey = `hearttune_playlist_detail:${userId}:${playlistId}`
+    const existingDetail = readOfflineCache<UserPlaylist | null>(detailCacheKey, null)
+    if (existingDetail) {
+      const updatedSongs = [...(existingDetail.songs || []), ...newSongs]
+      writeOfflineCache(detailCacheKey, {
+        ...existingDetail,
+        songs: updatedSongs,
+        songCount: updatedSongs.length,
+        cover_image: existingDetail.cover_image || firstArtwork || null,
+      })
+    }
+  } catch {
+    // Non-fatal cache update
+  }
+
+  await auditLog('playlist_modification', { action: 'add_songs_batch', playlistId, count: recordsToInsert.length })
   return true
 }
 

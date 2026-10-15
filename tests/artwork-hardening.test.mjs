@@ -71,3 +71,34 @@ test('artwork resize regex preserves exact dimensions without trailing zeroes or
   assert.match(utility, /\(\?:500\|300\|250\|150\|50\)x\(\?:500\|300\|250\|150\|50\)/)
 })
 
+test('mobile song card artwork reliably recovers from errors, passes songId, and maintains 1:1 ratio', async () => {
+  const songCard = await read('src/components/SongCard.tsx')
+  const songArtwork = await read('src/components/SongArtwork.tsx')
+  const css = await read('src/index.css')
+  const fallback = await read('src/lib/saavnFallback.ts')
+
+  // SongCard binds songId and eager priority
+  assert.match(songCard, /songId=\{song\.id\}/)
+  assert.match(songCard, /loading="eager"/)
+  assert.match(songCard, /priority=\{eager\}/)
+
+  // SongArtwork forwards priority and loading
+  assert.match(songArtwork, /priority\?:\s*boolean/)
+  assert.match(songArtwork, /priority=\{priority\}/)
+  assert.match(songArtwork, /loading=\{loading\}/)
+
+  // ArtworkImage error recovery clears dead local blobs and supports async decoding
+  assert.match(component, /setLocalBlobUrl\(null\)/)
+  assert.match(component, /decoding="async"/)
+  assert.match(utility, /\.endsWith\('\.saavncdn\.com'\)/)
+
+  // HTTPS upgrade in saavn fallback
+  assert.match(fallback, /clean\.startsWith\('http:\/\/'\)/)
+  assert.match(fallback, /https:\/\/\$\{clean\.slice/)
+
+  // Mobile CSS rules for square song card artwork
+  assert.match(css, /\.song-card-image-wrap[^{]*\{[^}]*aspect-ratio:\s*1\s*\/\s*1\s*!important/s)
+  assert.match(css, /\.song-card-image[^{]*\{[^}]*object-fit:\s*cover\s*!important/s)
+})
+
+
