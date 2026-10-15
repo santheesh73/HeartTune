@@ -64,27 +64,27 @@ const cleanLyricText = (text: string) => {
 const getActiveLyricFontSize = (text: string) => {
   const len = text ? text.trim().length : 0
   if (len > 46) {
-    return 'var(--lyric-size-active-xlong, clamp(15px, 2.7vw, 22px))'
+    return 'clamp(15px, 2.7vw, 22px)'
   }
   if (len > 34) {
-    return 'var(--lyric-size-active-long, clamp(18px, 3.4vw, 27px))'
+    return 'clamp(18px, 3.4vw, 27px)'
   }
   if (len > 24) {
-    return 'var(--lyric-size-active-med, clamp(22px, 4.0vw, 32px))'
+    return 'clamp(22px, 4.0vw, 32px)'
   }
-  return 'var(--lyric-size-active-short, clamp(26px, 4.8vw, 38px))'
+  return 'clamp(26px, 4.8vw, 38px)'
 }
 
 const getInactiveLyricFontSize = (text: string, isNearby: boolean) => {
   const len = text ? text.trim().length : 0
   if (isNearby) {
-    if (len > 46) return 'var(--lyric-size-nearby-long, clamp(13px, 2.2vw, 17px))'
-    if (len > 34) return 'var(--lyric-size-nearby-med, clamp(15px, 2.6vw, 21px))'
-    return 'var(--lyric-size-nearby-short, clamp(18px, 3.2vw, 25px))'
+    if (len > 46) return 'clamp(13px, 2.2vw, 17px)'
+    if (len > 34) return 'clamp(15px, 2.6vw, 21px)'
+    return 'clamp(18px, 3.2vw, 25px)'
   }
-  if (len > 46) return 'var(--lyric-size-distant-long, clamp(13px, 2.0vw, 16px))'
-  if (len > 34) return 'var(--lyric-size-distant-med, clamp(15px, 2.4vw, 19px))'
-  return 'var(--lyric-size-distant-short, clamp(17px, 2.8vw, 23px))'
+  if (len > 46) return 'clamp(13px, 2.0vw, 16px)'
+  if (len > 34) return 'clamp(15px, 2.4vw, 19px)'
+  return 'clamp(17px, 2.8vw, 23px)'
 }
 
 export default function LyricsPanel({
@@ -680,7 +680,7 @@ export default function LyricsPanel({
           </div>
         ) : displayedLines.length > 0 ? (
           <div
-            className={`lyrics-lines-scroll-wrapper max-w-3xl lg:max-w-5xl mx-auto w-full text-center space-y-5 sm:space-y-7 lg:space-y-8 ${
+            className={`lyrics-lines-scroll-wrapper max-w-3xl mx-auto w-full text-center space-y-5 sm:space-y-7 ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
           >
@@ -698,10 +698,10 @@ export default function LyricsPanel({
                   tabIndex={0}
                   className={`cursor-pointer select-none tracking-tight transition-[transform,opacity,filter,color,font-size] duration-500 ease-out text-center outline-none will-change-transform truncate max-w-full ${
                     isActive
-                      ? 'lyrics-line-active text-white text-[26px] sm:text-[32px] md:text-[38px] lg:text-[46px] font-extrabold scale-[1.025] origin-center drop-shadow-[0_2px_18px_var(--song-accent-glow,rgba(255,255,255,0.28))]'
+                      ? 'lyrics-line-active text-white text-[26px] sm:text-[32px] md:text-[38px] font-extrabold scale-[1.025] origin-center drop-shadow-[0_2px_18px_var(--song-accent-glow,rgba(255,255,255,0.28))]'
                       : isNearby
-                      ? 'text-white/60 hover:text-white/90 text-[19px] sm:text-[23px] md:text-[26px] lg:text-[30px] font-semibold drop-shadow-sm'
-                      : 'text-white/30 hover:text-white/60 text-[19px] sm:text-[23px] md:text-[26px] lg:text-[26px] font-medium'
+                      ? 'text-white/60 hover:text-white/90 text-[19px] sm:text-[23px] md:text-[26px] font-semibold drop-shadow-sm'
+                      : 'text-white/30 hover:text-white/60 text-[19px] sm:text-[23px] md:text-[26px] font-medium'
                   }`}
                   style={{
                     fontSize: isActive
@@ -717,14 +717,14 @@ export default function LyricsPanel({
           </div>
         ) : displayedPlainLyrics ? (
           <div
-            className={`lyrics-lines-scroll-wrapper space-y-5 lg:space-y-7 max-w-2xl lg:max-w-4xl mx-auto text-center ${
+            className={`lyrics-lines-scroll-wrapper space-y-5 max-w-2xl mx-auto text-center ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
           >
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
                 key={i}
-                className={`text-base sm:text-lg lg:text-2xl leading-relaxed lg:leading-loose text-white/80 font-medium text-center select-text ${
+                className={`text-base sm:text-lg leading-relaxed text-white/80 font-medium text-center select-text ${
                   isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
                 }`}
               >

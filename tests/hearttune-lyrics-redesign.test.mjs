@@ -164,19 +164,3 @@ test('Section 26 — Beginning of lyrics starts naturally from the top of the vi
     'Lyrics lines wrapper does not force 44vh empty space at beginning'
   )
 })
-
-test('Section 27 — Dedicated Desktop-alone lyrics font size increase', () => {
-  assert.ok(
-    indexCssSource.includes('@media (min-width: 1024px)'),
-    'index.css defines dedicated media query for desktop screens (min-width: 1024px)'
-  )
-  assert.ok(
-    indexCssSource.includes('--lyric-size-active-short') && indexCssSource.includes('--lyric-size-active-long'),
-    'index.css defines responsive CSS tokens for active and distant lyrics sizing'
-  )
-  assert.ok(
-    lyricsPanelSource.includes('--lyric-size-active-short'),
-    'LyricsPanel utilizes responsive CSS tokens for active line sizing'
-  )
-})
-
