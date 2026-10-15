@@ -1247,6 +1247,44 @@ input {
   }
 }
 
+/* Typography scaling tokens for lyrics */
+:root {
+  --lyric-size-active-short: clamp(26px, 4.8vw, 38px);
+  --lyric-size-active-med: clamp(22px, 4.0vw, 32px);
+  --lyric-size-active-long: clamp(18px, 3.4vw, 27px);
+  --lyric-size-active-xlong: clamp(15px, 2.7vw, 22px);
+
+  --lyric-size-nearby-short: clamp(18px, 3.2vw, 25px);
+  --lyric-size-nearby-med: clamp(15px, 2.6vw, 21px);
+  --lyric-size-nearby-long: clamp(13px, 2.2vw, 17px);
+
+  --lyric-size-distant-short: clamp(17px, 2.8vw, 23px);
+  --lyric-size-distant-med: clamp(15px, 2.4vw, 19px);
+  --lyric-size-distant-long: clamp(13px, 2.0vw, 16px);
+}
+
+/* Dedicated Desktop screen lyrics font increase (>= 1024px alone) */
+@media (min-width: 1024px) {
+  :root {
+    --lyric-size-active-short: clamp(40px, 3.4vw, 54px);
+    --lyric-size-active-med: clamp(34px, 2.8vw, 46px);
+    --lyric-size-active-long: clamp(28px, 2.3vw, 38px);
+    --lyric-size-active-xlong: clamp(24px, 1.9vw, 32px);
+
+    --lyric-size-nearby-short: clamp(24px, 2.0vw, 32px);
+    --lyric-size-nearby-med: clamp(21px, 1.7vw, 27px);
+    --lyric-size-nearby-long: clamp(18px, 1.4vw, 23px);
+
+    --lyric-size-distant-short: clamp(21px, 1.7vw, 27px);
+    --lyric-size-distant-med: clamp(18px, 1.4vw, 23px);
+    --lyric-size-distant-long: clamp(16px, 1.2vw, 20px);
+  }
+
+  .lyrics-viewport-container {
+    max-width: 1020px;
+  }
+}
+
 /* Centered Lyrics Viewport with top & bottom edge fade mask */
 .lyrics-viewport-container {
   width: 100%;
