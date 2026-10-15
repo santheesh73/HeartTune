@@ -51,6 +51,14 @@ export class LrclibProvider implements LyricsProvider {
     signal?: AbortSignal
   ): Promise<NormalizedLyrics | null> {
     try {
+      // In the browser: use Next.js /api/lyrics server proxy to prevent CORS errors and 429 rate limits
+      if (typeof window !== 'undefined') {
+        const proxyResult = await this.fetchViaProxy(query, signal)
+        if (proxyResult) {
+          return proxyResult
+        }
+      }
+
       // 1. Try exact lookup first (fast, reliable, handles primary artist & duration)
       const exactResult = await this.fetchExact(query, signal)
       if (exactResult) {
@@ -63,7 +71,30 @@ export class LrclibProvider implements LyricsProvider {
       if ((err as Error)?.name === 'AbortError') {
         return null
       }
-      console.warn('[LrclibProvider] Search failed:', err)
+      return null
+    }
+  }
+
+  private async fetchViaProxy(
+    query: TrackLyricsQuery,
+    signal?: AbortSignal
+  ): Promise<NormalizedLyrics | null> {
+    try {
+      const url = new URL('/api/lyrics', window.location.origin)
+      url.searchParams.set('name', query.name)
+      url.searchParams.set('artist', query.artistName)
+      if (query.albumName) url.searchParams.set('album', query.albumName)
+      if (query.duration && query.duration > 0) url.searchParams.set('duration', query.duration.toString())
+
+      const res = await fetch(url.toString(), { signal })
+      if (!res.ok) return null
+
+      const data = await res.json()
+      if (data?.success && data?.lyrics) {
+        return this.transformCandidateToNormalized(query, data.lyrics as CandidateResult)
+      }
+      return null
+    } catch {
       return null
     }
   }
@@ -73,16 +104,16 @@ export class LrclibProvider implements LyricsProvider {
     signal?: AbortSignal
   ): Promise<NormalizedLyrics | null> {
     const rawName = query.name.trim()
-    const cleanName = cleanSoundtrackTags(cleanFeaturingArtists(rawName))
-    const namesToTry = [rawName]
-    if (cleanName && cleanName.toLowerCase() !== rawName.toLowerCase()) {
-      namesToTry.push(cleanName)
+    const cleanName = cleanSoundtrackTags(cleanFeaturingArtists(rawName)) || rawName
+    const namesToTry = [cleanName]
+    if (cleanName.toLowerCase() !== rawName.toLowerCase()) {
+      namesToTry.push(rawName)
     }
 
     const primaryArtist = query.artistName.split(/[,&/]|feat\.?|ft\.?/)[0].trim()
-    const artistsToTry = [query.artistName]
+    const artistsToTry = primaryArtist ? [primaryArtist] : [query.artistName]
     if (primaryArtist && primaryArtist.toLowerCase() !== query.artistName.toLowerCase()) {
-      artistsToTry.push(primaryArtist)
+      artistsToTry.push(query.artistName)
     }
 
     for (const trackName of namesToTry) {

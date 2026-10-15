@@ -18,7 +18,7 @@ const hotLyricsCache = new Map<string, NormalizedLyrics>()
 const pendingRequests = new Map<string, Promise<NormalizedLyrics | null>>()
 
 // Controlled diagnostics flag
-const DEBUG_DIAGNOSTICS = process.env.NODE_ENV !== 'production'
+const DEBUG_DIAGNOSTICS = process.env.NEXT_PUBLIC_DEBUG_LYRICS === 'true'
 
 function logDiagnostic(event: LyricsDiagnosticEvent, payload: Record<string, unknown>) {
   if (DEBUG_DIAGNOSTICS) {
