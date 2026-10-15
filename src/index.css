@@ -1296,21 +1296,6 @@ input {
   line-height: 1.35;
 }
 
-/* Enforce single-line lyrics presentation: never wrap into two lines */
-.lyrics-lines-scroll-wrapper p {
-  white-space: nowrap !important;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lyrics-line-active {
-  white-space: nowrap !important;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
 
 /* Slim 3px Progress Bar in Lyrics Mode */
 .player-fullscreen-bottom-lyrics {

@@ -56,36 +56,7 @@ function ActiveIndexTracker({
   return null
 }
 
-const cleanLyricText = (text: string) => {
-  if (!text) return '♪'
-  return text.replace(/<br\s*\/?>/gi, ' ').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim() || '♪'
-}
 
-const getActiveLyricFontSize = (text: string) => {
-  const len = text ? text.trim().length : 0
-  if (len > 46) {
-    return 'clamp(15px, 2.7vw, 22px)'
-  }
-  if (len > 34) {
-    return 'clamp(18px, 3.4vw, 27px)'
-  }
-  if (len > 24) {
-    return 'clamp(22px, 4.0vw, 32px)'
-  }
-  return 'clamp(26px, 4.8vw, 38px)'
-}
-
-const getInactiveLyricFontSize = (text: string, isNearby: boolean) => {
-  const len = text ? text.trim().length : 0
-  if (isNearby) {
-    if (len > 46) return 'clamp(13px, 2.2vw, 17px)'
-    if (len > 34) return 'clamp(15px, 2.6vw, 21px)'
-    return 'clamp(18px, 3.2vw, 25px)'
-  }
-  if (len > 46) return 'clamp(13px, 2.0vw, 16px)'
-  if (len > 34) return 'clamp(15px, 2.4vw, 19px)'
-  return 'clamp(17px, 2.8vw, 23px)'
-}
 
 export default function LyricsPanel({
   isOpen = true,
@@ -696,21 +667,15 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none tracking-tight transition-[transform,opacity,filter,color,font-size] duration-500 ease-out text-center outline-none will-change-transform truncate max-w-full ${
+                  className={`cursor-pointer select-none tracking-tight transition-all duration-300 text-center outline-none ${
                     isActive
-                      ? 'lyrics-line-active text-white text-[26px] sm:text-[32px] md:text-[38px] font-extrabold scale-[1.025] origin-center drop-shadow-[0_2px_18px_var(--song-accent-glow,rgba(255,255,255,0.28))]'
+                      ? 'lyrics-line-active text-white text-[28px] sm:text-[34px] md:text-[38px] font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
-                      ? 'text-white/60 hover:text-white/90 text-[19px] sm:text-[23px] md:text-[26px] font-semibold drop-shadow-sm'
+                      ? 'text-white/60 hover:text-white/90 text-[21px] sm:text-[25px] md:text-[28px] font-semibold drop-shadow-sm'
                       : 'text-white/30 hover:text-white/60 text-[19px] sm:text-[23px] md:text-[26px] font-medium'
                   }`}
-                  style={{
-                    fontSize: isActive
-                      ? getActiveLyricFontSize(line.text)
-                      : getInactiveLyricFontSize(line.text, isNearby),
-                    whiteSpace: 'nowrap',
-                  }}
                 >
-                  {cleanLyricText(line.text)}
+                  {line.text || '♪'}
                 </p>
               )
             })}

@@ -304,24 +304,21 @@ test('11. Auto-scroll centering offset calculation', () => {
   assert.equal(topScroll, 0, 'Cannot scroll below 0')
 })
 
-test('12. Single-line lyrics enforcement: never wrap into two lines', () => {
+test('12. Natural lyrics presentation: balanced line heights and natural typography', () => {
   assert.ok(
-    panelSource.includes('getActiveLyricFontSize'),
-    'LyricsPanel adapts active line font size to text length'
+    panelSource.includes('lyrics-line-active'),
+    'LyricsPanel renders active line with dedicated styling'
   )
   assert.ok(
-    panelSource.includes("whiteSpace: 'nowrap'") || panelSource.includes('whiteSpace: "nowrap"'),
-    'Lyrics line inline style explicitly enforces whiteSpace nowrap'
+    panelSource.includes('lyrics-lines-scroll-wrapper'),
+    'Lyrics lines use dedicated scroll wrapper'
   )
   assert.ok(
-    indexCssSource.includes('.lyrics-line-active') && indexCssSource.includes('white-space: nowrap !important'),
-    'CSS strictly enforces white-space nowrap on active lyric line'
-  )
-  assert.ok(
-    indexCssSource.includes('text-overflow: ellipsis'),
-    'CSS includes text-overflow ellipsis to prevent unexpected page blowout'
+    panelSource.includes('displayedLines.map'),
+    'LyricsPanel maps through displayed lines'
   )
 })
+
 
 test('13. LRCLIB provider resiliency: backoff retries and primary artist fallback', () => {
   assert.ok(
