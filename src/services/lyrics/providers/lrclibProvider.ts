@@ -15,6 +15,11 @@ async function fetchLrclibWithRetry(
   signal?: AbortSignal,
   maxRetries = 1
 ): Promise<Response | null> {
+  // Hard guard: Browser MUST NEVER call LRCLIB directly to prevent CORS policy blocks and rate limit issues
+  if (typeof window !== 'undefined') {
+    return null
+  }
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (signal?.aborted) return null
     try {
