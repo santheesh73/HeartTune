@@ -53,20 +53,22 @@ export class LrclibProvider implements LyricsProvider {
     try {
       // In the browser: use Next.js /api/lyrics server proxy to prevent CORS errors and 429 rate limits
       if (typeof window !== 'undefined') {
-        const proxyResult = await this.fetchViaProxy(query, signal)
-        if (proxyResult) {
-          return proxyResult
-        }
+        return await this.fetchViaProxy(query, signal)
       }
 
       // 1. Try exact lookup first (fast, reliable, handles primary artist & duration)
       const exactResult = await this.fetchExact(query, signal)
-      if (exactResult) {
+      if (exactResult && (exactResult.lines.length > 0 || exactResult.plainLyrics)) {
         return exactResult
       }
 
       // 2. Fallback to candidate search and score matches
-      return await this.fetchSearch(query, signal)
+      const searchResult = await this.fetchSearch(query, signal)
+      if (searchResult && (searchResult.lines.length > 0 || searchResult.plainLyrics)) {
+        return searchResult
+      }
+
+      return null
     } catch (err: unknown) {
       if ((err as Error)?.name === 'AbortError') {
         return null
@@ -110,11 +112,12 @@ export class LrclibProvider implements LyricsProvider {
       namesToTry.push(rawName)
     }
 
-    const primaryArtist = query.artistName.split(/[,&/]|feat\.?|ft\.?/)[0].trim()
-    const artistsToTry = primaryArtist ? [primaryArtist] : [query.artistName]
-    if (primaryArtist && primaryArtist.toLowerCase() !== query.artistName.toLowerCase()) {
-      artistsToTry.push(query.artistName)
-    }
+    const artistTokens = query.artistName
+      .split(/[,&/]|feat\.?|ft\.?/i)
+      .map((a) => a.trim().replace(/\.+$/, ''))
+      .filter((a) => a.length >= 2)
+    const primaryArtist = artistTokens[0] || query.artistName.trim()
+    const artistsToTry = artistTokens.length > 0 ? artistTokens : [primaryArtist]
 
     for (const trackName of namesToTry) {
       for (const artist of artistsToTry) {
@@ -159,6 +162,7 @@ export class LrclibProvider implements LyricsProvider {
         }
       }
     }
+
     return null
   }
 
@@ -169,7 +173,11 @@ export class LrclibProvider implements LyricsProvider {
     try {
       const rawName = query.name.trim()
       const cleanName = cleanSoundtrackTags(cleanFeaturingArtists(rawName)) || rawName
-      const primaryArtist = query.artistName.split(/[,&/]|feat\.?|ft\.?/)[0].trim()
+      const artistTokens = query.artistName
+        .split(/[,&/]|feat\.?|ft\.?/i)
+        .map((a) => a.trim().replace(/\.+$/, ''))
+        .filter((a) => a.length >= 2)
+      const primaryArtist = artistTokens[0] || query.artistName.trim()
 
       const searchUrls: string[] = []
 
@@ -178,11 +186,16 @@ export class LrclibProvider implements LyricsProvider {
       u1.searchParams.set('q', `${cleanName} ${primaryArtist}`.trim())
       searchUrls.push(u1.toString())
 
-      // 2. Fallback title-only query if distinct
+      // 2. Track name query
+      const u2 = new URL(`${LRCLIB_BASE}/search`)
+      u2.searchParams.set('track_name', cleanName)
+      searchUrls.push(u2.toString())
+
+      // 3. Fallback title-only query if distinct
       if (cleanName !== rawName) {
-        const u2 = new URL(`${LRCLIB_BASE}/search`)
-        u2.searchParams.set('q', cleanName)
-        searchUrls.push(u2.toString())
+        const u3 = new URL(`${LRCLIB_BASE}/search`)
+        u3.searchParams.set('q', cleanName)
+        searchUrls.push(u3.toString())
       }
 
       const candidateMap = new Map<string | number, CandidateResult>()
@@ -195,6 +208,12 @@ export class LrclibProvider implements LyricsProvider {
             const list = await res.json()
             if (Array.isArray(list)) {
               for (const item of list as Record<string, unknown>[]) {
+                const plainLyrics = typeof item.plainLyrics === 'string' ? item.plainLyrics.trim() : ''
+                const syncedLyrics = typeof item.syncedLyrics === 'string' ? item.syncedLyrics.trim() : ''
+                if (!plainLyrics && !syncedLyrics) {
+                  continue // Never consider candidate entries that have empty or null lyrics
+                }
+
                 const key =
                   (item.id as number | string) ??
                   `${item.trackName}:${item.artistName}:${item.duration}`
@@ -205,8 +224,8 @@ export class LrclibProvider implements LyricsProvider {
                     artistName: (item.artistName as string) || '',
                     albumName: item.albumName as string | undefined,
                     duration: (item.duration as number) || undefined,
-                    plainLyrics: (item.plainLyrics as string) || null,
-                    syncedLyrics: (item.syncedLyrics as string) || null,
+                    plainLyrics: plainLyrics || null,
+                    syncedLyrics: syncedLyrics || null,
                     isrc: (item.isrc as string) || null,
                   })
                 }
@@ -217,7 +236,7 @@ export class LrclibProvider implements LyricsProvider {
           // Continue to next search url
         }
 
-        // If we found candidates, no need to fire more search queries
+        // If we found candidates with lyrics, no need to fire more search queries
         if (candidateMap.size > 0) {
           break
         }
@@ -240,11 +259,15 @@ export class LrclibProvider implements LyricsProvider {
   private transformCandidateToNormalized(
     query: TrackLyricsQuery,
     candidate: CandidateResult
-  ): NormalizedLyrics {
+  ): NormalizedLyrics | null {
     const syncedLyrics = candidate.syncedLyrics?.trim() || undefined
     const plainLyrics = candidate.plainLyrics?.trim() || undefined
     const lines = syncedLyrics ? parseLrc(syncedLyrics) : []
     const isSynced = lines.length > 0
+
+    if (lines.length === 0 && !plainLyrics) {
+      return null
+    }
 
     return {
       trackId: query.id,

@@ -215,15 +215,19 @@ export default function LyricsPanel({
         const data = await lyricsService.getLyricsForSong(currentSong)
 
         if (currentSongIdRef.current === songId) {
-          if (data) {
+          const hasValidContent = Boolean(
+            data && (data.lines?.length > 0 || (typeof data.plainLyrics === 'string' && data.plainLyrics.trim().length > 0))
+          )
+
+          if (hasValidContent && data) {
             setLyrics(data)
             const preferredMode = getLyricsModePreference()
             if (preferredMode === 'tamil' || preferredMode === 'tanglish') {
               void resolveTranslationForMode(data, preferredMode, songId)
             }
           } else {
-            // Retain previous lyrics if already cached for this track, otherwise null
-            setLyrics((prev) => (prev?.trackId === songId ? prev : null))
+            // Retain previous lyrics if already cached for this track with content, otherwise null
+            setLyrics((prev) => (prev?.trackId === songId && (prev.lines?.length > 0 || prev.plainLyrics) ? prev : null))
             if (typeof navigator !== 'undefined' && !navigator.onLine) {
               setIsOffline(true)
             }
@@ -474,7 +478,7 @@ export default function LyricsPanel({
               <span className="w-2 h-2 rounded-full bg-[var(--song-accent,#ff2d55)] animate-pulse shadow-sm shadow-[var(--song-accent,#ff2d55)]" />
               <span>Synced</span>
             </div>
-          ) : lyrics ? (
+          ) : (lyrics && (lyrics.lines.length > 0 || (lyrics.plainLyrics && lyrics.plainLyrics.trim().length > 0))) ? (
             <div className="flex items-center gap-2 text-white/40 text-xs font-medium tracking-wide">
               <span className="w-2 h-2 rounded-full bg-white/30" />
               <span>Unsynced</span>
@@ -589,8 +593,8 @@ export default function LyricsPanel({
             </div>
           )}
 
-          {/* Subtle failure & retry banner */}
-          {translationError && (
+          {/* Subtle failure & retry banner only when lyrics actually exist */}
+          {translationError && lyrics && (lyrics.lines.length > 0 || lyrics.plainLyrics) && (
             <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-medium border border-amber-500/30">
               <span>{translationError}</span>
               <button
