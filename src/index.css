@@ -1268,10 +1268,10 @@ input {
   display: none;
 }
 
-/* Beginning of lyrics starts vertically centered in the viewport */
+/* Natural lyrics scroll wrapper with comfortable vertical rhythm */
 .lyrics-lines-scroll-wrapper {
-  padding-top: calc(44vh - 20px);
-  padding-bottom: 52vh;
+  padding-top: 1.5rem;
+  padding-bottom: 50vh;
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -1280,8 +1280,8 @@ input {
 
 @media (max-width: 640px) {
   .lyrics-lines-scroll-wrapper {
-    padding-top: calc(42vh - 16px);
-    padding-bottom: 50vh;
+    padding-top: 1.25rem;
+    padding-bottom: 45vh;
   }
 }
 

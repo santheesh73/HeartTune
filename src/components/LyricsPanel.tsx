@@ -683,14 +683,6 @@ export default function LyricsPanel({
             className={`lyrics-lines-scroll-wrapper max-w-3xl mx-auto w-full text-center space-y-5 sm:space-y-7 ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
-            style={{
-              paddingTop: containerHeight
-                ? `${Math.max(120, Math.round(containerHeight * 0.44))}px`
-                : undefined,
-              paddingBottom: containerHeight
-                ? `${Math.max(150, Math.round(containerHeight * 0.52))}px`
-                : undefined,
-            }}
           >
             {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
@@ -728,14 +720,6 @@ export default function LyricsPanel({
             className={`lyrics-lines-scroll-wrapper space-y-5 max-w-2xl mx-auto text-center ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
-            style={{
-              paddingTop: containerHeight
-                ? `${Math.max(100, Math.round(containerHeight * 0.38))}px`
-                : undefined,
-              paddingBottom: containerHeight
-                ? `${Math.max(120, Math.round(containerHeight * 0.48))}px`
-                : undefined,
-            }}
           >
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
