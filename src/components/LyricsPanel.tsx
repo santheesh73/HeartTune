@@ -87,24 +87,6 @@ export default function LyricsPanel({
 
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false)
   const langDropdownRef = useRef<HTMLDivElement>(null)
-  const [containerHeight, setContainerHeight] = useState<number>(0)
-
-  // Measure container height to ensure dynamic, pixel-perfect vertical centering
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    const updateHeight = () => {
-      if (container.clientHeight > 0) {
-        setContainerHeight(container.clientHeight)
-      }
-    }
-
-    updateHeight()
-    const observer = new ResizeObserver(updateHeight)
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
 
   // Sync preference changes from other components/tabs
   useEffect(() => {

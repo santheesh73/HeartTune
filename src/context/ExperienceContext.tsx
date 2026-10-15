@@ -163,7 +163,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     void environmentEngine.transitionToArtwork(artworkUrl, currentSong.id).then(() => {
       setTransitionState('idle')
     })
-  }, [currentSong?.id, visualIntensityPreference, isSmartMoodEnabled])
+  }, [currentSong, visualIntensityPreference, isSmartMoodEnabled])
 
   const toggleVisualizer = useCallback(() => {
     setIsVisualizerEnabled((prev) => {

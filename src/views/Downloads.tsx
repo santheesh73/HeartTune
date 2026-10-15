@@ -191,7 +191,7 @@ export default function Downloads() {
         setLoading(false)
       }
     }
-  }, [user?.id])
+  }, [user, entries.length])
 
   useEffect(() => {
     let active = true
