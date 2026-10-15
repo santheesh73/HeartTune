@@ -309,7 +309,7 @@ export default function LyricsPanel({
     }
   }, [])
 
-  const smoothScrollTo = useCallback((target: number, duration = 700) => {
+  const smoothScrollTo = useCallback((target: number, duration = 720) => {
     const container = containerRef.current
     if (!container) return
 
@@ -335,13 +335,15 @@ export default function LyricsPanel({
     }
 
     const startTime = performance.now()
-    // Ease-out quartic: smooth floating movement that glides gently to rest
-    const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4)
+    // Ken Perlin's smootherstep polynomial: 6t^5 - 15t^4 + 10t^3
+    // Continuous 1st and 2nd derivatives at both boundaries (t=0 and t=1)
+    // eliminate initial jolt and abrupt stopping shudder for a fluid, tranquil glide
+    const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
 
     const step = (currentTime: number) => {
       const elapsed = currentTime - startTime
       const progress = Math.min(elapsed / duration, 1)
-      const ease = easeOutQuart(progress)
+      const ease = smootherstep(progress)
 
       container.scrollTop = start + distance * ease
 
@@ -374,11 +376,15 @@ export default function LyricsPanel({
     const container = containerRef.current
     const activeElement = activeLineRef.current
 
+    const containerRect = container.getBoundingClientRect()
+    const activeRect = activeElement.getBoundingClientRect()
+    const activeTopInContainer = activeRect.top - containerRect.top + container.scrollTop
+
     // Position active line around 44% of container height
     const targetScroll =
-      activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
+      activeTopInContainer - (container.clientHeight * 0.44) + (activeRect.height / 2)
 
-    smoothScrollTo(targetScroll, 700)
+    smoothScrollTo(targetScroll, 720)
   }, [activeIndex, userScrolled, mode, smoothScrollTo])
 
   // Detect manual user scrolling to temporarily pause auto-scroll
@@ -404,8 +410,11 @@ export default function LyricsPanel({
     if (activeLineRef.current && containerRef.current) {
       const container = containerRef.current
       const activeElement = activeLineRef.current
+      const containerRect = container.getBoundingClientRect()
+      const activeRect = activeElement.getBoundingClientRect()
+      const activeTopInContainer = activeRect.top - containerRect.top + container.scrollTop
       const targetScroll =
-        activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
+        activeTopInContainer - (container.clientHeight * 0.44) + (activeRect.height / 2)
 
       const prefersReducedMotion =
         typeof window !== 'undefined' &&
@@ -414,7 +423,7 @@ export default function LyricsPanel({
       if (prefersReducedMotion) {
         container.scrollTop = Math.max(0, targetScroll)
       } else {
-        smoothScrollTo(targetScroll, 600)
+        smoothScrollTo(targetScroll, 720)
       }
     }
   }, [smoothScrollTo])
@@ -600,6 +609,7 @@ export default function LyricsPanel({
       <div
         ref={containerRef}
         onWheel={handleUserScroll}
+        onTouchStart={handleUserScroll}
         onTouchMove={handleUserScroll}
         className="lyrics-viewport-container relative z-10 px-4 sm:px-8"
       >
@@ -649,12 +659,12 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none tracking-tight transition-all duration-300 text-center outline-none ${
+                  className={`cursor-pointer select-none tracking-tight transition-[color,opacity,filter,transform] duration-500 ease-out text-center outline-none will-change-transform text-[22px] sm:text-[28px] md:text-[34px] ${
                     isActive
-                      ? 'lyrics-line-active text-white text-[28px] sm:text-[34px] md:text-[38px] font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
+                      ? 'lyrics-line-active text-white font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
-                      ? 'text-white/60 hover:text-white/90 text-[21px] sm:text-[25px] md:text-[28px] font-semibold drop-shadow-sm'
-                      : 'text-white/30 hover:text-white/60 text-[19px] sm:text-[23px] md:text-[26px] font-medium'
+                      ? 'text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
+                      : 'text-white/30 hover:text-white/60 font-medium'
                   }`}
                 >
                   {line.text || '♪'}
