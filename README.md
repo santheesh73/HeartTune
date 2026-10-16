@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Upstash Redis](https://img.shields.io/badge/Upstash-Redis-00E599?style=flat-square&logo=redis&logoColor=white)](https://upstash.com/)
-[![Tests](https://img.shields.io/badge/Tests-163%20Passing-brightgreen?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-297%20Passing-brightgreen?style=flat-square)](tests/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=flat-square)](#-intellectual-property--proprietary-notice)
 
 ---
@@ -64,6 +64,13 @@
   4. Themed SVG vector fallbacks
 - **CacheStorage Persistence**: Service worker integration caches validated artwork for instant offline rendering.
 
+### 6. 🎤 High-Precision Synced Lyrics & Transliteration Subsystem
+
+- **Zero-CORS Server-Side Proxy**: Routes upstream lyrics requests through an authenticated `/api/lyrics` proxy with exponential retry backoff, completely eliminating browser CORS blocks and 429 rate limit errors.
+- **Soundtrack & Multi-Artist Resolvers**: Normalizes movie soundtrack tags, subtitles, and multi-artist credits for reliable catalog matching.
+- **Dynamic Multi-Script Support**: Seamless live switching between original, Tamil (தமிழ்), and Tanglish transliterated lyrics.
+- **Hardware-Accelerated Smooth Motion**: GPU-optimized gliding scroll tracker with zero layout reflow and interactive time-seeking.
+
 ---
 
 ## 🛠 Tech Stack
@@ -115,12 +122,13 @@ HeartWave/
 
 ## 🧪 Verification & Quality Assurance
 
-HeartTune maintains an automated test suite comprising **163 comprehensive unit and integration tests** across 21 test suites:
+HeartTune maintains an automated test suite comprising **297 comprehensive unit and integration tests** across 24 test suites:
 
 - ✅ **Playback & Fast-Path Transitions**: Audio element reuse, synchronous stream resolution, MediaSession lock-screen actions.
 - ✅ **Search Deduplication**: Verification of keyword filtering, movie soundtrack clustering, and artist queue prioritization.
 - ✅ **Home Feed & Deduplication**: Canonical track grouping, cross-section deduplication, full section target-size backfill guarantee.
 - ✅ **Two-Stage Recommendation Engine**: 5 concurrent candidate generation streams, ranking weights, diversity penalty, cold-start adaptation.
+- ✅ **Synchronized Lyrics Subsystem**: LRC parsing, Perlin smooth scrolling, soundtrack title matching, and regional transliteration.
 - ✅ **Security & Middleware**: Upstash Redis token-bucket rate limiting, protected route enforcement, Supabase RLS policies.
 - ✅ **Queue & Offline Hardening**: Swipe-to-queue gestures, bounded prefetch queue, resilient multi-tiered artwork caching.
 
@@ -130,7 +138,7 @@ To validate and verify readiness for deployment:
 # Complete one-step deployment pre-flight verification
 npm run deploy:check
 
-# Run unit and integration tests (163 tests)
+# Run unit and integration tests (297 tests)
 npm test
 
 # Validate TypeScript type consistency across all modules
