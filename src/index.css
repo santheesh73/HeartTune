@@ -1262,16 +1262,17 @@ input {
   mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
   scrollbar-width: none;
+  will-change: scroll-position;
 }
 
 .lyrics-viewport-container::-webkit-scrollbar {
   display: none;
 }
 
-/* Beginning of lyrics starts vertically centered in the viewport */
+/* Natural lyrics scroll wrapper with comfortable vertical rhythm */
 .lyrics-lines-scroll-wrapper {
-  padding-top: calc(44vh - 20px);
-  padding-bottom: 52vh;
+  padding-top: 1.5rem;
+  padding-bottom: 50vh;
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -1280,8 +1281,8 @@ input {
 
 @media (max-width: 640px) {
   .lyrics-lines-scroll-wrapper {
-    padding-top: calc(42vh - 16px);
-    padding-bottom: 50vh;
+    padding-top: 1.25rem;
+    padding-bottom: 45vh;
   }
 }
 
@@ -1296,21 +1297,6 @@ input {
   line-height: 1.35;
 }
 
-/* Enforce single-line lyrics presentation: never wrap into two lines */
-.lyrics-lines-scroll-wrapper p {
-  white-space: nowrap !important;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lyrics-line-active {
-  white-space: nowrap !important;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
 
 /* Slim 3px Progress Bar in Lyrics Mode */
 .player-fullscreen-bottom-lyrics {

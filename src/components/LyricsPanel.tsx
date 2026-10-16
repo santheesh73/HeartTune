@@ -56,36 +56,7 @@ function ActiveIndexTracker({
   return null
 }
 
-const cleanLyricText = (text: string) => {
-  if (!text) return '♪'
-  return text.replace(/<br\s*\/?>/gi, ' ').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim() || '♪'
-}
 
-const getActiveLyricFontSize = (text: string) => {
-  const len = text ? text.trim().length : 0
-  if (len > 46) {
-    return 'clamp(15px, 2.7vw, 22px)'
-  }
-  if (len > 34) {
-    return 'clamp(18px, 3.4vw, 27px)'
-  }
-  if (len > 24) {
-    return 'clamp(22px, 4.0vw, 32px)'
-  }
-  return 'clamp(26px, 4.8vw, 38px)'
-}
-
-const getInactiveLyricFontSize = (text: string, isNearby: boolean) => {
-  const len = text ? text.trim().length : 0
-  if (isNearby) {
-    if (len > 46) return 'clamp(13px, 2.2vw, 17px)'
-    if (len > 34) return 'clamp(15px, 2.6vw, 21px)'
-    return 'clamp(18px, 3.2vw, 25px)'
-  }
-  if (len > 46) return 'clamp(13px, 2.0vw, 16px)'
-  if (len > 34) return 'clamp(15px, 2.4vw, 19px)'
-  return 'clamp(17px, 2.8vw, 23px)'
-}
 
 export default function LyricsPanel({
   isOpen = true,
@@ -116,24 +87,6 @@ export default function LyricsPanel({
 
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false)
   const langDropdownRef = useRef<HTMLDivElement>(null)
-  const [containerHeight, setContainerHeight] = useState<number>(0)
-
-  // Measure container height to ensure dynamic, pixel-perfect vertical centering
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    const updateHeight = () => {
-      if (container.clientHeight > 0) {
-        setContainerHeight(container.clientHeight)
-      }
-    }
-
-    updateHeight()
-    const observer = new ResizeObserver(updateHeight)
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
 
   // Sync preference changes from other components/tabs
   useEffect(() => {
@@ -262,15 +215,19 @@ export default function LyricsPanel({
         const data = await lyricsService.getLyricsForSong(currentSong)
 
         if (currentSongIdRef.current === songId) {
-          if (data) {
+          const hasValidContent = Boolean(
+            data && (data.lines?.length > 0 || (typeof data.plainLyrics === 'string' && data.plainLyrics.trim().length > 0))
+          )
+
+          if (hasValidContent && data) {
             setLyrics(data)
             const preferredMode = getLyricsModePreference()
             if (preferredMode === 'tamil' || preferredMode === 'tanglish') {
               void resolveTranslationForMode(data, preferredMode, songId)
             }
           } else {
-            // Retain previous lyrics if already cached for this track, otherwise null
-            setLyrics((prev) => (prev?.trackId === songId ? prev : null))
+            // Retain previous lyrics if already cached for this track with content, otherwise null
+            setLyrics((prev) => (prev?.trackId === songId && (prev.lines?.length > 0 || prev.plainLyrics) ? prev : null))
             if (typeof navigator !== 'undefined' && !navigator.onLine) {
               setIsOffline(true)
             }
@@ -356,7 +313,7 @@ export default function LyricsPanel({
     }
   }, [])
 
-  const smoothScrollTo = useCallback((target: number, duration = 700) => {
+  const smoothScrollTo = useCallback((target: number, duration = 720) => {
     const container = containerRef.current
     if (!container) return
 
@@ -382,13 +339,15 @@ export default function LyricsPanel({
     }
 
     const startTime = performance.now()
-    // Ease-out quartic: smooth floating movement that glides gently to rest
-    const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4)
+    // Ken Perlin's smootherstep polynomial: 6t^5 - 15t^4 + 10t^3
+    // Continuous 1st and 2nd derivatives at both boundaries (t=0 and t=1)
+    // eliminate initial jolt and abrupt stopping shudder for a fluid, tranquil glide
+    const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
 
     const step = (currentTime: number) => {
       const elapsed = currentTime - startTime
       const progress = Math.min(elapsed / duration, 1)
-      const ease = easeOutQuart(progress)
+      const ease = smootherstep(progress)
 
       container.scrollTop = start + distance * ease
 
@@ -421,11 +380,15 @@ export default function LyricsPanel({
     const container = containerRef.current
     const activeElement = activeLineRef.current
 
+    const containerRect = container.getBoundingClientRect()
+    const activeRect = activeElement.getBoundingClientRect()
+    const activeTopInContainer = activeRect.top - containerRect.top + container.scrollTop
+
     // Position active line around 44% of container height
     const targetScroll =
-      activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
+      activeTopInContainer - (container.clientHeight * 0.44) + (activeRect.height / 2)
 
-    smoothScrollTo(targetScroll, 700)
+    smoothScrollTo(targetScroll, 720)
   }, [activeIndex, userScrolled, mode, smoothScrollTo])
 
   // Detect manual user scrolling to temporarily pause auto-scroll
@@ -451,8 +414,11 @@ export default function LyricsPanel({
     if (activeLineRef.current && containerRef.current) {
       const container = containerRef.current
       const activeElement = activeLineRef.current
+      const containerRect = container.getBoundingClientRect()
+      const activeRect = activeElement.getBoundingClientRect()
+      const activeTopInContainer = activeRect.top - containerRect.top + container.scrollTop
       const targetScroll =
-        activeElement.offsetTop - (container.clientHeight * 0.44) + (activeElement.clientHeight / 2)
+        activeTopInContainer - (container.clientHeight * 0.44) + (activeRect.height / 2)
 
       const prefersReducedMotion =
         typeof window !== 'undefined' &&
@@ -461,7 +427,7 @@ export default function LyricsPanel({
       if (prefersReducedMotion) {
         container.scrollTop = Math.max(0, targetScroll)
       } else {
-        smoothScrollTo(targetScroll, 600)
+        smoothScrollTo(targetScroll, 720)
       }
     }
   }, [smoothScrollTo])
@@ -512,7 +478,7 @@ export default function LyricsPanel({
               <span className="w-2 h-2 rounded-full bg-[var(--song-accent,#ff2d55)] animate-pulse shadow-sm shadow-[var(--song-accent,#ff2d55)]" />
               <span>Synced</span>
             </div>
-          ) : lyrics ? (
+          ) : (lyrics && (lyrics.lines.length > 0 || (lyrics.plainLyrics && lyrics.plainLyrics.trim().length > 0))) ? (
             <div className="flex items-center gap-2 text-white/40 text-xs font-medium tracking-wide">
               <span className="w-2 h-2 rounded-full bg-white/30" />
               <span>Unsynced</span>
@@ -627,8 +593,8 @@ export default function LyricsPanel({
             </div>
           )}
 
-          {/* Subtle failure & retry banner */}
-          {translationError && (
+          {/* Subtle failure & retry banner only when lyrics actually exist */}
+          {translationError && lyrics && (lyrics.lines.length > 0 || lyrics.plainLyrics) && (
             <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-medium border border-amber-500/30">
               <span>{translationError}</span>
               <button
@@ -647,6 +613,7 @@ export default function LyricsPanel({
       <div
         ref={containerRef}
         onWheel={handleUserScroll}
+        onTouchStart={handleUserScroll}
         onTouchMove={handleUserScroll}
         className="lyrics-viewport-container relative z-10 px-4 sm:px-8"
       >
@@ -683,14 +650,6 @@ export default function LyricsPanel({
             className={`lyrics-lines-scroll-wrapper max-w-3xl mx-auto w-full text-center space-y-5 sm:space-y-7 ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
-            style={{
-              paddingTop: containerHeight
-                ? `${Math.max(120, Math.round(containerHeight * 0.44))}px`
-                : undefined,
-              paddingBottom: containerHeight
-                ? `${Math.max(150, Math.round(containerHeight * 0.52))}px`
-                : undefined,
-            }}
           >
             {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
@@ -704,21 +663,15 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none tracking-tight transition-[transform,opacity,filter,color,font-size] duration-500 ease-out text-center outline-none will-change-transform truncate max-w-full ${
+                  className={`cursor-pointer select-none tracking-tight transition-[color,opacity,filter,transform] duration-500 ease-out text-center outline-none will-change-transform text-[22px] sm:text-[28px] md:text-[34px] ${
                     isActive
-                      ? 'lyrics-line-active text-white text-[26px] sm:text-[32px] md:text-[38px] font-extrabold scale-[1.025] origin-center drop-shadow-[0_2px_18px_var(--song-accent-glow,rgba(255,255,255,0.28))]'
+                      ? 'lyrics-line-active text-white font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
-                      ? 'text-white/60 hover:text-white/90 text-[19px] sm:text-[23px] md:text-[26px] font-semibold drop-shadow-sm'
-                      : 'text-white/30 hover:text-white/60 text-[19px] sm:text-[23px] md:text-[26px] font-medium'
+                      ? 'text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
+                      : 'text-white/30 hover:text-white/60 font-medium'
                   }`}
-                  style={{
-                    fontSize: isActive
-                      ? getActiveLyricFontSize(line.text)
-                      : getInactiveLyricFontSize(line.text, isNearby),
-                    whiteSpace: 'nowrap',
-                  }}
                 >
-                  {cleanLyricText(line.text)}
+                  {line.text || '♪'}
                 </p>
               )
             })}
@@ -728,14 +681,6 @@ export default function LyricsPanel({
             className={`lyrics-lines-scroll-wrapper space-y-5 max-w-2xl mx-auto text-center ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
-            style={{
-              paddingTop: containerHeight
-                ? `${Math.max(100, Math.round(containerHeight * 0.38))}px`
-                : undefined,
-              paddingBottom: containerHeight
-                ? `${Math.max(120, Math.round(containerHeight * 0.48))}px`
-                : undefined,
-            }}
           >
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p

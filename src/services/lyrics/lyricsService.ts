@@ -17,13 +17,9 @@ const hotLyricsCache = new Map<string, NormalizedLyrics>()
 // In-flight request deduplication map
 const pendingRequests = new Map<string, Promise<NormalizedLyrics | null>>()
 
-// Controlled diagnostics flag
-const DEBUG_DIAGNOSTICS = process.env.NODE_ENV !== 'production'
-
 function logDiagnostic(event: LyricsDiagnosticEvent, payload: Record<string, unknown>) {
-  if (DEBUG_DIAGNOSTICS) {
-    console.log(`[LyricsService][${event}]`, payload)
-  }
+  void event
+  void payload
 }
 
 class LyricsService {

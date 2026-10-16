@@ -8,7 +8,9 @@ const STORE = 'songs'
 const DB_VERSION = 3
 
 function logOffline(action: string, ...args: unknown[]) {
-  console.log(`[Offline] ${action}`, ...args)
+  if (action.includes('error') || process.env.NEXT_PUBLIC_DEBUG_OFFLINE === 'true') {
+    console.warn(`[Offline] ${action}`, ...args)
+  }
 }
 
 function openDb(): Promise<IDBDatabase> {

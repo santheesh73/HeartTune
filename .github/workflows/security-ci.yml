@@ -3,7 +3,7 @@ name: Security CI
 
 on:
   push:
-    branches: [main, new-version]
+    branches: [main, new-version, newversion]
   pull_request:
 
 jobs:
