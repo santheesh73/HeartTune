@@ -25,7 +25,7 @@ function getApiBase() {
 }
 
 const BASE = getApiBase()
-const API_CACHE_TTL_MS = 5 * 60 * 1000
+const API_CACHE_TTL_MS = 15 * 60 * 1000
 
 const apiResponseCache = new Map<string, { expiresAt: number; data: unknown }>()
 const apiInFlight = new Map<string, Promise<unknown>>()
@@ -199,51 +199,66 @@ function mergeUniqueSongs(songs: Song[]) {
 
 export async function searchSongs(query: string, page = 1, limit = 20) {
   const queries = buildSongSearchQueries(query).slice(0, 2)
-  const results: Song[] = []
-  let total = 0
+  if (!queries.length) return { results: [], total: 0 }
 
-  for (const term of queries) {
+  // 1. If only 1 query or limit <= 20, fetch primary query directly
+  if (queries.length === 1 || limit <= 20) {
     const data = await fetchApi<{ results: Song[]; total: number }>(
-      `/search/songs?query=${encodeURIComponent(term)}&page=${page}&limit=${limit}`
+      `/search/songs?query=${encodeURIComponent(queries[0])}&page=${page}&limit=${limit}`
     ).catch(() => ({ results: [] as Song[], total: 0 }))
-    total = Math.max(total, data?.total || 0)
-    if (Array.isArray(data?.results)) {
-      results.push(...data.results)
+
+    const songs = Array.isArray(data?.results) ? data.results : []
+    // If primary query returned enough results or there is no secondary query, return immediately
+    if (songs.length >= Math.min(limit, 12) || queries.length === 1) {
+      const merged = mergeUniqueSongs(songs)
+      return { results: merged.slice(0, limit), total: Math.max(data?.total || 0, merged.length) }
     }
 
-    if (results.length >= limit) break
+    // Otherwise, fetch secondary query to supplement
+    const secData = await fetchApi<{ results: Song[]; total: number }>(
+      `/search/songs?query=${encodeURIComponent(queries[1])}&page=${page}&limit=${limit}`
+    ).catch(() => ({ results: [] as Song[], total: 0 }))
+
+    const combined = mergeUniqueSongs([...songs, ...(Array.isArray(secData?.results) ? secData.results : [])])
+    return { results: combined.slice(0, limit), total: Math.max(data?.total || 0, secData?.total || 0, combined.length) }
   }
 
+  // 2. If multiple queries with higher limit (>20), fetch concurrently in parallel for 2x faster retrieval
+  const [data1, data2] = await Promise.all([
+    fetchApi<{ results: Song[]; total: number }>(
+      `/search/songs?query=${encodeURIComponent(queries[0])}&page=${page}&limit=${limit}`
+    ).catch(() => ({ results: [] as Song[], total: 0 })),
+    fetchApi<{ results: Song[]; total: number }>(
+      `/search/songs?query=${encodeURIComponent(queries[1])}&page=${page}&limit=${limit}`
+    ).catch(() => ({ results: [] as Song[], total: 0 })),
+  ])
+
+  const results: Song[] = []
+  if (Array.isArray(data1?.results)) results.push(...data1.results)
+  if (Array.isArray(data2?.results)) results.push(...data2.results)
+
   const merged = mergeUniqueSongs(results)
-  return { results: merged.slice(0, limit), total: Math.max(total, merged.length) }
+  const total = Math.max(data1?.total || 0, data2?.total || 0, merged.length)
+  return { results: merged.slice(0, limit), total }
 }
 
 export async function searchRelatedSongs(query: string, minimum = 20) {
   const queries = buildRelatedSongQueries(query).slice(0, 2)
   const pageSize = Math.max(minimum, 20)
+  if (!queries.length) return { results: [], total: 0 }
+
+  // Execute candidate queries concurrently in parallel
+  const fetches = queries.map((term) =>
+    fetchApi<{ results: Song[]; total: number }>(
+      `/search/songs?query=${encodeURIComponent(term)}&page=1&limit=${pageSize}`
+    ).catch(() => ({ results: [] as Song[], total: 0 }))
+  )
+
+  const responses = await Promise.all(fetches)
   const results: Song[] = []
   let total = 0
 
-  for (const term of queries) {
-    const data = await fetchApi<{ results: Song[]; total: number }>(
-      `/search/songs?query=${encodeURIComponent(term)}&page=1&limit=${pageSize}`
-    ).catch(() => ({ results: [], total: 0 }))
-
-    total = Math.max(total, data?.total || 0)
-    if (Array.isArray(data?.results)) {
-      results.push(...data.results)
-    }
-
-    const merged = mergeUniqueSongs(results)
-    if (merged.length >= minimum) {
-      return { results: merged, total: Math.max(total, merged.length) }
-    }
-  }
-
-  if (queries[0]) {
-    const data = await fetchApi<{ results: Song[]; total: number }>(
-      `/search/songs?query=${encodeURIComponent(queries[0])}&page=2&limit=${pageSize}`
-    ).catch(() => ({ results: [], total: 0 }))
+  for (const data of responses) {
     total = Math.max(total, data?.total || 0)
     if (Array.isArray(data?.results)) {
       results.push(...data.results)
@@ -251,7 +266,22 @@ export async function searchRelatedSongs(query: string, minimum = 20) {
   }
 
   const merged = mergeUniqueSongs(results)
-  return { results: merged, total: Math.max(total, merged.length) }
+  if (merged.length >= minimum || !queries[0]) {
+    return { results: merged, total: Math.max(total, merged.length) }
+  }
+
+  // Supplementary page 2 query only if still sparse
+  const page2Data = await fetchApi<{ results: Song[]; total: number }>(
+    `/search/songs?query=${encodeURIComponent(queries[0])}&page=2&limit=${pageSize}`
+  ).catch(() => ({ results: [] as Song[], total: 0 }))
+
+  total = Math.max(total, page2Data?.total || 0)
+  if (Array.isArray(page2Data?.results)) {
+    merged.push(...page2Data.results)
+  }
+
+  const finalMerged = mergeUniqueSongs(merged)
+  return { results: finalMerged, total: Math.max(total, finalMerged.length) }
 }
 
 export async function getSongSuggestions(query: string, limit = 8, language = 'all') {
@@ -483,7 +513,11 @@ export async function getAlbum(id: string) {
   const data = await fetchApi<Album | Album[]>(`/albums?id=${id}`)
   const album = Array.isArray(data) ? data[0] : data
   if (album?.songs?.length) {
-    getSongs(album.songs.map(s => s.id).slice(0, 50)).catch(() => {})
+    for (const song of album.songs) {
+      if (song.downloadUrl?.length) {
+        fullSongCache.set(song.id, song)
+      }
+    }
   }
   return album
 }
@@ -502,7 +536,6 @@ export async function getPlaylist(id: string, limit = 50) {
         fullSongCache.set(song.id, song)
       }
     }
-    getSongs(pl.songs.map((s) => s.id).slice(0, 50)).catch(() => {})
   }
   return pl
 }

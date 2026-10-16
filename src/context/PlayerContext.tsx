@@ -1133,15 +1133,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         // When a new song is clicked while audio is actively playing,
-        // pre-fetch the audio stream in the background while current track continues playing.
-        // Once the next completes to fetch, transition seamlessly with 0ms buffering gap!
-        // NOTE: We do NOT convert audio to a temporary Blob URL as that breaks Android background/lock-screen
-        // streaming (OS cannot byte-range request blob URLs). The direct stable streaming URL is preserved!
+        // pre-warm the audio stream connection in the background with a minimal byte-range probe.
+        // Once the probe completes or quickly times out, transition seamlessly without buffering gaps!
         if (isCurrentAudioPlaying && !src.startsWith('blob:')) {
           try {
-            const fetchPromise = fetch(src, { signal: abortController.signal })
+            const fetchPromise = fetch(src, {
+              signal: abortController.signal,
+              headers: { Range: 'bytes=0-1' },
+            })
             const timeoutPromise = new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), 6000)
+              setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), 400)
             )
             const res = await Promise.race([fetchPromise, timeoutPromise])
             if (res && !res.ok) {
@@ -1163,7 +1164,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           return false
         }
 
-        // Revoke old blob URL only now that new stream is ready
+        // Seamless atomic switch: update currentSong, audio source, and start playback
+        setCurrentSong(resolvedSong)
+        currentSongRef.current = resolvedSong
+        setDuration(resolvedSong.duration || 0)
+        updateMediaSession(resolvedSong)
+
         if (blobUrlRef.current && blobUrlRef.current !== src) {
           URL.revokeObjectURL(blobUrlRef.current)
           blobUrlRef.current = null
@@ -1184,16 +1190,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           progressRef.current = 0
         }
 
-        // Seamless atomic switch: update currentSong, audio source, and start playback
-        setCurrentSong(resolvedSong)
-        currentSongRef.current = resolvedSong
-        setDuration(resolvedSong.duration || 0)
-        updateMediaSession(resolvedSong)
-
         if (audio.src !== src) {
           audio.src = src
         }
         audio.loop = repeatRef.current === 'one'
+        performanceTracker.record('AUDIO_SOURCE_READY', { trackId: resolvedSong.id })
 
         if (forceResumeProgress && restoreProgressRef.current > 0) {
           audio.currentTime = restoreProgressRef.current
@@ -1219,6 +1220,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (playPromise) {
           await playPromise
         }
+        performanceTracker.record('PLAYBACK_START', { trackId: resolvedSong.id })
 
         setIsPlaying(true)
         isPlayingRef.current = true

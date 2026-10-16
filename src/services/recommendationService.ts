@@ -148,7 +148,7 @@ async function getRedisCache<T>(key: string): Promise<T | null> {
       getCacheTimeout = setTimeout(() => {
         getCacheTimeout = null
         flushGetCacheQueue()
-      }, 150)
+      }, 25)
     }
   })
 

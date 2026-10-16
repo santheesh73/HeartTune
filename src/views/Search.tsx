@@ -303,8 +303,8 @@ export default function Search() {
       setPlaylists(cached.playlists)
       setRelatedSongs(cached.relatedSongs)
       setLoading(false)
-      // If cached less than 2 minutes ago, return early
-      if (Date.now() - cached.timestamp < 2 * 60 * 1000) {
+      // If cached less than 10 minutes ago, return early
+      if (Date.now() - cached.timestamp < 10 * 60 * 1000) {
         return
       }
     } else {
@@ -608,25 +608,30 @@ export default function Search() {
         return
       }
 
-      try {
-        const results = await getSongSuggestions(trimmed, 8, language)
-        if (requestId !== suggestionRequestRef.current) return
-        setSuggestions(preferLanguageSongs(results, language))
-        setActiveSuggestion(-1)
-      } catch {
-        if (requestId !== suggestionRequestRef.current) return
-        setSuggestions([])
-      } finally {
-        if (requestId === suggestionRequestRef.current) {
-          setSuggestLoading(false)
-        }
-      }
+      // Launch suggestions in parallel with main search for instant results
+      void getSongSuggestions(trimmed, 8, language)
+        .then((results) => {
+          if (requestId === suggestionRequestRef.current) {
+            setSuggestions(preferLanguageSongs(results, language))
+            setActiveSuggestion(-1)
+          }
+        })
+        .catch(() => {
+          if (requestId === suggestionRequestRef.current) {
+            setSuggestions([])
+          }
+        })
+        .finally(() => {
+          if (requestId === suggestionRequestRef.current) {
+            setSuggestLoading(false)
+          }
+        })
 
       // Live search as user types: automatically update main page results without clobbering input or query params
       if (trimmed.length >= 2) {
         void doSearch(trimmed, false, false)
       }
-    }, 400)
+    }, 200)
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)

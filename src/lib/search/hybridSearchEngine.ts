@@ -276,8 +276,8 @@ async function executeHybridSearchInternal(
   const rawSongs = ranked.map((r) => r.song)
   // Ensure canonical ranking order and deduplicate duplicate releases of the exact same recording
   const canonicalSongs = rankSongCandidates(rawSongs, trimmed, { language })
-  // Verify and ensure every candidate has a valid playable audio stream
-  const playableSongs = await ensurePlayableCandidates(canonicalSongs, Math.max(limit, 30))
+  // Verify and ensure candidates have valid playable audio streams
+  const playableSongs = await ensurePlayableCandidates(canonicalSongs, Math.min(limit, 12))
   const topCanonicalSong = playableSongs[0]
   const languageFiltered = preferLanguageSongs(playableSongs, language)
   let songs = languageFiltered

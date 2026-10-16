@@ -1253,7 +1253,7 @@ export async function ensurePlayableCandidates(
 
   // If some candidates lack verified audio streams, batch resolve them
   if (needResolution.length > 0) {
-    const targetSlice = needResolution.slice(0, maxResolve)
+    const targetSlice = needResolution.slice(0, Math.min(maxResolve, 6))
     const missingIds = targetSlice.map((s) => s.id).filter(Boolean)
 
     if (missingIds.length > 0) {
@@ -1266,6 +1266,7 @@ export async function ensurePlayableCandidates(
           }
         }
 
+        const remainingUnresolved: Song[] = []
         for (const originalSong of targetSlice) {
           const resolved = resolvedMap.get(originalSong.id)
           if (resolved) {
@@ -1276,27 +1277,28 @@ export async function ensurePlayableCandidates(
               duration: resolved.duration || originalSong.duration,
             })
           } else {
-            // Try single track fallback resolution
-            try {
-              const single = await resolvePlayableSong(originalSong)
-              if (isSongPlayable(single)) {
-                result.push(single)
-              }
-            } catch {
-              // Genuinely unplayable, exclude from search results
+            remainingUnresolved.push(originalSong)
+          }
+        }
+
+        if (remainingUnresolved.length > 0) {
+          const singleResolutions = await Promise.allSettled(
+            remainingUnresolved.map((song) => resolvePlayableSong(song))
+          )
+          for (const res of singleResolutions) {
+            if (res.status === 'fulfilled' && isSongPlayable(res.value)) {
+              result.push(res.value)
             }
           }
         }
       } catch {
-        // Batch lookup failed, try individual fallback
-        for (const originalSong of targetSlice.slice(0, 10)) {
-          try {
-            const single = await resolvePlayableSong(originalSong)
-            if (isSongPlayable(single)) {
-              result.push(single)
-            }
-          } catch {
-            // Exclude unplayable
+        // Parallel fallback if batch lookup failed
+        const settled = await Promise.allSettled(
+          targetSlice.map((song) => resolvePlayableSong(song))
+        )
+        for (const res of settled) {
+          if (res.status === 'fulfilled' && isSongPlayable(res.value)) {
+            result.push(res.value)
           }
         }
       }
