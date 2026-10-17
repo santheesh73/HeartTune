@@ -33,6 +33,7 @@ import {
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
+import { getEffectiveUserId } from '../utils/userSession'
 import { isOfflineError } from '../services/serviceUtils'
 import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
@@ -1051,9 +1052,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             void preloadUpcomingTracksRef.current?.()
           }, 1000)
 
+          const activeId = userRef.current?.id || getEffectiveUserId()
+          void addRecentlyPlayed(activeId, fast.resolvedSong).catch(() => {})
+
           const currentUser = userRef.current
           if (currentUser) {
-            void addRecentlyPlayed(currentUser.id, fast.resolvedSong).catch(() => {})
             void fetch('/api/interaction', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -1236,13 +1239,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           void preloadUpcomingTracksRef.current?.()
         }, 1000)
 
+        const activeId = userRef.current?.id || getEffectiveUserId()
+        void addRecentlyPlayed(activeId, resolvedSong).catch((error) => {
+          if (!isOfflineError(error)) {
+            console.warn('Unable to store recently played song:', error)
+          }
+        })
+
         const currentUser = userRef.current
         if (currentUser) {
-          void addRecentlyPlayed(currentUser.id, resolvedSong).catch((error) => {
-            if (!isOfflineError(error)) {
-              console.warn('Unable to store recently played song:', error)
-            }
-          })
           void fetch('/api/interaction', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1653,9 +1658,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               void preloadUpcomingTracks()
             }, 1000)
 
-            if (currentUser) {
-              void addRecentlyPlayed(currentUser.id, fast.resolvedSong).catch(() => {})
-            }
+            const activeId = currentUser?.id || getEffectiveUserId()
+            void addRecentlyPlayed(activeId, fast.resolvedSong).catch(() => {})
             return
           } catch (err: unknown) {
             const isAbort = err instanceof Error && err.name === 'AbortError'

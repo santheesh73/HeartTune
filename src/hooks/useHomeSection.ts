@@ -39,7 +39,7 @@ export function useHomeSection(config: HomeFeedConfig, enabled = true) {
       }
       return data
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: config.id === 'continue_listening' ? 0 : 2 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
     enabled,
@@ -50,5 +50,6 @@ export function useHomeSection(config: HomeFeedConfig, enabled = true) {
       if (legacyVal) return legacyVal
       return asyncCachedData || undefined
     },
+    initialDataUpdatedAt: 0,
   })
 }

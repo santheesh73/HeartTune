@@ -9,6 +9,7 @@ import { getRecommendations } from '../lib/recommendation/engine'
 import { deduplicateRecommendations } from '../lib/recommendation/deduplication/duplicateFilter'
 import { deduplicateCrossSections, isSongMatchingArtist, deduplicateItems } from '../lib/recommendation/deduplication/homeDeduplication'
 import { deduplicateSongList } from '../lib/utils/queueDeduplication'
+import { getEffectiveUserId } from '../utils/userSession'
 
 export interface HomeSection {
   id: string
@@ -209,24 +210,41 @@ async function setRedisCache(key: string, value: unknown, ttlSeconds = 3600) {
 }
 
 export async function clearRecommendationsCache(userId: string) {
+  if (!userId) return
   try {
-    const keys = [
-      `user_profile:${userId}`,
-      `discover_weekly:${userId}`,
-      `because_you_liked:${userId}`
-    ]
-    keys.forEach(k => redisMemoryCache.delete(k))
-    await Promise.all(keys.map(key => setRedisCache(key, null, 0)))
+    // 1. Instantly clear in-memory cache for all keys matching this user
+    for (const key of Array.from(redisMemoryCache.keys())) {
+      if (key.includes(userId)) {
+        redisMemoryCache.delete(key)
+      }
+    }
+
+    // 2. Clear any pending set operations in queue for this user
+    setCacheQueue = setCacheQueue.filter(item => !item.key.includes(userId))
+
+    // 3. Immediately tell Upstash Redis to delete keys matching this user
+    await fetch('/api/redis/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'DEL_PREFIX', prefix: userId })
+    }).catch(() => {})
   } catch {
     // Best effort cache clear
   }
 }
 
-function shuffle<T>(array: T[]): T[] {
+function shuffleForUser<T>(array: T[], userId: string): T[] {
+  let seed = 0
+  for (let i = 0; i < userId.length; i++) {
+    seed = (seed * 31 + userId.charCodeAt(i)) >>> 0
+  }
   const result = [...array]
   for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]]
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    const j = seed % (i + 1);
+    const temp = result[i]
+    result[i] = result[j]
+    result[j] = temp
   }
   return result
 }
@@ -354,29 +372,28 @@ export async function getTrendingSongs(language: string): Promise<HomeSection | 
 }
 
 export function generateHomeFeedConfigs(userId: string | null, language: string): HomeFeedConfig[] {
+  const activeUserId = getEffectiveUserId(userId)
   const configs: HomeFeedConfig[] = []
 
   const addRequestedSections = () => {
     configs.push({
       id: 'based_on_likes_custom',
-      queryKey: ['home', 'based_on_likes', userId || 'guest', language],
+      queryKey: ['home', 'based_on_likes', activeUserId, language],
       fetchFn: async () => {
-        const cacheKey = `custom:based_on_likes_v3:${userId || 'guest'}:${language}`
+        const cacheKey = `custom:based_on_likes_v3:${activeUserId}:${language}`
         const cached = await getRedisCache<HomeSection>(cacheKey)
         if (cached) return cached
         try {
           let query = 'blockbuster'
           let hasLikedArtists = false
-          if (userId) {
-            try {
-              const profile = await generateUserPreferenceModel(userId)
-              if (profile.topArtists.length > 0) {
-                query = profile.topArtists[0]
-                hasLikedArtists = true
-              }
-            } catch {
-              // Ignore profile generation failure
+          try {
+            const profile = await generateUserPreferenceModel(activeUserId)
+            if (profile.topArtists.length > 0) {
+              query = profile.topArtists[0]
+              hasLikedArtists = true
             }
+          } catch {
+            // Ignore profile generation failure
           }
           const queryWithLang = hasLikedArtists
             ? `${query} ${language === 'all' ? '' : language}`
@@ -399,7 +416,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
               type: 'song',
               priority: 2
             }
-            await setRedisCache(cacheKey, section, 43200)
+            await setRedisCache(cacheKey, section, 1800)
             writeOfflineCache(cacheKey, section)
             return section
           }
@@ -579,23 +596,13 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
     })
   }
 
-  if (!userId) {
-    configs.push({
-      id: 'trending',
-      queryKey: ['home', 'trending', language],
-      fetchFn: () => getTrendingSongs(language)
-    })
-    addRequestedSections()
-    return configs
-  }
-
-  const profilePromise = generateUserPreferenceModel(userId)
+  const profilePromise = generateUserPreferenceModel(activeUserId)
 
   configs.push({
     id: 'continue_listening',
-    queryKey: ['home', 'continue_listening', userId],
+    queryKey: ['home', 'continue_listening', activeUserId],
     fetchFn: async () => {
-      const recentSongs = await getRecentlyPlayed(userId, 30).catch(() => [])
+      const recentSongs = await getRecentlyPlayed(activeUserId, 30).catch(() => [])
       const recent = Array.from(new Map(recentSongs.map(e => e.song).filter(Boolean).map(s => [s.id, s])).values()) as Song[]
       const valid = strictLanguageFilter(recent, language)
       if (valid.length > 0) {
@@ -622,15 +629,15 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
 
   configs.push({
     id: 'discover_weekly',
-    queryKey: ['home', 'discover_weekly', userId],
+    queryKey: ['home', 'discover_weekly', activeUserId, language],
     fetchFn: async () => {
-      const cacheKey = `discover_weekly:${userId || 'guest'}:${language}`
+      const cacheKey = `discover_weekly:${activeUserId}:${language}`
       const cached = await getRedisCache<HomeSection>(cacheKey)
       if (cached) return cached
 
       try {
         // Upgraded Two-Stage Recommendation Engine Funnel
-        const recResult = await getRecommendations({ userId, language, limit: 50 })
+        const recResult = await getRecommendations({ userId: activeUserId, language, limit: 50 })
         const rankedSongs = strictLanguageFilter(filterFullSongs(recResult.tracks), language)
         if (rankedSongs.length > 0) {
           const section: HomeSection = {
@@ -642,7 +649,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             type: 'song',
             priority: 25
           }
-          await setRedisCache(cacheKey, section, 43200)
+          await setRedisCache(cacheKey, section, 1800)
           return section
         }
       } catch {
@@ -657,7 +664,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             return searchRelatedSongs(query, 20)
           })
           const results = await Promise.all(relatedPromises)
-          const mixed = shuffle(results.flatMap(r => strictLanguageFilter(filterFullSongs(r.results), language)))
+          const mixed = shuffleForUser(results.flatMap(r => strictLanguageFilter(filterFullSongs(r.results), language)), activeUserId)
           if (mixed.length > 0) {
             const section: HomeSection = {
               id: 'discover_weekly',
@@ -667,23 +674,24 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
               type: 'song',
               priority: 25
             }
-            await setRedisCache(cacheKey, section, 43200)
+            await setRedisCache(cacheKey, section, 1800)
             return section
           }
         } else {
           const fallbackRes = await searchSongs(`new releases ${language === 'all' ? 'hits' : language}`, 1, 40)
           const valid = strictLanguageFilter(filterFullSongs(fallbackRes.results), language)
           if (valid.length > 0) {
+            const userShuffled = shuffleForUser(valid, activeUserId)
             const section: HomeSection = {
               id: 'discover_weekly',
               title: '🎶 Discover Weekly',
               subtitle: 'Fresh new releases and discoveries to kickstart your library.',
-              items: valid.slice(0, 24),
-              candidates: valid,
+              items: userShuffled.slice(0, 24),
+              candidates: userShuffled,
               type: 'song',
               priority: 25
             }
-            await setRedisCache(cacheKey, section, 43200)
+            await setRedisCache(cacheKey, section, 1800)
             return section
           }
         }
@@ -696,11 +704,11 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
 
   configs.push({
     id: 'trending_for_you',
-    queryKey: ['home', 'trending_for_you', userId, language],
+    queryKey: ['home', 'trending_for_you', activeUserId, language],
     fetchFn: async () => {
       const profile = await profilePromise
       const prefLang = profile.topLanguages[0] || language
-      const cacheKey = `trending_for_you:${userId}:${prefLang}`
+      const cacheKey = `trending_for_you:${activeUserId}:${prefLang}`
       const cached = await getRedisCache<HomeSection>(cacheKey)
       if (cached) return cached
 
@@ -716,7 +724,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             type: 'song',
             priority: 26
           }
-          await setRedisCache(cacheKey, section, 14400) // 4 hours
+          await setRedisCache(cacheKey, section, 1800)
           return section
         }
       } catch {
@@ -728,7 +736,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
 
   configs.push({
     id: 'because_you_liked',
-    queryKey: ['home', 'because_you_liked', userId],
+    queryKey: ['home', 'because_you_liked', activeUserId, language],
     fetchFn: async () => {
       const profile = await profilePromise
       const hasArtist = Boolean(profile.topArtists.length)
@@ -738,7 +746,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
            profile.topArtists[0])
         : null
 
-      const cacheKey = `because_you_liked_v3:${userId}:${topArtist || 'recommended'}:${language}`
+      const cacheKey = `because_you_liked_v3:${activeUserId}:${topArtist || 'recommended'}:${language}`
       const cached = await getRedisCache<HomeSection>(cacheKey)
       if (cached) return cached
 
@@ -770,7 +778,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
             type: 'song',
             priority: 27
           }
-          await setRedisCache(cacheKey, section, 43200)
+          await setRedisCache(cacheKey, section, 1800)
           return section
         }
       } catch {
@@ -790,14 +798,14 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
   mixTypes.forEach((mix, i) => {
     configs.push({
       id: mix.id,
-      queryKey: ['home', 'mix', userId, mix.id],
+      queryKey: ['home', 'mix', activeUserId, mix.id, language],
       fetchFn: async () => {
         const profile = await profilePromise
         const artist = profile.topArtists.length > 0
           ? profile.topArtists[i % profile.topArtists.length]
           : null
 
-        const cacheKey = `mix:${userId}:${mix.id}:${artist || 'default'}:${language}`
+        const cacheKey = `mix:${activeUserId}:${mix.id}:${artist || 'default'}:${language}`
         const cached = await getRedisCache<HomeSection>(cacheKey)
         if (cached) return cached
 
@@ -817,7 +825,7 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
               type: 'song',
               priority: 30
             }
-            await setRedisCache(cacheKey, section, 43200)
+            await setRedisCache(cacheKey, section, 1800)
             return section
           }
         } catch {
@@ -830,9 +838,9 @@ export function generateHomeFeedConfigs(userId: string | null, language: string)
 
   configs.push({
     id: 'search_based',
-    queryKey: ['home', 'search_based', userId, language],
+    queryKey: ['home', 'search_based', activeUserId, language],
     fetchFn: async () => {
-      const searches = await getRecentSearchHistory(userId, 5).catch(() => [])
+      const searches = await getRecentSearchHistory(activeUserId, 5).catch(() => [])
       if (searches.length > 0) {
         const topSearch = searches[0].query
         const query = `${topSearch} hits ${language === 'all' ? '' : language}`.trim()

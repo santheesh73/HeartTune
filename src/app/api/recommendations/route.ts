@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import { getRecommendations, inferUserContext } from '../../../lib/recommendation/engine'
 import { generateHomeFeed } from '../../../services/recommendationService'
 
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const userId = searchParams.get('user_id') || null

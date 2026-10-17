@@ -79,9 +79,9 @@ export function cleanSoundtrackTags(text: string): string {
     .replace(/\s*\((?:from\s+[^)]+|original\s+motion\s+picture\s+soundtrack|soundtrack(?:\s+version)?|ost)[^)]*\)/gi, '')
     .replace(/\s*\[(?:from\s+[^\]]+|original\s+motion\s+picture\s+soundtrack|soundtrack(?:\s+version)?|ost)[^\]]*\]/gi, '')
     .replace(/\s*[-–—]\s*(?:from\s+.*|ost.*)$/gi, '')
-    .replace(/\s*[\(\[]\s*(?:official\s*(?:video|audio|music\s*video|lyric\s*video)?|video\s*song|lyric(?:s)?\s*video|audio|full\s*song|video|lyrical(?:\s*video)?)\s*[\)\]]/gi, '')
-    .replace(/\s*[\(\[]\s*(?:tamil|telugu|hindi|malayalam|kannada|punjabi|marathi|bengali|bhojpuri|gujarati|urdu|english)\s*[\)\]]/gi, '')
-    .replace(/\s*[\(\[]\s*(?:\d{4}\s*remaster(?:ed)?|remaster(?:ed)?(?:\s*\d{4})?)\s*[\)\]]/gi, '')
+    .replace(/\s*[([]\s*(?:official\s*(?:video|audio|music\s*video|lyric\s*video)?|video\s*song|lyric(?:s)?\s*video|audio|full\s*song|video|lyrical(?:\s*video)?)\s*[)\]]/gi, '')
+    .replace(/\s*[([]\s*(?:tamil|telugu|hindi|malayalam|kannada|punjabi|marathi|bengali|bhojpuri|gujarati|urdu|english)\s*[)\]]/gi, '')
+    .replace(/\s*[([]\s*(?:\d{4}\s*remaster(?:ed)?|remaster(?:ed)?(?:\s*\d{4})?)\s*[)\]]/gi, '')
     .replace(/\s*[-–—]\s*(?:tamil|telugu|hindi|malayalam|kannada|punjabi|audio|video|lyric.*)$/gi, '')
     .trim()
 }

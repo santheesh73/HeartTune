@@ -81,7 +81,7 @@ export default function NowPlayingLiveLyrics({
     return () => {
       isCancelled = true
     }
-  }, [song?.id])
+  }, [song])
 
   // Resolve background translation if user has selected Tamil or Tanglish
   useEffect(() => {
@@ -109,7 +109,7 @@ export default function NowPlayingLiveLyrics({
     return () => {
       cancelled = true
     }
-  }, [lyrics, mode, song?.id])
+  }, [lyrics, mode, song])
 
   // Derive lines according to current mode
   const activeLines = useMemo(() => {

@@ -85,51 +85,75 @@ export async function addRecentlyPlayed(userId: string, song: Song, skipQueue = 
 
   writeCachedRecentlyPlayed(
     userId,
-    [nextEntry, ...cached.filter((entry) => entry.song.id !== song.id)].slice(0, 20)
+    [nextEntry, ...cached.filter((entry) => entry.song.id !== song.id)].slice(0, 30)
   )
+
+  // Anonymous / guest users store recently played on device without Supabase foreign-key requirements
+  if (!userId || userId.startsWith('anon_') || userId.startsWith('guest')) {
+    return
+  }
 
   if (isOffline() && !skipQueue) {
     addToSyncQueue({ type: 'recently_played', userId, payload: song })
     return
   }
 
-  const client = requireSupabase(supabase)
-  const record = buildSongRecord(song)
+  try {
+    const client = requireSupabase(supabase)
+    const record = buildSongRecord(song)
 
-  const { error: deleteError } = await client
-    .from('recently_played')
-    .delete()
-    .eq('user_id', userId)
-    .eq('song_id', song.id)
+    const { error: deleteError } = await client
+      .from('recently_played')
+      .delete()
+      .eq('user_id', userId)
+      .eq('song_id', song.id)
 
-  assertNoSupabaseError(deleteError, 'Unable to update recently played history')
+    assertNoSupabaseError(deleteError, 'Unable to update recently played history')
 
-  const { error } = await client.from('recently_played').insert({
-    user_id: userId,
-    ...record,
-    played_at: new Date().toISOString(),
-  })
+    const { error } = await client.from('recently_played').insert({
+      user_id: userId,
+      ...record,
+      played_at: new Date().toISOString(),
+    })
 
-  assertNoSupabaseError(error, 'Unable to save recently played song')
+    assertNoSupabaseError(error, 'Unable to save recently played song')
+  } catch (err) {
+    // Local cache already recorded the play; log and gracefully proceed
+    console.warn('[recentlyPlayedService] Supabase sync deferred/failed:', err)
+  }
 }
 
 export async function getRecentlyPlayed(userId: string, limit = 10) {
-  const client = requireSupabase(supabase)
-  const { data, error } = await client
-    .from('recently_played')
-    .select('id, song_id, song_title, artist_name, album_name, image_url, audio_url, duration, played_at')
-    .eq('user_id', userId)
-    .order('played_at', { ascending: false })
-    .limit(limit)
+  if (!userId || userId.startsWith('anon_') || userId.startsWith('guest')) {
+    return readCachedRecentlyPlayed(userId, limit)
+  }
 
-  assertNoSupabaseError(error, 'Unable to load recently played songs')
+  try {
+    const client = requireSupabase(supabase)
+    const { data, error } = await client
+      .from('recently_played')
+      .select('id, song_id, song_title, artist_name, album_name, image_url, audio_url, duration, played_at')
+      .eq('user_id', userId)
+      .order('played_at', { ascending: false })
+      .limit(limit)
 
-  const storedEntries = (data || []).map((item) => ({
-    ...item,
-    song: mapRecordToSong(item),
-  }))
-  const entries = await hydrateRecentlyPlayedSongs(storedEntries)
+    if (error) {
+      console.warn('[recentlyPlayedService] Supabase error, falling back to local device cache:', error)
+      return readCachedRecentlyPlayed(userId, limit)
+    }
 
-  writeCachedRecentlyPlayed(userId, entries)
-  return entries.slice(0, limit)
+    if (data && data.length > 0) {
+      const storedEntries = data.map((item) => ({
+        ...item,
+        song: mapRecordToSong(item),
+      }))
+      const entries = await hydrateRecentlyPlayedSongs(storedEntries)
+      writeCachedRecentlyPlayed(userId, entries)
+      return entries.slice(0, limit)
+    }
+  } catch (err) {
+    console.warn('[recentlyPlayedService] Supabase fetch failed, falling back to local device cache:', err)
+  }
+
+  return readCachedRecentlyPlayed(userId, limit)
 }

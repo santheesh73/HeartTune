@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from '../context/LanguageContext'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { getEffectiveUserId } from '../utils/userSession'
 
 import { generateHomeFeedConfigs, clearRecommendationsCache, type HomeFeedConfig } from '../services/recommendationService'
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
@@ -15,6 +17,7 @@ export default function Home() {
   const { user } = useAuth()
   const { language } = useLanguage()
   const isMobile = useIsMobile()
+  const queryClient = useQueryClient()
   
   const [configs, setConfigs] = useState<HomeFeedConfig[]>(() =>
     generateHomeFeedConfigs(user?.id || null, language)
@@ -29,12 +32,12 @@ export default function Home() {
     fetchFeeds()
 
     const handleUpdate = () => {
-      // Clear Redis cache so new data is fetched
-      if (user?.id) {
-        clearRecommendationsCache(user.id)
-      }
-      // Small debounce to prevent multiple rapid refreshes
-      setTimeout(fetchFeeds, 1000)
+      // Clear Redis cache so new data is fetched for the effective user
+      const effectiveUserId = user?.id || getEffectiveUserId()
+      void clearRecommendationsCache(effectiveUserId)
+      // Immediately invalidate tanstack query cache for home sections so they re-fetch
+      void queryClient.invalidateQueries({ queryKey: ['home'] })
+      setTimeout(fetchFeeds, 300)
     }
 
     window.addEventListener('hearttune:recently-played-updated', handleUpdate)
@@ -44,7 +47,7 @@ export default function Home() {
       window.removeEventListener('hearttune:recently-played-updated', handleUpdate)
       window.removeEventListener('hearttune:recommendations-invalidate', handleUpdate)
     }
-  }, [language, user?.id])
+  }, [language, user?.id, queryClient])
 
   const hour = new Date().getHours()
   const greeting =

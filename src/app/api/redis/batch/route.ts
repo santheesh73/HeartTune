@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { Redis } from '@upstash/redis'
 
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
 function getRedis() {
   const url = process.env.UPSTASH_REDIS_REST_URL
   const token = process.env.UPSTASH_REDIS_REST_TOKEN
@@ -45,6 +48,29 @@ export async function POST(request: Request) {
       }
       await p.exec()
       
+      return NextResponse.json({ success: true })
+    }
+
+    if (action === 'DEL') {
+      const { keys } = body as { keys: string[] }
+      if (keys && keys.length) {
+        await redis.del(...keys)
+      }
+      return NextResponse.json({ success: true })
+    }
+
+    if (action === 'DEL_PREFIX') {
+      const { prefix } = body as { prefix: string }
+      if (prefix && prefix.length >= 3) {
+        try {
+          const keys = await redis.keys(`*${prefix}*`)
+          if (keys && keys.length > 0) {
+            await redis.del(...keys)
+          }
+        } catch {
+          // If keys command is restricted in some environments, continue gracefully
+        }
+      }
       return NextResponse.json({ success: true })
     }
 

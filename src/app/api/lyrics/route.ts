@@ -67,7 +67,7 @@ async function safeFetchLrclib(
       }
 
       return res
-    } catch (err: unknown) {
+    } catch {
       clearTimeout(timer)
       if (signal) signal.removeEventListener('abort', onAbort)
       if (signal?.aborted) return null
