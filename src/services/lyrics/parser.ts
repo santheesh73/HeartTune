@@ -17,6 +17,16 @@ export function parseLrc(lrcContent: string): NormalizedLyricLine[] {
   // Metadata tags like [ar:Artist], [ti:Title], [al:Album], [length:03:45]
   const metaTagRegex = /^\[(ti|ar|al|au|by|offset|length|re|ve):/i
 
+  // Check for global [offset:+/-ms] tag to adjust playback synchronization
+  let globalOffsetMs = 0
+  for (let i = 0; i < lines.length; i++) {
+    const offsetMatch = lines[i].trim().match(/^\[offset:\s*([+-]?\d+)\s*\]/i)
+    if (offsetMatch) {
+      globalOffsetMs = parseInt(offsetMatch[1], 10) || 0
+      break
+    }
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i].trim()
     if (!rawLine) continue
@@ -39,7 +49,7 @@ export function parseLrc(lrcContent: string): NormalizedLyricLine[] {
         const rawMs = match[3]
         ms = rawMs.length === 2 ? parseInt(rawMs, 10) * 10 : parseInt(rawMs, 10)
       }
-      const totalMs = minutes * 60 * 1000 + seconds * 1000 + ms
+      const totalMs = minutes * 60 * 1000 + seconds * 1000 + ms + globalOffsetMs
       if (!isNaN(totalMs) && totalMs >= 0) {
         timestamps.push(totalMs)
       }

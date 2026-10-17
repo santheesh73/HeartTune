@@ -1967,6 +1967,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
       updateMediaPositionState()
+      startProgressLoop()
+    }
+
+    let progressRafId: number | null = null
+
+    const tickProgress = () => {
+      if (audio && !audio.paused && !audio.seeking) {
+        const now = audio.currentTime
+        if (Math.abs(now - progressRef.current) >= 0.04) {
+          progressRef.current = now
+          playerProgressStore.update(now, durationRef.current)
+        }
+      }
+      if (isPlayingRef.current && audio && !audio.paused) {
+        progressRafId = requestAnimationFrame(tickProgress)
+      } else {
+        progressRafId = null
+      }
+    }
+
+    const startProgressLoop = () => {
+      if (progressRafId !== null) return
+      progressRafId = requestAnimationFrame(tickProgress)
+    }
+
+    const stopProgressLoop = () => {
+      if (progressRafId !== null) {
+        cancelAnimationFrame(progressRafId)
+        progressRafId = null
+      }
     }
 
     const onPauseEvent = () => {
@@ -1977,6 +2007,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       // If the user intentionally commanded a pause (via UI or lock screen):
       if (isExplicitlyPausedRef.current) {
+        stopProgressLoop()
         setIsPlaying(false)
         isPlayingRef.current = false
         if ('mediaSession' in navigator) {
@@ -2151,6 +2182,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         failedTrackIdsRef.current.add(activeSong.id)
       }
       consecutiveFailuresRef.current += 1
+      stopProgressLoop()
       if (consecutiveFailuresRef.current < 4) {
         void playNextRef.current?.(true)
       } else {
@@ -2178,6 +2210,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener('error', onError)
 
     return () => {
+      stopProgressLoop()
       audio.removeEventListener('play', onPlayEvent)
       audio.removeEventListener('pause', onPauseEvent)
       audio.removeEventListener('timeupdate', onTime)
