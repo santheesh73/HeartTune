@@ -262,18 +262,36 @@ function formatPlaylist(raw: Record<string, unknown>): Playlist {
   }
 }
 
+const fallbackMemoryCache = new Map<string, { data: unknown; expiresAt: number }>()
+const fallbackInFlight = new Map<string, Promise<{ success: boolean; data?: unknown; error?: string }>>()
+const MAX_FALLBACK_CACHE = 600
+
 export async function executeSaavnFallback(reqPath: string): Promise<{ success: boolean; data?: unknown; error?: string }> {
   if (!reqPath) {
     return { success: false, error: 'Missing path parameter' }
   }
 
-  try {
-    const parsedUrl = new URL(`https://dummy${reqPath}`)
-    const pathname = parsedUrl.pathname
-    const query = parsedUrl.searchParams.get('query') || parsedUrl.searchParams.get('q') || ''
-    const page = parsedUrl.searchParams.get('page') || parsedUrl.searchParams.get('p') || '1'
-    const limit = parsedUrl.searchParams.get('limit') || parsedUrl.searchParams.get('n') || '20'
-    const id = parsedUrl.searchParams.get('ids') || parsedUrl.searchParams.get('id') || pathname.split('/').filter(Boolean).pop() || ''
+  // 1. Fast in-memory cache check
+  const now = Date.now()
+  const cached = fallbackMemoryCache.get(reqPath)
+  if (cached && cached.expiresAt > now) {
+    return { success: true, data: cached.data }
+  }
+
+  // 2. In-flight request deduplication
+  const existingInFlight = fallbackInFlight.get(reqPath)
+  if (existingInFlight) {
+    return existingInFlight
+  }
+
+  const executionPromise = (async () => {
+    try {
+      const parsedUrl = new URL(`https://dummy${reqPath}`)
+      const pathname = parsedUrl.pathname
+      const query = parsedUrl.searchParams.get('query') || parsedUrl.searchParams.get('q') || ''
+      const page = parsedUrl.searchParams.get('page') || parsedUrl.searchParams.get('p') || '1'
+      const limit = parsedUrl.searchParams.get('limit') || parsedUrl.searchParams.get('n') || '20'
+      const id = parsedUrl.searchParams.get('ids') || parsedUrl.searchParams.get('id') || pathname.split('/').filter(Boolean).pop() || ''
 
     let saavnUrl = ''
 
@@ -347,9 +365,24 @@ export async function executeSaavnFallback(reqPath: string): Promise<{ success: 
       }
     }
 
+    // 3. Cache valid successful responses
+    const ttl = pathname.includes('/search') ? 10 * 60 * 1000 : 30 * 60 * 1000
+    if (fallbackMemoryCache.size > MAX_FALLBACK_CACHE) {
+      // Prune oldest entries if cache exceeds boundary
+      const keysToDelete = Array.from(fallbackMemoryCache.keys()).slice(0, 100)
+      for (const k of keysToDelete) fallbackMemoryCache.delete(k)
+    }
+    fallbackMemoryCache.set(reqPath, { data, expiresAt: Date.now() + ttl })
+
     return { success: true, data }
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'Fallback request failed'
     return { success: false, error: msg }
+  } finally {
+    fallbackInFlight.delete(reqPath)
   }
+})()
+
+  fallbackInFlight.set(reqPath, executionPromise)
+  return executionPromise
 }

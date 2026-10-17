@@ -14,5 +14,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: result.error }, { status: 500 })
   }
 
-  return NextResponse.json(result)
+  return NextResponse.json(result, {
+    headers: {
+      'Cache-Control': 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+    },
+  })
 }

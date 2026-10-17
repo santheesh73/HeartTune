@@ -14,6 +14,7 @@ const panelSource = fs.readFileSync(path.join(ROOT, 'src/components/LyricsPanel.
 const playerBarSource = fs.readFileSync(path.join(ROOT, 'src/components/PlayerBar.tsx'), 'utf8')
 const lrclibSource = fs.readFileSync(path.join(ROOT, 'src/services/lyrics/providers/lrclibProvider.ts'), 'utf8')
 const indexCssSource = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8')
+const liveLyricsSource = fs.readFileSync(path.join(ROOT, 'src/components/NowPlayingLiveLyrics.tsx'), 'utf8')
 
 // Minimal pure-JS implementations of parser, matcher, and sync for runtime verification
 function parseLrc(lrcContent) {
@@ -345,4 +346,51 @@ test('14. LyricsPanel state retention across player updates', () => {
     'LyricsPanel retains existing lyrics if song ID has not changed'
   )
 })
+
+test('15. Now Playing live lyric line & music symbol when playing', () => {
+  // Verifies PlayerBar mounts NowPlayingLiveLyrics in fullscreen view
+  assert.ok(
+    playerBarSource.includes('NowPlayingLiveLyrics'),
+    'PlayerBar imports and renders NowPlayingLiveLyrics'
+  )
+  assert.ok(
+    playerBarSource.includes('<NowPlayingLiveLyrics'),
+    'PlayerBar embeds NowPlayingLiveLyrics component'
+  )
+
+  // Verifies conditional music symbol rendering when music is playing
+  assert.ok(
+    liveLyricsSource.includes('isPlaying &&') && liveLyricsSource.includes('player-live-lyric-music-symbol'),
+    'NowPlayingLiveLyrics conditionally displays music symbol when isPlaying is true'
+  )
+  assert.ok(
+    liveLyricsSource.includes('player-live-note-glyph') && liveLyricsSource.includes('♪'),
+    'NowPlayingLiveLyrics displays musical note glyph ♪'
+  )
+
+  // Verifies live frame-accurate syncing and interactive tap to open full lyrics
+  assert.ok(
+    liveLyricsSource.includes('findActiveLyricIndex'),
+    'NowPlayingLiveLyrics synchronizes line using findActiveLyricIndex'
+  )
+  assert.ok(
+    liveLyricsSource.includes('onOpenLyrics'),
+    'NowPlayingLiveLyrics triggers onOpenLyrics when clicked to open full interactive lyrics'
+  )
+
+  // Verifies CSS rules for pill and pulsing music symbol
+  assert.ok(
+    indexCssSource.includes('.player-fullscreen-live-lyrics-row'),
+    'index.css defines container for live lyrics line'
+  )
+  assert.ok(
+    indexCssSource.includes('.player-live-lyric-music-symbol'),
+    'index.css defines glowing animated music symbol'
+  )
+  assert.ok(
+    indexCssSource.includes('lyricMusicPulse'),
+    'index.css defines keyframes for pulsing music symbol when playing'
+  )
+})
+
 

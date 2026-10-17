@@ -1987,6 +1987,126 @@ input {
   border-color: var(--song-accent-soft, rgba(255, 45, 85, 0.3));
 }
 
+/* Fullscreen Player Live Lyrics Row */
+.player-fullscreen-live-lyrics-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  outline: none;
+}
+
+.player-fullscreen-live-lyrics-pill {
+  width: 100%;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  user-select: none;
+  overflow: hidden;
+}
+
+.player-fullscreen-live-lyrics-row:hover .player-fullscreen-live-lyrics-pill,
+.player-fullscreen-live-lyrics-row:focus-visible .player-fullscreen-live-lyrics-pill {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 20px var(--song-accent-soft, rgba(225, 29, 72, 0.25));
+}
+
+.player-fullscreen-live-lyrics-row:active .player-fullscreen-live-lyrics-pill {
+  transform: scale(0.99);
+}
+
+/* Music Symbol shown when music is playing */
+.player-live-lyric-music-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--song-accent-light, #ff446c);
+  flex-shrink: 0;
+  animation: lyricMusicPulse 1.8s ease-in-out infinite;
+}
+
+.player-live-lyric-music-icon {
+  width: 15px;
+  height: 15px;
+  filter: drop-shadow(0 0 6px var(--song-accent-glow, rgba(255, 68, 108, 0.6)));
+}
+
+.player-live-note-glyph {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--song-accent-light, #ff446c);
+  text-shadow: 0 0 8px var(--song-accent-glow, rgba(255, 68, 108, 0.6));
+}
+
+@keyframes lyricMusicPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+    filter: drop-shadow(0 0 10px var(--song-accent-glow, rgba(255, 68, 108, 0.85)));
+  }
+}
+
+.player-live-lyric-text-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.player-live-lyric-text {
+  font-size: clamp(0.92rem, 1.4vw, 1.05rem);
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  margin: 0;
+  line-height: 1.3;
+  width: 100%;
+}
+
+.player-live-lyric-cue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.4);
+  flex-shrink: 0;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.player-fullscreen-live-lyrics-row:hover .player-live-lyric-cue {
+  color: var(--song-accent-light, #ff446c);
+  transform: scale(1.12);
+}
+
 .player-fullscreen-progress {
   display: flex;
   flex-direction: column;

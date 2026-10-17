@@ -28,15 +28,22 @@ function hasLyrics(item: Record<string, unknown> | null | undefined): boolean {
 }
 
 /**
- * Resilient fetch from LRCLIB with backoff retries for 429 / 503 errors.
+ * Resilient fetch from LRCLIB with 4.5s timeout and backoff retries for 429 / 503 errors.
  */
 async function safeFetchLrclib(
   url: string,
   signal?: AbortSignal,
-  maxRetries = 2
+  maxRetries = 1
 ): Promise<Response | null> {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (signal?.aborted) return null
+
+    const timeoutCtrl = new AbortController()
+    const timer = setTimeout(() => timeoutCtrl.abort(), 4500)
+    const onAbort = () => timeoutCtrl.abort()
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
 
     try {
       const res = await fetch(url, {
@@ -44,13 +51,15 @@ async function safeFetchLrclib(
           'User-Agent': USER_AGENT,
           Accept: 'application/json',
         },
-        signal,
+        signal: timeoutCtrl.signal,
       })
+      clearTimeout(timer)
+      if (signal) signal.removeEventListener('abort', onAbort)
 
       if (res.status === 429 || res.status === 503) {
         if (attempt < maxRetries && !signal?.aborted) {
           const retryHeader = Number(res.headers.get('retry-after')) || 1
-          const delay = Math.min(retryHeader * 500, 1200) + Math.random() * 200
+          const delay = Math.min(retryHeader * 400, 1000)
           await new Promise((resolve) => setTimeout(resolve, delay))
           continue
         }
@@ -58,10 +67,12 @@ async function safeFetchLrclib(
       }
 
       return res
-    } catch (err: unknown) {
-      if ((err as Error)?.name === 'AbortError') return null
-      if (attempt < maxRetries && !signal?.aborted) {
-        await new Promise((resolve) => setTimeout(resolve, 400 + Math.random() * 200))
+    } catch {
+      clearTimeout(timer)
+      if (signal) signal.removeEventListener('abort', onAbort)
+      if (signal?.aborted) return null
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 300))
         continue
       }
       return null
@@ -81,10 +92,18 @@ async function fetchLyricsOvh(
   if (!artist || !title) return null
   try {
     const ovhUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`
+    const timeoutCtrl = new AbortController()
+    const timer = setTimeout(() => timeoutCtrl.abort(), 4000)
+    const onAbort = () => timeoutCtrl.abort()
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
+
     const res = await fetch(ovhUrl, {
       headers: { Accept: 'application/json' },
-      signal,
+      signal: timeoutCtrl.signal,
     })
+    clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', onAbort)
+
     if (res.ok) {
       const json = (await res.json()) as { lyrics?: string }
       if (typeof json.lyrics === 'string' && json.lyrics.trim().length > 0) {
@@ -102,6 +121,102 @@ async function fetchLyricsOvh(
   } catch {
     return null
   }
+}
+
+/**
+ * High-precision candidate ranking algorithm.
+ * Evaluates candidate synced status, duration alignment, artist tokens, and clean title.
+ */
+function rankCandidates(
+  candidates: Record<string, unknown>[],
+  target: {
+    cleanName: string
+    titleVariants: string[]
+    artistTokens: string[]
+    album: string
+    duration?: number
+  }
+): Record<string, unknown> | null {
+  const withLyrics = candidates.filter((item) => hasLyrics(item))
+  if (withLyrics.length === 0) return null
+
+  const scored = withLyrics.map((cand) => {
+    let score = 0
+    const candTitle = String(cand.trackName || cand.name || '').toLowerCase()
+    const candArtist = String(cand.artistName || '').toLowerCase()
+    const candAlbum = String(cand.albumName || '').toLowerCase()
+    const isSynced = Boolean(cand.syncedLyrics && String(cand.syncedLyrics).trim().length > 0)
+    const candDuration = typeof cand.duration === 'number' ? cand.duration : undefined
+
+    // 1. Heavy preference for synchronized lyrics (+40)
+    if (isSynced) {
+      score += 40
+    }
+
+    // 2. Exact or clean title match
+    const cleanCandTitle = cleanSoundtrackTags(cleanFeaturingArtists(candTitle)).toLowerCase()
+    if (target.cleanName.toLowerCase() === cleanCandTitle) {
+      score += 40
+    } else if (
+      target.titleVariants.some(
+        (v) =>
+          cleanCandTitle === v.toLowerCase() ||
+          cleanCandTitle.startsWith(v.toLowerCase()) ||
+          v.toLowerCase().startsWith(cleanCandTitle)
+      )
+    ) {
+      score += 30
+    } else {
+      score += 10
+    }
+
+    // 3. Duration alignment (CRITICAL for accurate synchronized lyrics)
+    if (target.duration && candDuration && candDuration > 0) {
+      const diff = Math.abs(target.duration - candDuration)
+      if (diff <= 2) {
+        score += 35 // Exact duration match
+      } else if (diff <= 5) {
+        score += 25 // Very close duration
+      } else if (diff <= 10) {
+        score += 10
+      } else if (diff > 25) {
+        score -= 40 // Major difference (clip, teaser, or extended live cut)
+      }
+    }
+
+    // 4. Artist matching (handles multi-artist credits like "Vijay, Anirudh Ravichander, Asal Kolaar")
+    const artistMatched = target.artistTokens.some((tok) => {
+      const t = tok.toLowerCase()
+      return candArtist.includes(t) || t.includes(candArtist)
+    })
+    if (artistMatched) {
+      score += 30
+    } else {
+      // Check individual words (e.g. "Anirudh", "Vijay", "Rahman", "Taylor", "Ed")
+      const candWords = candArtist.split(/[\s/,&-]+/).filter((w) => w.length >= 3)
+      const tokenWords = target.artistTokens.flatMap((t) =>
+        t.toLowerCase().split(/[\s/,&-]+/).filter((w) => w.length >= 3)
+      )
+      const hasWordOverlap = candWords.some((cw) => tokenWords.includes(cw))
+      if (hasWordOverlap) {
+        score += 18
+      }
+    }
+
+    // 5. Album / Movie matching
+    if (target.album && candAlbum) {
+      const alb = target.album.toLowerCase()
+      if (candAlbum.includes(alb) || alb.includes(candAlbum)) {
+        score += 20
+      }
+    }
+
+    return { cand, score, isSynced }
+  })
+
+  scored.sort((a, b) => b.score - a.score)
+  const best = scored[0]
+  return best && best.score >= 40 ? best.cand : null
 }
 
 export async function GET(req: NextRequest) {
@@ -167,83 +282,103 @@ export async function GET(req: NextRequest) {
 
   const fetchPromise = (async (): Promise<Record<string, unknown> | null> => {
     try {
-      // Step A: Search LRCLIB using title variants (handles soundtracks, single titles, & regional names)
-      for (const titleCandidate of titleVariants) {
-        if (req.signal.aborted) break
+      const candidateMap = new Map<string, Record<string, unknown>>()
 
-        const searchUrl = new URL(`${LRCLIB_BASE}/search`)
-        searchUrl.searchParams.set('q', titleCandidate)
-
-        const searchRes = await safeFetchLrclib(searchUrl.toString(), req.signal)
-        if (searchRes && searchRes.ok) {
-          const list = (await searchRes.json()) as Record<string, unknown>[]
-          if (Array.isArray(list)) {
-            const withLyrics = list.filter((item) => hasLyrics(item))
-            if (withLyrics.length > 0) {
-              // Priority 1: Match by movie/album and any artist token
-              const bestMatch = withLyrics.find((item) => {
-                const itemArtist = String(item.artistName || '').toLowerCase()
-                const itemAlbum = String(item.albumName || '').toLowerCase()
-                const matchesAlbum = album && itemAlbum.includes(album.toLowerCase())
-                const matchesArtist = artistTokens.some((tok) =>
-                  itemArtist.includes(tok.toLowerCase())
-                )
-                return matchesAlbum && matchesArtist
-              })
-              if (bestMatch) return bestMatch
-
-              // Priority 2: Match by movie/album OR matching artist token
-              const secondaryMatch = withLyrics.find((item) => {
-                const itemArtist = String(item.artistName || '').toLowerCase()
-                const itemAlbum = String(item.albumName || '').toLowerCase()
-                const matchesAlbum = album && itemAlbum.includes(album.toLowerCase())
-                const matchesArtist = artistTokens.some((tok) =>
-                  itemArtist.includes(tok.toLowerCase())
-                )
-                return matchesAlbum || matchesArtist
-              })
-              if (secondaryMatch) return secondaryMatch
-
-              // Priority 3: First result with lyrics if title matches closely
-              const exactTitleMatch = withLyrics.find((item) => {
-                const itemTrack = String(item.trackName || '').toLowerCase()
-                return (
-                  itemTrack === titleCandidate.toLowerCase() ||
-                  itemTrack.startsWith(titleCandidate.toLowerCase())
-                )
-              })
-              if (exactTitleMatch) return exactTitleMatch
-
-              return withLyrics[0]
-            }
+      const addCandidatesFromList = (list: unknown) => {
+        if (!Array.isArray(list)) return
+        for (const item of list as Record<string, unknown>[]) {
+          if (!hasLyrics(item)) continue
+          const key = String(item.id || `${item.trackName}:${item.artistName}:${item.duration}`)
+          if (!candidateMap.has(key)) {
+            candidateMap.set(key, item)
           }
         }
       }
 
-      // Step B: Exact lookup with primary artist & clean title
+      // Step A: Search LRCLIB with clean name + primary artist (Most accurate on LRCLIB!)
+      if (primaryArtist) {
+        const u1 = new URL(`${LRCLIB_BASE}/search`)
+        u1.searchParams.set('q', `${cleanName} ${primaryArtist}`.trim())
+        const res1 = await safeFetchLrclib(u1.toString(), req.signal)
+        if (res1 && res1.ok) {
+          addCandidatesFromList(await res1.json())
+        }
+      }
+
+      // Step B: Search with movie/soundtrack name if present
+      if (extractedMovie && extractedMovie.toLowerCase() !== cleanName.toLowerCase()) {
+        const u2 = new URL(`${LRCLIB_BASE}/search`)
+        u2.searchParams.set('q', `${cleanName} ${extractedMovie}`.trim())
+        const res2 = await safeFetchLrclib(u2.toString(), req.signal)
+        if (res2 && res2.ok) {
+          addCandidatesFromList(await res2.json())
+        }
+      }
+
+      // Step C: Search title variants
+      for (const titleCandidate of titleVariants) {
+        if (req.signal.aborted) break
+        const currentList = Array.from(candidateMap.values())
+        if (currentList.some((c) => Boolean(c.syncedLyrics))) {
+          break
+        }
+
+        const u3 = new URL(`${LRCLIB_BASE}/search`)
+        u3.searchParams.set('q', titleCandidate)
+        const res3 = await safeFetchLrclib(u3.toString(), req.signal)
+        if (res3 && res3.ok) {
+          addCandidatesFromList(await res3.json())
+        }
+      }
+
+      // Rank and pick the best candidate
+      const candidates = Array.from(candidateMap.values())
+      if (candidates.length > 0) {
+        const bestRanked = rankCandidates(candidates, {
+          cleanName,
+          titleVariants,
+          artistTokens,
+          album,
+          duration,
+        })
+        if (bestRanked) {
+          return bestRanked
+        }
+      }
+
+      // Step D: Exact /get endpoint with primary artist & clean title
       if (primaryArtist) {
         for (const titleCandidate of [cleanName, subTitle]) {
           if (req.signal.aborted) break
 
-          const getUrl = new URL(`${LRCLIB_BASE}/get`)
-          getUrl.searchParams.set('track_name', titleCandidate)
-          getUrl.searchParams.set('artist_name', primaryArtist)
-          if (album) getUrl.searchParams.set('album_name', album)
+          // Try with duration first
           if (duration && duration > 0) {
+            const getUrl = new URL(`${LRCLIB_BASE}/get`)
+            getUrl.searchParams.set('track_name', titleCandidate)
+            getUrl.searchParams.set('artist_name', primaryArtist)
+            if (album) getUrl.searchParams.set('album_name', album)
             getUrl.searchParams.set('duration', Math.round(duration).toString())
+
+            const res = await safeFetchLrclib(getUrl.toString(), req.signal)
+            if (res && res.ok) {
+              const data = (await res.json()) as Record<string, unknown>
+              if (hasLyrics(data)) return data
+            }
           }
 
-          const res = await safeFetchLrclib(getUrl.toString(), req.signal)
-          if (res && res.ok) {
-            const data = (await res.json()) as Record<string, unknown>
-            if (hasLyrics(data)) {
-              return data
-            }
+          // Try without duration
+          const getUrlNoDur = new URL(`${LRCLIB_BASE}/get`)
+          getUrlNoDur.searchParams.set('track_name', titleCandidate)
+          getUrlNoDur.searchParams.set('artist_name', primaryArtist)
+          const resNoDur = await safeFetchLrclib(getUrlNoDur.toString(), req.signal)
+          if (resNoDur && resNoDur.ok) {
+            const data = (await resNoDur.json()) as Record<string, unknown>
+            if (hasLyrics(data)) return data
           }
         }
       }
 
-      // Step C: Fallback to Lyrics.ovh for plain lyrics
+      // Step E: Fallback to Lyrics.ovh for plain lyrics
       const ovhLyrics = await fetchLyricsOvh(
         primaryArtist,
         subTitle || cleanName,

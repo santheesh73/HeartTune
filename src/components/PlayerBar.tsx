@@ -41,6 +41,7 @@ import type { Song } from '../types'
 import SongArtwork from './SongArtwork'
 import SortableQueueList from './SortableQueueList'
 import DynamicPlayerBackground from './DynamicPlayerBackground'
+import NowPlayingLiveLyrics from './NowPlayingLiveLyrics'
 
 const DEFAULT_THEME: SongTheme = {
   accent: 'rgb(225, 29, 72)',
@@ -781,6 +782,12 @@ export default function PlayerBar() {
                           {/* fullscreen-visualizer-btn removed per user request */}
                         </div>
                       </div>
+
+                      <NowPlayingLiveLyrics
+                        song={currentSong}
+                        isPlaying={isPlaying}
+                        onOpenLyrics={() => setShowLyrics(true)}
+                      />
                     </>
                   )}
 

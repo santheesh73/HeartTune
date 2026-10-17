@@ -1,7 +1,7 @@
 const DEFAULT_TIMEOUT_MS = 10_000
 const CIRCUIT_FAILURE_THRESHOLD = 20
 const CIRCUIT_COOLDOWN_MS = 15_000
-const MAX_CONCURRENT_REQUESTS = 6
+const MAX_CONCURRENT_REQUESTS = 30
 
 let activeRequests = 0
 const requestQueue: (() => void)[] = []
