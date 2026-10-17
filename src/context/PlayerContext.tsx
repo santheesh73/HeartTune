@@ -492,13 +492,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     })
   }, [currentSong, language, queue, queueIndex, repeat, shuffle, isPlaying])
 
-  // Proactively trigger next-track prefetching whenever playback starts or queue/track state changes
+  // Proactively trigger next-track prefetching immediately whenever playback starts or queue/track state changes
   useEffect(() => {
     if (currentSong && isPlaying) {
-      const timer = setTimeout(() => {
-        void preloadUpcomingTracksRef.current?.()
-      }, 400)
-      return () => clearTimeout(timer)
+      void preloadUpcomingTracksRef.current?.()
     }
   }, [currentSong, queue.length, queueIndex, shuffle, repeat, isPlaying])
 
@@ -1048,9 +1045,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             activeFetchAbortControllerRef.current = null
           }
 
-          setTimeout(() => {
-            void preloadUpcomingTracksRef.current?.()
-          }, 1000)
+          // Immediately pre-resolve next tracks in background without waiting for throttled timers
+          void preloadUpcomingTracksRef.current?.()
 
           const activeId = userRef.current?.id || getEffectiveUserId()
           void addRecentlyPlayed(activeId, fast.resolvedSong).catch(() => {})
@@ -1235,9 +1231,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         loadingSongIdRef.current = null
         pendingSwitchTrackIdRef.current = null
 
-        setTimeout(() => {
-          void preloadUpcomingTracksRef.current?.()
-        }, 1000)
+        // Immediately pre-resolve next tracks in background without waiting for throttled timers
+        void preloadUpcomingTracksRef.current?.()
 
         const activeId = userRef.current?.id || getEffectiveUserId()
         void addRecentlyPlayed(activeId, resolvedSong).catch((error) => {
@@ -1368,6 +1363,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return
     }
     isAdvancingRef.current = true
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'playing'
+    }
     
     const audio = audioRef.current
     const q = queueRef.current
@@ -1653,10 +1651,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             consecutiveFailuresRef.current = 0
             failedTrackIdsRef.current.clear()
 
-            // Preload subsequent tracks in the background
-            setTimeout(() => {
-              void preloadUpcomingTracks()
-            }, 1000)
+            // Preload subsequent tracks in the background immediately
+            void preloadUpcomingTracks()
 
             const activeId = currentUser?.id || getEffectiveUserId()
             void addRecentlyPlayed(activeId, fast.resolvedSong).catch(() => {})
@@ -1875,6 +1871,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const audio = audioRef.current
         if (audio) seekRef.current(Math.min(audio.duration || Infinity, audio.currentTime + offset))
       })
+      setHandler('stop', () => {
+        isExplicitlyPausedRef.current = true
+        const audio = audioRef.current
+        if (audio && !audio.paused) {
+          audio.pause()
+        } else {
+          togglePlayRef.current()
+        }
+        setIsPlaying(false)
+        isPlayingRef.current = false
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'paused'
+        }
+      })
     }
     return () => {
       if ('mediaSession' in navigator) {
@@ -1887,6 +1897,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
         clearHandler('play')
         clearHandler('pause')
+        clearHandler('stop')
         clearHandler('previoustrack')
         clearHandler('nexttrack')
         clearHandler('seekto')
@@ -2029,22 +2040,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         navigator.mediaSession.playbackState = 'playing'
       }
 
-      // Schedule transient pause recovery (e.g. after lock sound or system audio duck)
-      setTimeout(() => {
-        if (!isAdvancingRef.current && !isExplicitlyPausedRef.current && audio.paused && !audio.ended && isPlayingRef.current) {
-          const resumePromise = audio.play()
-          if (resumePromise) {
-            resumePromise.catch((err) => {
-              // Browser may defer playback if focus not yet returned
-              console.log('[HeartTune Audio] Transient pause recovery deferred:', err?.name)
-            })
+      // Schedule transient pause recovery across multiple phased attempts (150ms, 400ms, 800ms, 1500ms)
+      // to guarantee playback resumes after lock screen click sound or notification interrupt completes.
+      const retryDelays = [150, 400, 800, 1500]
+      retryDelays.forEach((delay) => {
+        setTimeout(() => {
+          if (
+            !isAdvancingRef.current &&
+            !isExplicitlyPausedRef.current &&
+            audio.paused &&
+            !audio.ended &&
+            isPlayingRef.current
+          ) {
+            const resumePromise = audio.play()
+            if (resumePromise) {
+              resumePromise.catch((err) => {
+                console.log(`[HeartTune Audio] Transient pause recovery at ${delay}ms deferred:`, err?.name)
+              })
+            }
           }
-        }
-      }, 150)
+        }, delay)
+      })
     }
 
     let lastSavedTime = 0
     let lastPositionUpdateTime = 0
+    let lastPrefetchWatchdogTime = 0
     const onTime = () => {
       setProgress(audio.currentTime)
       progressRef.current = audio.currentTime
@@ -2089,6 +2110,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (Math.abs(now - lastPositionUpdateTime) >= 2) {
         lastPositionUpdateTime = now
         updateMediaPositionState()
+      }
+
+      // Predictive lock-screen prefetch watchdog:
+      // While audio plays (including with phone locked or screen off),
+      // ensure the upcoming track is pre-resolved in memory so next-track playback never stalls.
+      if (now > 5 && (lastPrefetchWatchdogTime === 0 || now - lastPrefetchWatchdogTime >= 8)) {
+        lastPrefetchWatchdogTime = now
+        const q = queueRef.current
+        const curIdx = queueIndexRef.current
+        const rep = repeatRef.current
+        const sh = shuffleRef.current
+        if (q.length > 0 && rep !== 'one') {
+          const nextTargetIdx =
+            sh && q.length > 1 && nextShuffleIndexRef.current !== null
+              ? nextShuffleIndexRef.current
+              : (curIdx + 1) % q.length
+          const candidate = q[nextTargetIdx]
+          if (candidate?.id && candidate.id !== currentSongRef.current?.id) {
+            const hasFast = getFastTrackUrl(candidate, streamCacheRef.current)
+            if (!hasFast) {
+              void preloadUpcomingTracksRef.current?.()
+            }
+          }
+        }
+        // If nearing end of queue, prefetch autoplay recommendations ahead of time
+        if (q.length > 0 && q.length - curIdx <= 2) {
+          void prefetchAutoplaySongs()
+        }
       }
     }
     
@@ -2233,7 +2282,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         activeFetchAbortControllerRef.current = null
       }
     }
-  }, [setDuration, setProgress, updateMediaSession])
+  }, [prefetchAutoplaySongs, setDuration, setProgress, updateMediaSession])
 
   // Volume synchronization
   useEffect(() => {
