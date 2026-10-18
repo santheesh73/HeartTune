@@ -637,20 +637,31 @@ export function getBestImage(images: { quality: string; url: string }[], size = 
   return match?.url || images[images.length - 1]?.url || ''
 }
 
-export function getBestAudioUrl(song: Song) {
+export function getPlayableAudioCandidates(song: Song, failedUrls?: Set<string>): string[] {
   const urls = (song.downloadUrl || []).filter(
     (u) =>
       u.url &&
+      (!failedUrls || !failedUrls.has(u.url)) &&
       u.quality !== '12kbps' &&
       !(u.url.includes('preview.saavncdn.com') && (u.url.includes('_320') || u.url.includes('_160')))
   )
   const preferred = ['320kbps', '160kbps', '96kbps', '128kbps', '48kbps']
+  const sorted: string[] = []
   for (const q of preferred) {
     const found = urls.find((u) => u.quality === q)
-    if (found) return found.url
+    if (found && !sorted.includes(found.url)) sorted.push(found.url)
   }
-  return urls[urls.length - 1]?.url || ''
+  for (const u of urls) {
+    if (u.url && !sorted.includes(u.url)) sorted.push(u.url)
+  }
+  return sorted
 }
+
+export function getBestAudioUrl(song: Song, failedUrls?: Set<string>): string {
+  const candidates = getPlayableAudioCandidates(song, failedUrls)
+  return candidates[0] || ''
+}
+
 
 export function invalidateFullSongCache(id: string) {
   fullSongCache.delete(id)

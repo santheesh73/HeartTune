@@ -249,7 +249,7 @@ export default function SongRow({
 
       <div className="song-row-info" onClick={handlePlay}>
         <div className="song-row-thumb-wrap flex-shrink-0">
-          <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} />
+          <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} loading={index < 4 ? 'eager' : 'lazy'} />
           {hideIndex && (
             isResolving ? (
               <div className="song-row-thumb-overlay is-resolving" aria-hidden="true">

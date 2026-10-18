@@ -184,12 +184,15 @@ function formatSong(raw: Record<string, unknown>): Song {
     }
   }
 
-  if (!downloadUrl.length) {
-    if (raw.vlink) {
-      downloadUrl = [{ quality: '128kbps', url: String(raw.vlink) }]
-    } else if (raw.media_preview_url) {
-      downloadUrl = [{ quality: '96kbps', url: String(raw.media_preview_url) }]
+  if (raw.vlink) {
+    const vlinkUrl = String(raw.vlink).trim()
+    if (vlinkUrl && !downloadUrl.some((u) => u.url === vlinkUrl)) {
+      downloadUrl.push({ quality: '128kbps', url: vlinkUrl })
     }
+  }
+
+  if (!downloadUrl.length && raw.media_preview_url) {
+    downloadUrl = [{ quality: '96kbps', url: String(raw.media_preview_url) }]
   }
 
   return {

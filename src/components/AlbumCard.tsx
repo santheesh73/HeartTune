@@ -27,6 +27,7 @@ export default function AlbumCard({ album, index = 0 }: AlbumCardProps) {
             alt={album.name || 'Album'}
             className="album-card-image"
             sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+            loading={index < 4 ? 'eager' : 'lazy'}
           />
         </div>
         <h3 className="album-card-title">{album.name || 'Untitled Album'}</h3>

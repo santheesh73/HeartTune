@@ -147,7 +147,7 @@ function ArtworkImageComponent({
       onLoad={() => {
         setLoaded((prev) => (prev ? prev : true))
       }}
-      onError={() => {
+      onError={(e) => {
         if (localBlobUrl) {
           setLocalBlobUrl(null)
           return
@@ -160,6 +160,9 @@ function ArtworkImageComponent({
         setCandidateIndex((current) => {
           if (current + 1 < candidates.length) {
             return current + 1
+          }
+          if (e.currentTarget && e.currentTarget.src !== FALLBACK_ARTWORK_URL) {
+            e.currentTarget.src = FALLBACK_ARTWORK_URL
           }
           return current
         })

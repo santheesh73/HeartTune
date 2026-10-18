@@ -15,6 +15,15 @@ export interface SongTheme {
 }
 
 const themeCache = new Map<string, SongTheme>()
+const MAX_THEME_CACHE = 150
+
+function setInThemeCache(key: string, theme: SongTheme) {
+  if (themeCache.size >= MAX_THEME_CACHE) {
+    const oldestKey = themeCache.keys().next().value
+    if (oldestKey) themeCache.delete(oldestKey)
+  }
+  themeCache.set(key, theme)
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -259,7 +268,7 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
 
   if (!loadedImg) {
     const fallback = fallbackTheme(seed)
-    themeCache.set(cacheKey, fallback)
+    setInThemeCache(cacheKey, fallback)
     return fallback
   }
 
@@ -268,7 +277,7 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) {
       const fallback = fallbackTheme(seed)
-      themeCache.set(cacheKey, fallback)
+      setInThemeCache(cacheKey, fallback)
       return fallback
     }
 
@@ -319,7 +328,7 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
     const sorted = Array.from(buckets.values()).sort((a, b) => b.weight - a.weight)
     if (!sorted.length || totalWeight === 0) {
       const fallback = fallbackTheme(seed)
-      themeCache.set(cacheKey, fallback)
+      setInThemeCache(cacheKey, fallback)
       return fallback
     }
 
@@ -343,14 +352,14 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
     }
 
     const theme = buildThemeFromHsl(dominantH, dominantS, dominantL, secondaryH)
-    themeCache.set(cacheKey, theme)
-    if (seed) themeCache.set(seed, theme)
-    if (imageUrl) themeCache.set(imageUrl, theme)
+    setInThemeCache(cacheKey, theme)
+    if (seed) setInThemeCache(seed, theme)
+    if (imageUrl) setInThemeCache(imageUrl, theme)
     return theme
   } catch {
     const fallback = fallbackTheme(seed)
-    themeCache.set(cacheKey, fallback)
-    if (seed) themeCache.set(seed, fallback)
+    setInThemeCache(cacheKey, fallback)
+    if (seed) setInThemeCache(seed, fallback)
     return fallback
   }
 }

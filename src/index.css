@@ -4423,6 +4423,7 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
   object-fit: cover;
   background-color: var(--bg-elevated);
   transition: opacity 180ms ease;
+  color: transparent;
 }
 
 .artwork-image-loading {

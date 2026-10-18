@@ -48,6 +48,15 @@ export const DEFAULT_HEARTTUNE_PALETTE: PlayerPalette = {
 }
 
 const paletteCache = new Map<string, PlayerPalette>()
+const MAX_PALETTE_CACHE = 150
+
+function setInPaletteCache(key: string, palette: PlayerPalette) {
+  if (paletteCache.size >= MAX_PALETTE_CACHE) {
+    const oldestKey = paletteCache.keys().next().value
+    if (oldestKey) paletteCache.delete(oldestKey)
+  }
+  paletteCache.set(key, palette)
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -549,8 +558,8 @@ export async function extractArtworkPalette(
       const imageData = context.getImageData(0, 0, size, size)
       const palette = analyzeImagePixels(imageData.data)
 
-      paletteCache.set(stableKey, palette)
-      paletteCache.set(legacyKey, palette)
+      setInPaletteCache(stableKey, palette)
+      setInPaletteCache(legacyKey, palette)
       return palette
     } catch {
       // If canvas gets tainted or image fails to load, gracefully proceed to next candidate
@@ -559,8 +568,8 @@ export async function extractArtworkPalette(
   }
 
   const fallback = generateFallbackPalette(seed)
-  paletteCache.set(stableKey, fallback)
-  paletteCache.set(legacyKey, fallback)
+  setInPaletteCache(stableKey, fallback)
+  setInPaletteCache(legacyKey, fallback)
   return fallback
 }
 

@@ -33,7 +33,7 @@ import { smartMixEngine } from '../services/smartmix/smartMixEngine'
 import { detectMoodProfile } from '../services/mood/moodEngine'
 import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
-import { useEffect, useState, useMemo, useCallback, type CSSProperties } from 'react'
+import { useEffect, useState, useMemo, useCallback, memo, type CSSProperties } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { getArtworkUrl } from '../utils/artwork'
 import { subscribeOpenQueue } from '../utils/queueToast'
@@ -56,6 +56,108 @@ const DEFAULT_THEME: SongTheme = {
   surfaceStrong: 'rgb(14, 8, 11)',
   surfaceSoft: 'rgba(54, 20, 30, 0.55)',
 }
+
+/**
+ * Isolated progress bar components:
+ * Only these small leaf components subscribe to high-frequency progress updates (usePlayerProgress),
+ * completely isolating playback ticking from the 1000+ line PlayerBar and preventing whole-player re-renders.
+ */
+const MobileMiniProgressBar = memo(function MobileMiniProgressBar({
+  currentSong,
+  seek,
+}: {
+  currentSong: Song
+  seek: (t: number) => void
+}) {
+  const { progress, duration } = usePlayerProgress()
+  const totalDuration = getSongDuration(currentSong, duration)
+  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
+
+  return (
+    <div
+      className="progress-bar mobile-mini-progress"
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect()
+        const pct = (e.clientX - rect.left) / rect.width
+        seek(pct * totalDuration)
+      }}
+    >
+      <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+    </div>
+  )
+})
+
+const DesktopProgressBar = memo(function DesktopProgressBar({
+  currentSong,
+  seek,
+}: {
+  currentSong: Song
+  seek: (t: number) => void
+}) {
+  const { progress, duration } = usePlayerProgress()
+  const totalDuration = getSongDuration(currentSong, duration)
+  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
+
+  return (
+    <div className="progress-bar-wrap">
+      <span className="time">{formatDuration(progress)}</span>
+      <div
+        className="progress-bar"
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect()
+          const pct = (e.clientX - rect.left) / rect.width
+          seek(pct * totalDuration)
+        }}
+      >
+        <div className="progress-fill" style={{ width: `${progressPct}%` }}>
+          <div className="progress-thumb" />
+        </div>
+      </div>
+      <span className="time">{formatDuration(totalDuration)}</span>
+    </div>
+  )
+})
+
+const FullscreenProgressBar = memo(function FullscreenProgressBar({
+  currentSong,
+  seek,
+  showLyrics,
+}: {
+  currentSong: Song
+  seek: (t: number) => void
+  showLyrics: boolean
+}) {
+  const { progress, duration } = usePlayerProgress()
+  const totalDuration = getSongDuration(currentSong, duration)
+  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
+
+  return (
+    <div className="player-fullscreen-progress">
+      <div className="player-fullscreen-progress-row">
+        <span className="time">{formatDuration(progress)}</span>
+        <div
+          className="progress-bar player-fullscreen-progress-bar"
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect()
+            const pct = (e.clientX - rect.left) / rect.width
+            seek(pct * totalDuration)
+          }}
+        >
+          <div className="progress-fill" style={{ width: `${progressPct}%` }}>
+            <div className="progress-thumb" />
+          </div>
+        </div>
+        <span className="time">{formatDuration(totalDuration)}</span>
+      </div>
+      {!showLyrics && (
+        <div className="player-fullscreen-times" aria-hidden="true">
+          <span className="time">{formatDuration(progress)}</span>
+          <span className="time">{formatDuration(totalDuration)}</span>
+        </div>
+      )}
+    </div>
+  )
+})
 
 export default function PlayerBar() {
   const isMobile = useIsMobile()
@@ -82,7 +184,6 @@ export default function PlayerBar() {
     isPlayerExpanded: expanded,
     setIsPlayerExpanded: setExpanded,
   } = usePlayer()
-  const { progress, duration } = usePlayerProgress()
 
   const {
     isLiked,
@@ -268,8 +369,6 @@ export default function PlayerBar() {
     : isDownloaded(currentSong.id)
   const isLocalDownloaded = isDownloadedLocally ? isDownloadedLocally(currentSong.id) : false
   const isCurrentSongDownloading = downloadingIds.has(currentSong.id)
-  const totalDuration = getSongDuration(currentSong, duration)
-  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
 
   const toggleMute = () => {
     if (muted) {
@@ -363,16 +462,7 @@ export default function PlayerBar() {
                 </div>
               </div>
 
-              <div
-                className="progress-bar mobile-mini-progress"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect()
-                  const pct = (e.clientX - rect.left) / rect.width
-                  seek(pct * totalDuration)
-                }}
-              >
-                <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-              </div>
+              <MobileMiniProgressBar currentSong={currentSong} seek={seek} />
             </div>
           ) : (
             <>
@@ -492,22 +582,7 @@ export default function PlayerBar() {
                     </button>
                 </div>
 
-                <div className="progress-bar-wrap">
-                  <span className="time">{formatDuration(progress)}</span>
-                  <div
-                    className="progress-bar"
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      const pct = (e.clientX - rect.left) / rect.width
-                      seek(pct * totalDuration)
-                    }}
-                  >
-                    <div className="progress-fill" style={{ width: `${progressPct}%` }}>
-                      <div className="progress-thumb" />
-                    </div>
-                  </div>
-                  <span className="time">{formatDuration(totalDuration)}</span>
-                </div>
+                <DesktopProgressBar currentSong={currentSong} seek={seek} />
               </div>
 
               <div className="player-extra">
@@ -728,6 +803,13 @@ export default function PlayerBar() {
                         </div>
                       </div>
 
+                      <NowPlayingLiveLyrics
+                        song={currentSong}
+                        isPlaying={isPlaying}
+                        onOpenLyrics={() => setShowLyrics(true)}
+                        className="mb-3"
+                      />
+
                       <div className="player-fullscreen-info-row">
                         <div className="player-fullscreen-middle-info">
                           <h2 className="title">{currentSong.name}</h2>
@@ -782,41 +864,12 @@ export default function PlayerBar() {
                           {/* fullscreen-visualizer-btn removed per user request */}
                         </div>
                       </div>
-
-                      <NowPlayingLiveLyrics
-                        song={currentSong}
-                        isPlaying={isPlaying}
-                        onOpenLyrics={() => setShowLyrics(true)}
-                      />
                     </>
                   )}
 
                   <div className={`player-fullscreen-bottom ${showLyrics ? 'player-fullscreen-bottom-lyrics' : ''}`}>
 
-                    <div className="player-fullscreen-progress">
-                      <div className="player-fullscreen-progress-row">
-                        <span className="time">{formatDuration(progress)}</span>
-                        <div
-                          className="progress-bar player-fullscreen-progress-bar"
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect()
-                            const pct = (e.clientX - rect.left) / rect.width
-                            seek(pct * totalDuration)
-                          }}
-                        >
-                          <div className="progress-fill" style={{ width: `${progressPct}%` }}>
-                            <div className="progress-thumb" />
-                          </div>
-                        </div>
-                        <span className="time">{formatDuration(totalDuration)}</span>
-                      </div>
-                      {!showLyrics && (
-                        <div className="player-fullscreen-times" aria-hidden="true">
-                          <span className="time">{formatDuration(progress)}</span>
-                          <span className="time">{formatDuration(totalDuration)}</span>
-                        </div>
-                      )}
-                    </div>
+                    <FullscreenProgressBar currentSong={currentSong} seek={seek} showLyrics={showLyrics} />
 
                     <div className="player-fullscreen-controls">
                       <button
