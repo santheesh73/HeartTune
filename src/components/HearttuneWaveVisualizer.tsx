@@ -61,6 +61,7 @@ export function HearttuneWaveVisualizer({
 }: HearttuneWaveVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const animFrameIdRef = useRef<number | null>(null)
+  const renderRef = useRef<(() => void) | null>(null)
   const particlesRef = useRef<Particle[]>([])
 
   // Mutable smooth state to avoid React re-renders in the animation loop
@@ -92,6 +93,11 @@ export function HearttuneWaveVisualizer({
     if (moodVisualProfile) {
       stateRef.current.targetMoodVisualProfile = moodVisualProfile
       stateRef.current.moodVisualProfile = moodVisualProfile
+    }
+
+    // Wake up render loop if it was idle and is now visible
+    if (isVisible && !animFrameIdRef.current && renderRef.current) {
+      animFrameIdRef.current = requestAnimationFrame(renderRef.current)
     }
   }, [isPlaying, isVisible, intensity, palette, mode, moodVisualProfile])
 
@@ -162,9 +168,9 @@ export function HearttuneWaveVisualizer({
     const render = () => {
       const s = stateRef.current
 
-      // If hidden/invisible, pause frame render
-      if (!s.isVisible) {
-        animFrameIdRef.current = requestAnimationFrame(render)
+      // If hidden/invisible or page is in background, pause loop entirely without consuming CPU
+      if (!s.isVisible || (typeof document !== 'undefined' && document.hidden)) {
+        animFrameIdRef.current = null
         return
       }
 
@@ -177,11 +183,11 @@ export function HearttuneWaveVisualizer({
         }
       }
 
-      // If reduced motion is requested and not in ambient particles mode, render a static soft gradient wave
+      // If reduced motion is requested and not in ambient particles mode, render a static soft gradient wave once and pause loop
       if (s.reducedMotion && s.mode !== 'particles') {
         ctx.clearRect(0, 0, width, height)
         renderStaticAmbient(ctx, width, height, s.palette)
-        animFrameIdRef.current = requestAnimationFrame(render)
+        animFrameIdRef.current = null
         return
       }
 
@@ -275,16 +281,32 @@ export function HearttuneWaveVisualizer({
       animFrameIdRef.current = requestAnimationFrame(render)
     }
 
-    animFrameIdRef.current = requestAnimationFrame(render)
+    renderRef.current = render
+
+    if (stateRef.current.isVisible) {
+      animFrameIdRef.current = requestAnimationFrame(render)
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && stateRef.current.isVisible) {
+        if (!animFrameIdRef.current && renderRef.current) {
+          animFrameIdRef.current = requestAnimationFrame(renderRef.current)
+        }
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('resize', handleResize)
       if (resizeObserver) {
         resizeObserver.disconnect()
       }
       if (animFrameIdRef.current) {
         cancelAnimationFrame(animFrameIdRef.current)
+        animFrameIdRef.current = null
       }
+      renderRef.current = null
     }
   }, [])
 

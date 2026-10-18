@@ -27,6 +27,7 @@ export default function ArtistCard({ artist, index = 0 }: ArtistCardProps) {
             alt={artist.name}
             className="artist-card-avatar"
             sizes="(max-width: 640px) 36vw, (max-width: 1100px) 20vw, 180px"
+            loading={index < 4 ? 'eager' : 'lazy'}
           />
         </div>
         <h3 className="artist-card-name">{artist.name}</h3>

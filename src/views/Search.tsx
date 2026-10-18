@@ -63,6 +63,15 @@ interface CachedSearchResults {
 }
 
 const searchMemoryCache = new Map<string, CachedSearchResults>()
+const MAX_SEARCH_CACHE = 50
+
+function setInSearchCache(key: string, results: CachedSearchResults) {
+  if (searchMemoryCache.size >= MAX_SEARCH_CACHE) {
+    const oldestKey = searchMemoryCache.keys().next().value
+    if (oldestKey) searchMemoryCache.delete(oldestKey)
+  }
+  searchMemoryCache.set(key, results)
+}
 
 interface RecentSearchItem {
   id: string
@@ -414,7 +423,7 @@ export default function Search() {
       setPlaylists(safePlaylists)
       setRelatedSongs(safeRelated)
 
-      searchMemoryCache.set(cacheKey, {
+      setInSearchCache(cacheKey, {
         topResult: searchRes.top_result || null,
         songs: safeSongs,
         artists: safeArtists,
