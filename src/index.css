@@ -1284,6 +1284,12 @@ input {
     padding-top: 1.25rem;
     padding-bottom: 45vh;
   }
+  .lyrics-line-inactive {
+    font-size: 17px;
+  }
+  .lyrics-line-active {
+    font-size: 22px;
+  }
 }
 
 /* Dedicated Tamil & Latin Typography Rules */
