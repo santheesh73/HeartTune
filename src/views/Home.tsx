@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
@@ -18,6 +18,7 @@ export default function Home() {
   const { language } = useLanguage()
   const isMobile = useIsMobile()
   const queryClient = useQueryClient()
+  const isInitialMount = useRef(true)
   
   const [configs, setConfigs] = useState<HomeFeedConfig[]>(() =>
     generateHomeFeedConfigs(user?.id || null, language)
@@ -29,7 +30,11 @@ export default function Home() {
       setConfigs(feedConfigs)
     }
 
-    fetchFeeds()
+    if (isInitialMount.current) {
+      isInitialMount.current = false
+    } else {
+      fetchFeeds()
+    }
 
     const handleUpdate = () => {
       // Clear Redis cache so new data is fetched for the effective user
