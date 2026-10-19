@@ -663,12 +663,12 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`cursor-pointer select-none tracking-tight transition-[color,opacity,filter,transform] duration-500 ease-out text-center outline-none will-change-transform text-[22px] sm:text-[28px] md:text-[34px] ${
+                  className={`lyrics-line cursor-pointer select-none tracking-tight transition-[color,opacity,filter,transform] duration-500 ease-out text-center outline-none will-change-transform sm:text-[28px] md:text-[34px] ${
                     isActive
-                      ? 'lyrics-line-active text-white font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
+                      ? 'lyrics-line-active text-[22px] text-white font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
-                      ? 'text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
-                      : 'text-white/30 hover:text-white/60 font-medium'
+                      ? 'lyrics-line-inactive text-[15px] text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
+                      : 'lyrics-line-inactive text-[15px] text-white/30 hover:text-white/60 font-medium'
                   }`}
                 >
                   {line.text || '♪'}

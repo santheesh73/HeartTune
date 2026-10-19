@@ -171,7 +171,7 @@ export default function Library() {
         <div className="section-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
           <h2><ListMusic size={22} /> Your Playlists</h2>
           
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="hide-scrollbar" style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', width: '100%', WebkitOverflowScrolling: 'touch', paddingBottom: '4px' }}>
             {FILTER_TABS.map((tab) => {
               const isActive = activeFilter === tab.id
               return (
@@ -188,7 +188,10 @@ export default function Library() {
                     color: isActive ? '#fff' : 'var(--text-secondary, rgba(255,255,255,0.7))',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
                   }}
+                  className="hover:brightness-110 active:scale-95 shrink-0 whitespace-nowrap"
                 >
                   {tab.label}
                 </button>
