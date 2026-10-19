@@ -77,8 +77,8 @@ export default function YourPlaylistsSection() {
           </Link>
         </div>
 
-        {/* Filter Pills row matching screenshot */}
-        <div className="flex gap-2 flex-wrap items-center">
+        {/* Filter Pills row in a single line on mobile with smooth horizontal scroll */}
+        <div className="flex gap-2 flex-nowrap items-center overflow-x-auto w-full hide-scrollbar py-1">
           {FILTER_TABS.map((tab) => {
             const isActive = activeFilter === tab.id
             return (
@@ -96,8 +96,10 @@ export default function YourPlaylistsSection() {
                   color: isActive ? '#fff' : 'rgba(255, 255, 255, 0.7)',
                   cursor: 'pointer',
                   transition: 'all 0.2s ease',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
                 }}
-                className="hover:brightness-110 active:scale-95"
+                className="hover:brightness-110 active:scale-95 shrink-0 whitespace-nowrap"
               >
                 {tab.label}
               </button>
