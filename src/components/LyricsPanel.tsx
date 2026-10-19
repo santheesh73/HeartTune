@@ -667,8 +667,8 @@ export default function LyricsPanel({
                     isActive
                       ? 'lyrics-line-active text-[22px] text-white font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
-                      ? 'lyrics-line-inactive text-[17px] text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
-                      : 'lyrics-line-inactive text-[17px] text-white/30 hover:text-white/60 font-medium'
+                      ? 'lyrics-line-inactive text-[15px] text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
+                      : 'lyrics-line-inactive text-[15px] text-white/30 hover:text-white/60 font-medium'
                   }`}
                 >
                   {line.text || '♪'}
