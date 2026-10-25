@@ -26,7 +26,7 @@ export default function AlbumCard({ album, index = 0 }: AlbumCardProps) {
             fallbackSrcs={images.slice(1)}
             alt={album.name || 'Album'}
             className="album-card-image"
-            sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+            sizes="(max-width: 640px) 30vw, (max-width: 1100px) 25vw, 220px"
             loading={index < 4 ? 'eager' : 'lazy'}
           />
         </div>

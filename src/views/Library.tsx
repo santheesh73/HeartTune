@@ -201,13 +201,13 @@ export default function Library() {
         </div>
 
         {playlistsLoading || (genericSectionsLoading && genericSections.length === 0) ? (
-          <div className="album-grid" style={{ marginTop: '16px' }}>
+          <div className="album-grid playlist-grid" style={{ marginTop: '16px' }}>
             {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="album-card skeleton-row" style={{ height: '220px', borderRadius: 'var(--radius-lg)' }} />
+              <div key={index} className="album-card skeleton-row" style={{ aspectRatio: '1 / 1.35', minHeight: '135px', borderRadius: 'var(--radius-lg)' }} />
             ))}
           </div>
         ) : (
-          <div className="album-grid" style={{ marginTop: '16px' }}>
+          <div className="album-grid playlist-grid" style={{ marginTop: '16px' }}>
             {shouldShowUserPlaylists && playlists.map((playlist, index) => (
               <motion.div
                 key={playlist.id}
@@ -222,16 +222,16 @@ export default function Library() {
                       coverImage={playlist.cover_image}
                       coverImages={playlist.cover_images}
                       className="album-card-image"
-                      sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
-                      fallbackIconSize={48}
+                      sizes="(max-width: 640px) 30vw, (max-width: 1100px) 25vw, 220px"
+                      fallbackIconSize={32}
                     />
                   </div>
                   
                   <h3 className="album-card-title">{playlist.name}</h3>
-                  <p className="album-card-artist" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                  <p className="album-card-artist" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', marginTop: '3px' }}>
                     <span>{playlist.songCount || 0} songs</span>
                     {playlist.is_public && (
-                      <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                      <span style={{ background: 'rgba(255,255,255,0.1)', padding: '1px 5px', borderRadius: '4px', fontSize: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         Public
                       </span>
                     )}
@@ -262,19 +262,19 @@ export default function Library() {
                           fallbackSrcs={coverCandidates.slice(1)}
                           alt={section.title}
                           className="album-card-image"
-                          sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+                          sizes="(max-width: 640px) 30vw, (max-width: 1100px) 25vw, 220px"
                         />
                       ) : (
                         <div className="album-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-elevated)' }}>
-                          <ListMusic size={48} style={{ color: 'var(--text-muted)' }} />
+                          <ListMusic size={32} style={{ color: 'var(--text-muted)' }} />
                         </div>
                       )}
                     </div>
                     
                     <h3 className="album-card-title">{cleanPlaylistTitle(section.title)}</h3>
-                    <p className="album-card-artist" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                    <p className="album-card-artist" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', marginTop: '3px' }}>
                       <span>{section.items.length || 0} songs</span>
-                      <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                      <span style={{ background: 'rgba(255,255,255,0.1)', padding: '1px 5px', borderRadius: '4px', fontSize: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         Curated
                       </span>
                     </p>
@@ -295,9 +295,9 @@ export default function Library() {
                   style={{ background: 'transparent', padding: 0 }}
                 >
                   <div className="album-card-image-wrap flex items-center justify-center transition-colors" style={{ border: '1px dashed var(--border)', background: 'var(--bg-elevated)' }}>
-                    <Plus size={48} className="text-white/40" />
+                    <Plus size={32} className="text-white/40" />
                   </div>
-                  <h3 className="album-card-title mt-3">Create Playlist</h3>
+                  <h3 className="album-card-title mt-1.5">Create Playlist</h3>
                 </button>
               </motion.div>
             )}
