@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Smartphone, FolderDown, Check, Loader2, ChevronRight, Ban, Music, FileText, Image as ImageIcon } from 'lucide-react'
 import type { Song } from '../types'
 import { useLibrary, type DownloadPackageType } from '../context/LibraryContext'
-import { getArtworkUrl } from '../lib/utils/artwork'
+import SongArtwork from './SongArtwork'
 
 interface DownloadDestinationModalProps {
   isOpen: boolean
@@ -46,7 +46,6 @@ export default function DownloadDestinationModal({
   const isAppDownloading = downloadingAppIds.has(song.id)
   const isLocalDownloading = downloadingLocalIds.has(song.id)
 
-  const artworkUrl = getArtworkUrl(song.image, '150x150')
   const artistName = song.artists?.primary?.map((a) => a.name).join(', ') || 'Unknown Artist'
 
   const handleAppDownloadClick = async () => {
@@ -200,27 +199,25 @@ export default function DownloadDestinationModal({
                 border: '1px solid rgba(255, 255, 255, 0.06)',
               }}
             >
-              {artworkUrl ? (
-                <img
-                  src={artworkUrl}
+              <div
+                style={{
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  flexShrink: 0,
+                  position: 'relative',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <SongArtwork
+                  images={song.image}
                   alt={song.name}
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '8px',
-                    objectFit: 'cover',
-                  }}
+                  className="w-full h-full object-cover"
+                  size="150x150"
+                  songId={song.id}
                 />
-              ) : (
-                <div
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                  }}
-                />
-              )}
+              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p
                   style={{

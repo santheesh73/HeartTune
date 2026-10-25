@@ -4,9 +4,9 @@ import { getArtworkCandidates } from '../lib/utils/artwork'
 import ArtworkImage from './ArtworkImage'
 
 interface SongArtworkProps {
-  images: ImageQuality[]
+  images?: ImageQuality[] | string | null
   alt?: string
-  className: string
+  className?: string
   size?: string
   loading?: 'eager' | 'lazy'
   priority?: boolean
@@ -15,14 +15,14 @@ interface SongArtworkProps {
 
 interface TrackArtworkState {
   songId?: string
-  images: ImageQuality[]
+  images?: ImageQuality[] | string | null
   alt?: string
 }
 
 export default function SongArtwork({
   images,
   alt = '',
-  className,
+  className = '',
   size = '500x500',
   loading = 'eager',
   priority = false,
