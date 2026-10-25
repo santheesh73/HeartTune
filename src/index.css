@@ -1247,7 +1247,7 @@ input {
   }
 }
 
-/* Centered Lyrics Viewport with top & bottom edge fade mask */
+/* Left-Aligned Lyrics Viewport with top & bottom edge fade mask */
 .lyrics-viewport-container {
   width: 100%;
   max-width: 780px;
@@ -1257,7 +1257,7 @@ input {
   min-height: 0;
   overflow-y: auto;
   scroll-behavior: auto !important;
-  text-align: center;
+  text-align: left;
   -webkit-overflow-scrolling: touch;
   mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%);
@@ -1277,12 +1277,23 @@ input {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.lyrics-line {
+  text-align: left;
 }
 
 @media (max-width: 640px) {
   .lyrics-lines-scroll-wrapper {
     padding-top: 1.25rem;
     padding-bottom: 45vh;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .lyrics-line {
+    text-align: left;
   }
   .lyrics-line-inactive {
     font-size: 15px !important;

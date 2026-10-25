@@ -615,7 +615,7 @@ export default function LyricsPanel({
         onWheel={handleUserScroll}
         onTouchStart={handleUserScroll}
         onTouchMove={handleUserScroll}
-        className="lyrics-viewport-container relative z-10 px-4 sm:px-8"
+        className="lyrics-viewport-container relative z-10 px-6 sm:px-8"
       >
         {!currentSong ? (
           <div className="flex h-full items-center justify-center text-white/40 text-center text-sm font-medium">
@@ -647,7 +647,7 @@ export default function LyricsPanel({
           </div>
         ) : displayedLines.length > 0 ? (
           <div
-            className={`lyrics-lines-scroll-wrapper max-w-3xl mx-auto w-full text-center space-y-5 sm:space-y-7 ${
+            className={`lyrics-lines-scroll-wrapper max-w-3xl mx-auto w-full text-left space-y-5 sm:space-y-7 ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
           >
@@ -663,9 +663,9 @@ export default function LyricsPanel({
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
                   tabIndex={0}
-                  className={`lyrics-line cursor-pointer select-none tracking-tight transition-[color,opacity,filter,transform] duration-500 ease-out text-center outline-none will-change-transform sm:text-[28px] md:text-[34px] ${
+                  className={`lyrics-line cursor-pointer select-none tracking-tight transition-[color,opacity,filter,transform] duration-500 ease-out text-left outline-none will-change-transform sm:text-[28px] md:text-[34px] ${
                     isActive
-                      ? 'lyrics-line-active text-[22px] text-white font-bold scale-[1.025] origin-center drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
+                      ? 'lyrics-line-active text-[22px] text-white font-bold scale-[1.025] origin-left drop-shadow-[0_2px_14px_var(--song-accent-glow,rgba(255,255,255,0.22))]'
                       : isNearby
                       ? 'lyrics-line-inactive text-[15px] text-white/60 hover:text-white/90 font-medium drop-shadow-sm'
                       : 'lyrics-line-inactive text-[15px] text-white/30 hover:text-white/60 font-medium'
@@ -678,14 +678,14 @@ export default function LyricsPanel({
           </div>
         ) : displayedPlainLyrics ? (
           <div
-            className={`lyrics-lines-scroll-wrapper space-y-5 max-w-2xl mx-auto text-center ${
+            className={`lyrics-lines-scroll-wrapper space-y-5 max-w-2xl mx-auto text-left ${
               isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
             }`}
           >
             {displayedPlainLyrics.split(/\n\s*\n/).map((paragraph, i) => (
               <p
                 key={i}
-                className={`text-base sm:text-lg leading-relaxed text-white/80 font-medium text-center select-text ${
+                className={`text-base sm:text-lg leading-relaxed text-white/80 font-medium text-left select-text ${
                   isTamil ? 'lyrics-lang-tamil' : 'lyrics-lang-latin'
                 }`}
               >
