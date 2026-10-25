@@ -10,6 +10,10 @@ export function captureArtworkWarning(reason: string, artworkUrl?: URL | null, s
   if (now - (lastWarningAt.get(warningKey) || 0) < WARNING_THROTTLE_MS) return
   lastWarningAt.set(warningKey, now)
 
+  if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SENTRY_FORCE_DEV !== 'true') {
+    return
+  }
+
   Sentry.withScope((scope) => {
     scope.setLevel('warning')
     scope.setTag('feature', 'artwork')

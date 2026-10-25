@@ -42,7 +42,7 @@ export default function Downloads() {
   const [localError, setLocalError] = useState<string | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const { playSong } = usePlayer()
-  const { removeDownloaded, refreshDownloads, downloadCount, downloadMetadataError } = useLibrary()
+  const { removeDownloaded, refreshDownloads, downloadCount, downloadMetadataError, isDownloaded, isDownloadedInsideApp } = useLibrary()
   const { user } = useAuth()
 
   const isMountedRef = useRef(true)
@@ -379,20 +379,27 @@ export default function Downloads() {
               <span>Duration</span>
               <span />
             </div>
-            {filteredEntries.map((entry, i) => (
-              <SongRow
-                key={entry.id}
-                song={entry.song}
-                index={i}
-                hideIndex
-                queue={songs}
-                compactDesktopActions
-                showCompactQueue
-                hideDesktopDownload
-                removeTitle="Remove download"
-                onRemove={() => handleRemove(entry.id)}
-              />
-            ))}
+            {filteredEntries.map((entry, i) => {
+              const isSavedInApp = isDownloadedInsideApp ? isDownloadedInsideApp(entry.id) : isDownloaded(entry.id)
+              return (
+                <SongRow
+                  key={entry.id}
+                  song={entry.song}
+                  index={i}
+                  hideIndex
+                  queue={songs}
+                  compactDesktopActions
+                  showCompactQueue
+                  hideDesktopDownload={isSavedInApp}
+                  showMobileDownload={!isSavedInApp}
+                  removeTitle="Remove download"
+                  onRemove={() => handleRemove(entry.id)}
+                  onDownloadComplete={() => {
+                    void loadDownloads(false)
+                  }}
+                />
+              )
+            })}
           </div>
         )
       ) : (

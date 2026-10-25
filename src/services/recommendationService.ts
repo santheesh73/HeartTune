@@ -209,20 +209,31 @@ async function setRedisCache(key: string, value: unknown, ttlSeconds = 3600) {
   }
 }
 
+const lastClearCacheTimes = new Map<string, number>()
+
 export async function clearRecommendationsCache(userId: string) {
   if (!userId) return
-  try {
-    // 1. Instantly clear in-memory cache for all keys matching this user
-    for (const key of Array.from(redisMemoryCache.keys())) {
-      if (key.includes(userId)) {
-        redisMemoryCache.delete(key)
-      }
+
+  // 1. Instantly clear in-memory cache for all keys matching this user
+  for (const key of Array.from(redisMemoryCache.keys())) {
+    if (key.includes(userId)) {
+      redisMemoryCache.delete(key)
     }
+  }
 
-    // 2. Clear any pending set operations in queue for this user
-    setCacheQueue = setCacheQueue.filter(item => !item.key.includes(userId))
+  // 2. Clear any pending set operations in queue for this user
+  setCacheQueue = setCacheQueue.filter(item => !item.key.includes(userId))
 
-    // 3. Immediately tell Upstash Redis to delete keys matching this user
+  // Throttle remote Redis DEL_PREFIX requests (at most once every 2 seconds per user)
+  const now = Date.now()
+  const lastTime = lastClearCacheTimes.get(userId) || 0
+  if (now - lastTime < 2000) {
+    return
+  }
+  lastClearCacheTimes.set(userId, now)
+
+  try {
+    // 3. Tell Upstash Redis to delete keys matching this user
     await fetch('/api/redis/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

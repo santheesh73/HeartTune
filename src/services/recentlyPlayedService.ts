@@ -62,11 +62,11 @@ function readCachedRecentlyPlayed(userId: string, limit = 10) {
   return entries.slice(0, limit)
 }
 
-function writeCachedRecentlyPlayed(userId: string, entries: CachedRecentSongEntry[]) {
+function writeCachedRecentlyPlayed(userId: string, entries: CachedRecentSongEntry[], notify = true) {
   writeOfflineCache(getRecentlyPlayedCacheKey(userId), entries)
   writeOfflineCache(LAST_RECENTLY_PLAYED_CACHE_KEY, entries)
 
-  if (typeof window !== 'undefined') {
+  if (notify && typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent(RECENTLY_PLAYED_UPDATED_EVENT, {
         detail: { userId },
@@ -85,7 +85,8 @@ export async function addRecentlyPlayed(userId: string, song: Song, skipQueue = 
 
   writeCachedRecentlyPlayed(
     userId,
-    [nextEntry, ...cached.filter((entry) => entry.song.id !== song.id)].slice(0, 30)
+    [nextEntry, ...cached.filter((entry) => entry.song.id !== song.id)].slice(0, 30),
+    true
   )
 
   // Anonymous / guest users store recently played on device without Supabase foreign-key requirements
@@ -148,7 +149,7 @@ export async function getRecentlyPlayed(userId: string, limit = 10) {
         song: mapRecordToSong(item),
       }))
       const entries = await hydrateRecentlyPlayedSongs(storedEntries)
-      writeCachedRecentlyPlayed(userId, entries)
+      writeCachedRecentlyPlayed(userId, entries, false)
       return entries.slice(0, limit)
     }
   } catch (err) {

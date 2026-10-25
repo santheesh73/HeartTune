@@ -834,6 +834,18 @@ async function syncArtworkStore(db: IDBDatabase, entries: DownloadedEntry[]) {
     const entriesWithArtwork = entries.filter((e) => e.artworkBlob)
     if (!entriesWithArtwork.length) return
 
+    if (typeof window !== 'undefined') {
+      import('../components/ArtworkImage')
+        .then(({ registerLocalArtworkBlobUrl }) => {
+          for (const entry of entriesWithArtwork) {
+            if (entry.artworkBlob) {
+              registerLocalArtworkBlobUrl(entry.id, URL.createObjectURL(entry.artworkBlob))
+            }
+          }
+        })
+        .catch(() => {})
+    }
+
     const tx = db.transaction('artwork', 'readwrite')
     const artworkStore = tx.objectStore('artwork')
 

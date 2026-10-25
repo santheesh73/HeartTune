@@ -36,19 +36,29 @@ export default function Home() {
       fetchFeeds()
     }
 
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
     const handleUpdate = () => {
-      // Clear Redis cache so new data is fetched for the effective user
-      const effectiveUserId = user?.id || getEffectiveUserId()
-      void clearRecommendationsCache(effectiveUserId)
-      // Immediately invalidate tanstack query cache for home sections so they re-fetch
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      setTimeout(fetchFeeds, 300)
+      if (debounceTimer) {
+        clearTimeout(debounceTimer)
+      }
+      debounceTimer = setTimeout(() => {
+        // Clear Redis cache so new data is fetched for the effective user
+        const effectiveUserId = user?.id || getEffectiveUserId()
+        void clearRecommendationsCache(effectiveUserId)
+        // Invalidate tanstack query cache for home sections so they re-fetch
+        void queryClient.invalidateQueries({ queryKey: ['home'] })
+        fetchFeeds()
+      }, 500)
     }
 
     window.addEventListener('hearttune:recently-played-updated', handleUpdate)
     window.addEventListener('hearttune:recommendations-invalidate', handleUpdate)
 
     return () => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer)
+      }
       window.removeEventListener('hearttune:recently-played-updated', handleUpdate)
       window.removeEventListener('hearttune:recommendations-invalidate', handleUpdate)
     }

@@ -23,6 +23,13 @@ export interface ArtworkImageProps {
   songId?: string
 }
 
+const localBlobUrlCache = new Map<string, string>()
+const failedArtworkUrls = new Set<string>()
+
+export function registerLocalArtworkBlobUrl(songId: string, url: string) {
+  localBlobUrlCache.set(songId, url)
+}
+
 function ArtworkImageComponent({
   src,
   alt,
@@ -38,19 +45,19 @@ function ArtworkImageComponent({
     const urls = new Set<string>()
     for (const value of [src, ...fallbackSrcs]) {
       const safeUrl = normalizeArtworkUrl(value)
-      if (safeUrl) {
+      if (safeUrl && !failedArtworkUrls.has(safeUrl)) {
         urls.add(safeUrl)
         if (isJioSaavnArtworkUrl(safeUrl)) {
           const resized500 = resizeArtworkUrl(safeUrl, '500x500')
           const resized150 = resizeArtworkUrl(safeUrl, '150x150')
           const resized50 = resizeArtworkUrl(safeUrl, '50x50')
-          if (resized500) urls.add(resized500)
-          if (resized150) urls.add(resized150)
-          if (resized50) urls.add(resized50)
-          const proxy = proxyArtworkUrl(safeUrl)
-          if (proxy) urls.add(proxy)
+          if (resized500 && !failedArtworkUrls.has(resized500)) urls.add(resized500)
+          if (resized150 && !failedArtworkUrls.has(resized150)) urls.add(resized150)
+          if (resized50 && !failedArtworkUrls.has(resized50)) urls.add(resized50)
           const mirror = mirrorArtworkUrl(safeUrl, '500x500')
-          if (mirror) urls.add(mirror)
+          if (mirror && !failedArtworkUrls.has(mirror)) urls.add(mirror)
+          const proxy = proxyArtworkUrl(safeUrl)
+          if (proxy && !failedArtworkUrls.has(proxy)) urls.add(proxy)
         }
       }
     }
@@ -61,7 +68,12 @@ function ArtworkImageComponent({
   }, [candidateKey])
   const [candidateIndex, setCandidateIndex] = useState(0)
   const [loaded, setLoaded] = useState(false)
-  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null)
+  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(() => {
+    if (songId && localBlobUrlCache.has(songId)) {
+      return localBlobUrlCache.get(songId) || null
+    }
+    return null
+  })
   const [isOfflineMode, setIsOfflineMode] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   )
@@ -110,6 +122,9 @@ function ArtworkImageComponent({
 
         if (blob) {
           createdUrl = URL.createObjectURL(blob)
+          if (songId) {
+            localBlobUrlCache.set(songId, createdUrl)
+          }
           setLocalBlobUrl(createdUrl)
         } else {
           setLocalBlobUrl(null)
@@ -149,8 +164,12 @@ function ArtworkImageComponent({
       }}
       onError={(e) => {
         if (localBlobUrl) {
+          if (songId) localBlobUrlCache.delete(songId)
           setLocalBlobUrl(null)
           return
+        }
+        if (effectiveSrc && effectiveSrc !== FALLBACK_ARTWORK_URL) {
+          failedArtworkUrls.add(effectiveSrc)
         }
         if (isOfflineMode) {
           setLoaded(false)
