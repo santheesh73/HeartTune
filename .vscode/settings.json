@@ -9,6 +9,7 @@
   "css.validate": false,
   "css.lint.unknownAtRules": "ignore",
   "css.lint.vendorPrefix": "ignore",
+  "css.lint.unknownProperties": "ignore",
   "github-actions.workflows.pinnedVersionWarning": false,
   "files.associations": {
     "**/supabase/**/*.sql": "pgsql",

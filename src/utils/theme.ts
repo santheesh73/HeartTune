@@ -150,6 +150,7 @@ export function buildThemeFromHsl(
 }
 
 export function fallbackTheme(_seed?: string): SongTheme {
+  void _seed
   // Graceful brand Rose/Red default matching HeartTune identity (hue: 346)
   // Ensures fallback never produces discordant random lime greens or muddy hues
   return buildThemeFromHsl(346, 0.82, 0.52, 358)

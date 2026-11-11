@@ -256,6 +256,7 @@ export function generateMonochromePalette(averageL = 0.5): PlayerPalette {
  * Creates a deterministic, elegant fallback palette from a song ID or title seed.
  */
 export function generateFallbackPalette(_seed?: string): PlayerPalette {
+  void _seed
   return DEFAULT_HEARTTUNE_PALETTE
 }
 

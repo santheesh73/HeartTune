@@ -41,7 +41,6 @@ export const KaraokeWordLine = memo(function KaraokeWordLine({
   isActive,
   isPast = false,
   karaokeMode = 'progressive',
-  isPlaying = false,
   className = '',
 }: KaraokeWordLineProps) {
   const hasWordTimestamps = Boolean(line.words && line.words.length > 0)
@@ -99,7 +98,6 @@ export const KaraokeWordLine = memo(function KaraokeWordLine({
           isAllPast ||
           (isActive &&
             (activeState.wordIndex > index || (activeState.wordIndex === index && activeState.progress >= 1)))
-        const isUpcoming = !isCurrentlyActive && !isCompleted
 
         let wordClass = 'karaoke-word'
         if (isCurrentlyActive) {
