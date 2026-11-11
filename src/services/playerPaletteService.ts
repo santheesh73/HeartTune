@@ -431,14 +431,19 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     const existingImgs = Array.from(document.querySelectorAll('img'))
     const match = existingImgs.find((img) => {
       if (!img.complete || img.naturalWidth <= 0) return false
-      return img.currentSrc?.includes(cleanSrc) || img.src?.includes(cleanSrc)
+      const s = img.src || ''
+      const cs = img.currentSrc || ''
+      if (s.includes(cleanSrc) || cs.includes(cleanSrc)) return true
+      const decodedS = decodeURIComponent(s)
+      const decodedCs = decodeURIComponent(cs)
+      return decodedS.includes(cleanSrc) || decodedCs.includes(cleanSrc)
     })
     if (match) {
       try {
         const testCanvas = document.createElement('canvas')
         testCanvas.width = 1
         testCanvas.height = 1
-        const testCtx = testCanvas.getContext('2d')
+        const testCtx = testCanvas.getContext('2d', { willReadFrequently: true })
         if (testCtx) {
           testCtx.drawImage(match, 0, 0, 1, 1)
           testCtx.getImageData(0, 0, 1, 1)
@@ -450,7 +455,7 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     }
   }
 
-  // Fast path 2: Standard crossOrigin HTMLImageElement with 3s timeout
+  // Fast path 2: Standard crossOrigin HTMLImageElement with 8s timeout
   try {
     const imgResult = await new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image()
@@ -459,7 +464,7 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
       const timer = setTimeout(() => {
         img.src = ''
         reject(new Error(`Timeout loading image: ${src}`))
-      }, 3000)
+      }, 8000)
 
       img.onload = () => {
         clearTimeout(timer)
@@ -489,7 +494,7 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     const res = await fetch(src, {
       mode: 'cors',
       credentials: 'omit',
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(8000),
     })
     if (res.ok) {
       const blob = await res.blob()

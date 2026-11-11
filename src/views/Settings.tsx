@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Palette, HardDrive, Trash2, Check, RefreshCw, Sparkles, Sliders } from 'lucide-react'
+import { ArrowLeft, Palette, HardDrive, Trash2, Check, RefreshCw, Sparkles, Sliders, Mic2 } from 'lucide-react'
 import { useTheme, THEMES, ThemeColor } from '../context/ThemeContext'
 import { useExperience } from '../context/ExperienceContext'
 import { clearAllDownloads } from '../utils/downloads'
+import { getKaraokeModePreference, setKaraokeModePreference, type KaraokeMode } from '../services/lyrics'
 
 export default function Settings() {
   const { theme, setTheme } = useTheme()
@@ -16,6 +17,12 @@ export default function Settings() {
   } = useExperience()
   const [clearingCache, setClearingCache] = useState(false)
   const [clearingDownloads, setClearingDownloads] = useState(false)
+  const [karaokeMode, setKaraokeModeState] = useState<KaraokeMode>(() => getKaraokeModePreference())
+
+  const handleSetKaraokeMode = (mode: KaraokeMode) => {
+    setKaraokeModeState(mode)
+    setKaraokeModePreference(mode)
+  }
 
   const handleClearCache = () => {
     if (window.confirm('Are you sure you want to clear the offline cache? This will reset the Home page state.')) {
@@ -196,6 +203,71 @@ export default function Settings() {
                 )
               })}
             </div>
+          </div>
+        </motion.section>
+
+        {/* Karaoke & Lyrics Synchronization */}
+        <motion.section
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.18 }}
+          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
+        >
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-10 h-10 rounded-xl bg-white/[0.05] flex items-center justify-center border border-white/[0.1]">
+              <Mic2 size={20} className="text-[var(--color-primary)]" />
+            </div>
+            <h2 className="text-2xl font-bold text-white/90">Karaoke Lyrics Experience</h2>
+          </div>
+          <p className="text-white/50 text-sm mb-6 ml-13">
+            Choose real-time word-level synchronization and animation style for compatible tracks.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {[
+              {
+                id: 'progressive' as const,
+                label: 'Progressive Karaoke',
+                tag: 'Recommended',
+                desc: 'Continuous smooth syllable color fill directly synchronized to music timeline',
+              },
+              {
+                id: 'word' as const,
+                label: 'Word Highlight',
+                desc: 'Instantaneous step-by-step active word jumping with subtle completed glow',
+              },
+              {
+                id: 'off' as const,
+                label: 'Line Only (Off)',
+                desc: 'Traditional line-level highlighting without word animation',
+              },
+            ].map((opt) => {
+              const isSelected = karaokeMode === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() => handleSetKaraokeMode(opt.id)}
+                  className={`flex flex-col text-left p-4 rounded-2xl border transition-all duration-200 ${
+                    isSelected
+                      ? 'bg-rose-500/15 border-rose-500/40 text-white shadow-lg'
+                      : 'bg-white/[0.03] border-white/5 text-white/70 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm text-white">{opt.label}</span>
+                      {opt.tag && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-medium bg-rose-500/20 text-rose-300 rounded-md">
+                          {opt.tag}
+                        </span>
+                      )}
+                    </div>
+                    {isSelected && <Check size={16} className="text-rose-400" />}
+                  </div>
+                  <span className="text-xs text-white/50 leading-relaxed">{opt.desc}</span>
+                </button>
+              )
+            })}
           </div>
         </motion.section>
 

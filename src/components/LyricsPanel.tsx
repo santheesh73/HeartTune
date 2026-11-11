@@ -8,11 +8,15 @@ import {
   getLyricsModePreference,
   setLyricsModePreference,
   subscribeLyricsModePreference,
+  getKaraokeModePreference,
+  subscribeKaraokeModePreference,
+  type KaraokeMode,
   type NormalizedLyrics,
   type LyricsLanguageMode,
   type NormalizedLyricLine,
   findActiveLyricIndex,
 } from '../services/lyrics'
+import KaraokeWordLine from './KaraokeWordLine'
 
 interface LyricsPanelProps {
   isOpen?: boolean
@@ -64,7 +68,7 @@ export default function LyricsPanel({
   className = '',
   containerClassName,
 }: LyricsPanelProps) {
-  const { currentSong, seek } = usePlayer()
+  const { currentSong, seek, isPlaying } = usePlayer()
 
   const [lyrics, setLyrics] = useState<NormalizedLyrics | null>(null)
   const [loading, setLoading] = useState(false)
@@ -72,6 +76,7 @@ export default function LyricsPanel({
   const [isOffline, setIsOffline] = useState(false)
   const [userScrolled, setUserScrolled] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [karaokeMode, setKaraokeMode] = useState<KaraokeMode>(() => getKaraokeModePreference())
 
   // Language Mode: 'original' | 'tamil' | 'tanglish'
   const [mode, setMode] = useState<LyricsLanguageMode>(() => getLyricsModePreference())
@@ -92,6 +97,12 @@ export default function LyricsPanel({
   useEffect(() => {
     return subscribeLyricsModePreference((newMode) => {
       setMode(newMode)
+    })
+  }, [])
+
+  useEffect(() => {
+    return subscribeKaraokeModePreference((newKaraokeMode) => {
+      setKaraokeMode(newKaraokeMode)
     })
   }, [])
 
@@ -653,12 +664,13 @@ export default function LyricsPanel({
           >
             {displayedLines.map((line, i) => {
               const isActive = i === activeIndex
+              const isPast = activeIndex >= 0 && i < activeIndex
               const dist = activeIndex >= 0 ? Math.abs(i - activeIndex) : 999
               const isNearby = dist <= 2
 
               return (
                 <p
-                  key={line.id || i}
+                  key={line.id ? `${line.id}-${i}` : `line-${i}`}
                   ref={isActive ? activeLineRef : null}
                   onClick={() => handleLineClick(line.startMs)}
                   role="button"
@@ -671,7 +683,13 @@ export default function LyricsPanel({
                       : 'lyrics-line-inactive text-[15px] text-white/30 hover:text-white/60 font-medium'
                   }`}
                 >
-                  {line.text || '♪'}
+                  <KaraokeWordLine
+                    line={line}
+                    isActive={isActive}
+                    isPast={isPast}
+                    karaokeMode={karaokeMode}
+                    isPlaying={isPlaying}
+                  />
                 </p>
               )
             })}

@@ -9,9 +9,13 @@ import {
   findActiveLyricIndex,
   getLyricsModePreference,
   subscribeLyricsModePreference,
+  getKaraokeModePreference,
+  subscribeKaraokeModePreference,
+  type KaraokeMode,
   type NormalizedLyrics,
   type LyricsLanguageMode,
 } from '../services/lyrics'
+import KaraokeWordLine from './KaraokeWordLine'
 
 interface NowPlayingLiveLyricsProps {
   song: Song | null
@@ -40,12 +44,20 @@ export default function NowPlayingLiveLyrics({
   const [lyrics, setLyrics] = useState<NormalizedLyrics | null>(null)
   const [loading, setLoading] = useState(false)
   const [mode, setMode] = useState<LyricsLanguageMode>(() => getLyricsModePreference())
+  const [karaokeMode, setKaraokeMode] = useState<KaraokeMode>(() => getKaraokeModePreference())
   const activeSongIdRef = useRef<string | null>(null)
 
   // Sync lyrics language mode across components
   useEffect(() => {
     return subscribeLyricsModePreference((newMode) => {
       setMode(newMode)
+    })
+  }, [])
+
+  // Sync karaoke mode across components
+  useEffect(() => {
+    return subscribeKaraokeModePreference((newKaraokeMode) => {
+      setKaraokeMode(newKaraokeMode)
     })
   }, [])
 
@@ -196,7 +208,16 @@ export default function NowPlayingLiveLyrics({
               transition={{ duration: 0.2, ease: 'easeOut' }}
               className="player-live-lyric-text"
             >
-              {currentDisplayText}
+              {activeLines && activeIndex >= 0 && activeLines[activeIndex]?.words?.length && karaokeMode !== 'off' ? (
+                <KaraokeWordLine
+                  line={activeLines[activeIndex]}
+                  isActive={true}
+                  karaokeMode={karaokeMode}
+                  isPlaying={isPlaying}
+                />
+              ) : (
+                currentDisplayText
+              )}
             </motion.p>
           </AnimatePresence>
         </div>

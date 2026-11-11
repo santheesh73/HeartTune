@@ -145,9 +145,9 @@ export default function AddToPlaylistModal({ isOpen, onClose, song, songs }: Add
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      {playlists.map(playlist => (
+                      {playlists.map((playlist, pIdx) => (
                         <button
-                          key={playlist.id}
+                          key={`${playlist.id}-${pIdx}`}
                           onClick={() => handleAddToPlaylist(playlist.id)}
                           disabled={addingTo === playlist.id || addedTo.has(playlist.id)}
                           className="btn-secondary"

@@ -866,9 +866,9 @@ export default function ImportPlaylist() {
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          {item.candidateSongs.map((candidate) => (
+                          {item.candidateSongs.map((candidate, candIdx) => (
                             <button
-                              key={candidate.id}
+                              key={`${candidate.id}-${candIdx}`}
                               onClick={() => handleSelectAmbiguousCandidate(originalIndex, candidate)}
                               style={{
                                 textAlign: 'left',

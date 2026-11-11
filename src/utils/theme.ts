@@ -164,14 +164,19 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     const existingImgs = Array.from(document.querySelectorAll('img'))
     const match = existingImgs.find((img) => {
       if (!img.complete || img.naturalWidth <= 0) return false
-      return img.currentSrc?.includes(cleanSrc) || img.src?.includes(cleanSrc)
+      const s = img.src || ''
+      const cs = img.currentSrc || ''
+      if (s.includes(cleanSrc) || cs.includes(cleanSrc)) return true
+      const decodedS = decodeURIComponent(s)
+      const decodedCs = decodeURIComponent(cs)
+      return decodedS.includes(cleanSrc) || decodedCs.includes(cleanSrc)
     })
     if (match) {
       try {
         const testCanvas = document.createElement('canvas')
         testCanvas.width = 1
         testCanvas.height = 1
-        const testCtx = testCanvas.getContext('2d')
+        const testCtx = testCanvas.getContext('2d', { willReadFrequently: true })
         if (testCtx) {
           testCtx.drawImage(match, 0, 0, 1, 1)
           testCtx.getImageData(0, 0, 1, 1) // Verify canvas is clean and not tainted
@@ -192,7 +197,7 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
       const timer = setTimeout(() => {
         img.src = ''
         reject(new Error(`Timeout loading image: ${src}`))
-      }, 3000)
+      }, 8000)
 
       img.onload = () => {
         clearTimeout(timer)
@@ -217,12 +222,12 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     // Proceed to blob fetch if direct Image element fails
   }
 
-  // Fast path 3: Try fetch with blob URL & 2.5s timeout (prevents canvas tainting)
+  // Fast path 3: Try fetch with blob URL & 8s timeout (prevents canvas tainting)
   try {
     const res = await fetch(src, {
       mode: 'cors',
       credentials: 'omit',
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(8000),
     })
     if (res.ok) {
       const blob = await res.blob()
@@ -280,10 +285,12 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
     const thumb = imageUrl.replace(/500x500/g, '150x150')
     candidates.push(thumb)
     if (imageUrl !== thumb) candidates.push(imageUrl)
-    const mirror = mirrorArtworkUrl(imageUrl, '150x150')
-    if (mirror && !candidates.includes(mirror)) candidates.push(mirror)
+    const proxyThumb = proxyArtworkUrl(thumb)
+    if (proxyThumb && !candidates.includes(proxyThumb)) candidates.push(proxyThumb)
     const proxy = proxyArtworkUrl(imageUrl)
     if (proxy && !candidates.includes(proxy)) candidates.push(proxy)
+    const mirror = mirrorArtworkUrl(imageUrl, '150x150')
+    if (mirror && !candidates.includes(mirror)) candidates.push(mirror)
   }
 
   for (const candidate of candidates) {

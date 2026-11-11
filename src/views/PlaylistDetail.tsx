@@ -440,7 +440,7 @@ export default function PlaylistDetail() {
           </div>
           {songs.map((song, index) => (
             <SongRow
-              key={`${playlist.id}-${song.id}`}
+              key={`${playlist.id}-${song.id}-${index}`}
               song={song}
               index={index}
               hideIndex

@@ -2,14 +2,23 @@
  * Normalized lyrics data models and provider interfaces for HeartTune
  */
 
+export interface LyricWord {
+  id?: string
+  text: string
+  startMs: number // Word start time in milliseconds
+  endMs: number // Word end time in milliseconds
+}
+
 export interface NormalizedLyricLine {
   id: string
   startMs: number // Start time in milliseconds (integer)
   endMs?: number // End time in milliseconds (optional)
   text: string
+  words?: LyricWord[] // Word-level timestamps for real-time karaoke synchronization
 }
 
 export type LyricsLanguageMode = 'original' | 'tamil' | 'tanglish'
+export type KaraokeMode = 'off' | 'word' | 'progressive'
 
 export interface LyricsTranslationVariant {
   trackId: string
@@ -29,9 +38,11 @@ export interface NormalizedLyrics {
   album?: string
   duration?: number
   synced: boolean
+  hasWordSync?: boolean // True if at least one line has genuine word-level timestamps
   lines: NormalizedLyricLine[]
   plainLyrics?: string
   syncedLyricsRaw?: string
+  lyricsfileRaw?: string
   provider: string
   providerTrackId?: string | number
   cachedAt: number
