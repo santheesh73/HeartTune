@@ -161,7 +161,7 @@ export default function PlaylistPage() {
         </div>
         {songs.map((song, i) => (
           <SongRow 
-            key={song.id} 
+            key={`${song.id}-${i}`} 
             song={song} 
             index={i} 
             hideIndex

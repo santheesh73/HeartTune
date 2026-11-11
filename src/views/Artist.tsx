@@ -298,7 +298,7 @@ export default function ArtistPage() {
             <div className="song-list" style={{ marginTop: '16px' }}>
               {topSongs.map((song, i) => (
                 <SongRow 
-                  key={song.id} 
+                  key={`${song.id}-${i}`} 
                   song={song} 
                   index={i} 
                   queue={topSongs} 
@@ -314,7 +314,7 @@ export default function ArtistPage() {
             <h2 className="section-title">Albums</h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px', marginTop: '16px' }}>
               {albums.map((album, i) => (
-                <AlbumCard key={album.id} album={album} index={i} />
+                <AlbumCard key={`${album.id}-${i}`} album={album} index={i} />
               ))}
             </div>
           </section>
@@ -325,7 +325,7 @@ export default function ArtistPage() {
             <h2 className="section-title">Singles & EPs</h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '16px', marginTop: '16px' }}>
               {singles.map((single, i) => (
-                <AlbumCard key={single.id} album={single} index={i} />
+                <AlbumCard key={`${single.id}-${i}`} album={single} index={i} />
               ))}
             </div>
           </section>

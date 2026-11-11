@@ -800,7 +800,7 @@ export default function Search() {
               ) : (
                 suggestions.map((song, i) => (
                   <div
-                    key={song.id}
+                    key={`${song.id}-${i}`}
                     role="button"
                     tabIndex={0}
                     className={`suggestion-item ${activeSuggestion === i ? 'active' : ''}`}
@@ -920,7 +920,7 @@ export default function Search() {
                       <div className="search-hero-songs" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         {songs.slice(0, 4).map((song, i) => (
                           <SongRow
-                            key={song.id || `hero-song-${i}`}
+                            key={`${song.id}-${i}`}
                             song={song}
                             index={i}
                             queue={songs}
@@ -1019,7 +1019,7 @@ export default function Search() {
                     </div>
                     {relatedSongs.slice(0, 8).map((song, i) => (
                       <SongRow
-                        key={song.id || `related-${i}`}
+                        key={`${song.id}-${i}`}
                         song={song}
                         index={i}
                         queue={relatedSongs}
@@ -1046,7 +1046,7 @@ export default function Search() {
               </div>
               {songs.map((song, i) => (
                 <SongRow
-                  key={song.id || `song-${i}`}
+                  key={`${song.id}-${i}`}
                   song={song}
                   index={i}
                   queue={songs}
@@ -1100,7 +1100,7 @@ export default function Search() {
             <h2>Recents</h2>
           </div>
           <div className="recent-search-list">
-            {recentSearches.map((item) => {
+            {recentSearches.map((item, i) => {
               const isItemPlaying = Boolean(
                 currentSong &&
                 item.song &&
@@ -1110,7 +1110,7 @@ export default function Search() {
 
               return (
                 <div
-                  key={item.id}
+                  key={`${item.id}-${i}`}
                   className={`recent-search-item ${
                     (item.query || '').toLowerCase() === query.trim().toLowerCase() ? 'active' : ''
                   }`}

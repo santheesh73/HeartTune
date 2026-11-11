@@ -312,10 +312,10 @@ export default function Library() {
             <Link to="/liked" className="see-all">See all</Link>
           </div>
           <div className="recent-liked">
-            {likedSongs.slice(0, 5).map((song) => {
+            {likedSongs.slice(0, 5).map((song, i) => {
               const images = getArtworkCandidates(song.image, '150x150')
               return (
-              <div key={song.id} className="recent-item">
+              <div key={`${song.id}-${i}`} className="recent-item">
                 <ArtworkImage
                   src={images[0]}
                   fallbackSrcs={images.slice(1)}

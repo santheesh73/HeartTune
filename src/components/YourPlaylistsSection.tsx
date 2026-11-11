@@ -137,7 +137,7 @@ export default function YourPlaylistsSection() {
               {shouldShowUserPlaylists &&
                 playlists.map((pl, idx) => (
                   <motion.div
-                    key={pl.id}
+                    key={`${pl.id}-${idx}`}
                     className="snap-start shrink-0 w-[165px] sm:w-[180px] md:w-[195px]"
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -176,7 +176,7 @@ export default function YourPlaylistsSection() {
 
                 return (
                   <motion.div
-                    key={section.id}
+                    key={`${section.id}-${idx}`}
                     className="snap-start shrink-0 w-[165px] sm:w-[180px] md:w-[195px]"
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}

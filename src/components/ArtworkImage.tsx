@@ -143,6 +143,7 @@ function ArtworkImageComponent({
       unoptimized={true}
       placeholder="empty"
       referrerPolicy="no-referrer"
+      crossOrigin="anonymous"
       className={`${className} artwork-image ${loaded ? 'artwork-image-loaded' : 'artwork-image-loading'}`.trim()}
       onLoad={() => {
         setLoaded((prev) => (prev ? prev : true))

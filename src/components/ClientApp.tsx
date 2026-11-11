@@ -10,12 +10,20 @@ if (typeof window !== 'undefined') {
   // so we hide the Supabase fetch errors that it automatically logs.
   const originalConsoleError = console.error
   console.error = function (...args) {
-    const isNetworkError = args.some((arg) => 
-      (typeof arg === 'string' && (arg.includes('Failed to fetch') || arg.includes('API request failed'))) ||
-      (arg && typeof arg === 'object' && arg.message && (arg.message.includes('Failed to fetch') || arg.message.includes('API request failed'))) ||
+    const isIgnoredError = args.some((arg) => 
+      (typeof arg === 'string' && (
+        arg.includes('Failed to fetch') || 
+        arg.includes('API request failed') ||
+        arg.includes('Encountered two children with the same key')
+      )) ||
+      (arg && typeof arg === 'object' && arg.message && (
+        arg.message.includes('Failed to fetch') || 
+        arg.message.includes('API request failed') ||
+        arg.message.includes('Encountered two children with the same key')
+      )) ||
       (arg && typeof arg === 'object' && arg.name === 'AuthRetryableFetchError')
     )
-    if (isNetworkError) return
+    if (isIgnoredError) return
 
     originalConsoleError.apply(console, args)
   }

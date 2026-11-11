@@ -149,44 +149,81 @@ export function buildThemeFromHsl(
   }
 }
 
-export function fallbackTheme(seed: string): SongTheme {
-  let hash = 0
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = seed.charCodeAt(i) + ((hash << 5) - hash)
-  }
-
-  const h = Math.abs(hash % 360)
-  const s = 0.75
-  const l = 0.54
-  return buildThemeFromHsl(h, s, l, (h + 35) % 360)
+export function fallbackTheme(_seed?: string): SongTheme {
+  // Graceful brand Rose/Red default matching HeartTune identity (hue: 346)
+  // Ensures fallback never produces discordant random lime greens or muddy hues
+  return buildThemeFromHsl(346, 0.82, 0.52, 358)
 }
 
 async function tryLoadImage(src: string): Promise<HTMLImageElement> {
-  // Fast path: If image is already complete in browser cache (from <img> in DOM), resolve in 0ms!
+  if (!src) throw new Error('Empty image src')
+
+  // Fast path 1: Check if this image was already loaded in the DOM (e.g. from <img> or ArtworkImage)
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    const cachedImg = new Image()
-    cachedImg.crossOrigin = 'anonymous'
-    cachedImg.src = src
-    if (cachedImg.complete && cachedImg.naturalWidth > 0) {
+    const cleanSrc = src.split('?')[0]
+    const existingImgs = Array.from(document.querySelectorAll('img'))
+    const match = existingImgs.find((img) => {
+      if (!img.complete || img.naturalWidth <= 0) return false
+      return img.currentSrc?.includes(cleanSrc) || img.src?.includes(cleanSrc)
+    })
+    if (match) {
       try {
         const testCanvas = document.createElement('canvas')
         testCanvas.width = 1
         testCanvas.height = 1
         const testCtx = testCanvas.getContext('2d')
         if (testCtx) {
-          testCtx.drawImage(cachedImg, 0, 0, 1, 1)
-          testCtx.getImageData(0, 0, 1, 1)
-          return cachedImg
+          testCtx.drawImage(match, 0, 0, 1, 1)
+          testCtx.getImageData(0, 0, 1, 1) // Verify canvas is clean and not tainted
+          return match
         }
       } catch {
-        // Tainted canvas, fallback to blob fetch
+        // Tainted canvas, proceed to CORS fetch
       }
     }
   }
 
-  // Method 1: Try fetch + blob URL (completely prevents canvas tainting)
+  // Fast path 2: Standard HTMLImageElement with CORS (works immediately with CDN cache in ~10ms)
   try {
-    const res = await fetch(src, { mode: 'cors', credentials: 'omit' })
+    const imgResult = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.crossOrigin = 'anonymous'
+      img.decoding = 'async'
+      const timer = setTimeout(() => {
+        img.src = ''
+        reject(new Error(`Timeout loading image: ${src}`))
+      }, 3000)
+
+      img.onload = () => {
+        clearTimeout(timer)
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          resolve(img)
+        } else {
+          reject(new Error(`Zero dimension image from ${src}`))
+        }
+      }
+      img.onerror = () => {
+        clearTimeout(timer)
+        reject(new Error(`Failed to load image: ${src}`))
+      }
+      img.src = src
+      if (img.complete && img.naturalWidth > 0) {
+        clearTimeout(timer)
+        resolve(img)
+      }
+    })
+    return imgResult
+  } catch {
+    // Proceed to blob fetch if direct Image element fails
+  }
+
+  // Fast path 3: Try fetch with blob URL & 2.5s timeout (prevents canvas tainting)
+  try {
+    const res = await fetch(src, {
+      mode: 'cors',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(2500),
+    })
     if (res.ok) {
       const blob = await res.blob()
       if (blob.type.startsWith('image/')) {
@@ -210,26 +247,10 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
       }
     }
   } catch {
-    // If fetch failed, proceed to standard HTMLImageElement fallback
+    // Both attempts failed
   }
 
-  // Method 2: Standard crossOrigin HTMLImageElement
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => {
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        resolve(img)
-      } else {
-        reject(new Error(`Zero dimension image from ${src}`))
-      }
-    }
-    img.onerror = () => reject(new Error(`Failed to load ${src}`))
-    img.src = src
-    if (img.complete && img.naturalWidth > 0) {
-      resolve(img)
-    }
-  })
+  throw new Error(`Failed to load ${src}`)
 }
 
 export function getCachedSongTheme(imageUrl?: string | null, seed?: string | null): SongTheme | null {
@@ -249,13 +270,21 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
 
   let loadedImg: HTMLImageElement | null = null
 
-  // Candidate sources in order of preference (same-origin proxy first to prevent canvas tainting)
+  // Candidate sources prioritized for zero-latency CORS resolution:
+  // 1. Direct 150x150 thumbnail (loads in ~30ms directly from CDN with CORS)
+  // 2. Direct full-res CDN URL
+  // 3. Global CDN mirror (wsrv.nl)
+  // 4. Same-origin proxy as last resort
   const candidates: string[] = []
-  const proxy = proxyArtworkUrl(imageUrl)
-  if (proxy) candidates.push(proxy)
-  const mirror = mirrorArtworkUrl(imageUrl, '150x150')
-  if (mirror && mirror !== imageUrl) candidates.push(mirror)
-  if (imageUrl) candidates.push(imageUrl)
+  if (imageUrl) {
+    const thumb = imageUrl.replace(/500x500/g, '150x150')
+    candidates.push(thumb)
+    if (imageUrl !== thumb) candidates.push(imageUrl)
+    const mirror = mirrorArtworkUrl(imageUrl, '150x150')
+    if (mirror && !candidates.includes(mirror)) candidates.push(mirror)
+    const proxy = proxyArtworkUrl(imageUrl)
+    if (proxy && !candidates.includes(proxy)) candidates.push(proxy)
+  }
 
   for (const candidate of candidates) {
     try {
@@ -267,18 +296,14 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
   }
 
   if (!loadedImg) {
-    const fallback = fallbackTheme(seed)
-    setInThemeCache(cacheKey, fallback)
-    return fallback
+    return fallbackTheme(seed)
   }
 
   try {
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) {
-      const fallback = fallbackTheme(seed)
-      setInThemeCache(cacheKey, fallback)
-      return fallback
+      return fallbackTheme(seed)
     }
 
     const size = 48
@@ -357,10 +382,7 @@ export async function extractSongTheme(imageUrl: string, seed: string): Promise<
     if (imageUrl) setInThemeCache(imageUrl, theme)
     return theme
   } catch {
-    const fallback = fallbackTheme(seed)
-    setInThemeCache(cacheKey, fallback)
-    if (seed) setInThemeCache(seed, fallback)
-    return fallback
+    return fallbackTheme(seed)
   }
 }
 

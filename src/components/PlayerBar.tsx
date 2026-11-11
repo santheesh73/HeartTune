@@ -690,7 +690,7 @@ export default function PlayerBar() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             >
               <div className="player-fullscreen-bg" aria-hidden="true">
-                <DynamicPlayerBackground song={currentSong} artworkUrl={fullscreenImage || image} dimmed={showLyrics} />
+                <DynamicPlayerBackground song={currentSong} artworkUrl={fullscreenImage || image} theme={activeTheme} dimmed={showLyrics} />
               </div>
 
               <div className="player-fullscreen-content-wrapper w-full flex flex-col justify-between">
