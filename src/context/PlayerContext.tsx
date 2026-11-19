@@ -1077,7 +1077,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           smartMixEngine.recordTrackPlayed(fast.resolvedSong.id)
           const playPromise = audio.play()
           if (playPromise) {
-            await playPromise
+            try {
+              await playPromise
+            } catch (playErr: unknown) {
+              if (playErr instanceof Error && playErr.name === 'AbortError') {
+                return false
+              }
+              throw playErr
+            }
           }
           performanceTracker.record('PLAYBACK_START', { trackId: fast.resolvedSong.id })
 
@@ -1261,7 +1268,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         smartMixEngine.recordTrackPlayed(resolvedSong.id)
         const playPromise = audio.play()
         if (playPromise) {
-          await playPromise
+          try {
+            await playPromise
+          } catch (playErr: unknown) {
+            if (playErr instanceof Error && playErr.name === 'AbortError') {
+              return false
+            }
+            throw playErr
+          }
         }
         performanceTracker.record('PLAYBACK_START', { trackId: resolvedSong.id })
 
@@ -1699,7 +1713,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             console.log('[HeartTune LockScreen] Calling audio.play() on fast path')
             const playPromise = audio.play()
             if (playPromise) {
-              await playPromise
+              try {
+                await playPromise
+              } catch (playErr: unknown) {
+                if (playErr instanceof Error && playErr.name === 'AbortError') {
+                  return
+                }
+                throw playErr
+              }
             }
             console.log('[HeartTune LockScreen] audio.play() resolved successfully on fast path!')
 

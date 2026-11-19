@@ -16,6 +16,8 @@ export function isOffline() {
 
 export function isOfflineError(error: unknown): boolean {
   if (isOffline()) return true
+  if (!error) return false
+
   const message = getErrorMessage(error).toLowerCase()
   const details = (
     error && typeof error === 'object' && typeof (error as Record<string, unknown>).details === 'string'
@@ -23,15 +25,27 @@ export function isOfflineError(error: unknown): boolean {
       : ''
   ).toLowerCase()
 
-  const combined = `${message} ${details}`
+  const name = (
+    error && typeof error === 'object' && typeof (error as Record<string, unknown>).name === 'string'
+      ? ((error as Record<string, unknown>).name as string)
+      : ''
+  ).toLowerCase()
+
+  const combined = `${message} ${details} ${name}`
   return (
     combined.includes('failed to fetch') ||
+    combined.includes('fetch failed') ||
     combined.includes('networkerror') ||
+    combined.includes('network error') ||
     combined.includes('load failed') ||
     combined.includes('supabase is not configured') ||
     combined.includes('unable to reach supabase') ||
     combined.includes('connection refused') ||
-    combined.includes('aborted')
+    combined.includes('aborted') ||
+    combined.includes('aborterror') ||
+    combined.includes('err_internet_disconnected') ||
+    combined.includes('err_name_not_resolved') ||
+    combined.includes('typeerror: failed to fetch')
   )
 }
 
