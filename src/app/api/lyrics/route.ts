@@ -221,8 +221,19 @@ function rankCandidates(
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
-  const rawName = (searchParams.get('name') || '').trim()
-  const rawArtist = (searchParams.get('artist') || '').trim()
+  const rawName = (
+    searchParams.get('name') ||
+    searchParams.get('song') ||
+    searchParams.get('track') ||
+    searchParams.get('trackName') ||
+    ''
+  ).trim()
+  const rawArtist = (
+    searchParams.get('artist') ||
+    searchParams.get('artistName') ||
+    searchParams.get('artists') ||
+    ''
+  ).trim()
   const extractedMovie = extractSoundtrackMovie(rawName)
   const album = (searchParams.get('album') || '').trim() || extractedMovie || ''
   const durationStr = searchParams.get('duration')
