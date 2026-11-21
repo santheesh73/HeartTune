@@ -899,58 +899,60 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           })
         : targetIndices.map((targetIdx) => q[targetIdx]).filter((s): s is Song => Boolean(s))
 
-      for (const targetSong of targetSongs) {
-        if (!targetSong) continue
+      await Promise.all(
+        targetSongs.map(async (targetSong) => {
+          if (!targetSong) return
 
-        // Never prefetch active track
-        if (cur?.id && targetSong.id === cur.id) continue
+          // Never prefetch active track
+          if (cur?.id && targetSong.id === cur.id) return
 
-        // Check local downloads first (offline-ready)
-        const downloaded = await offlineRepository.getDownloadedSong(targetSong.id)
-        if (downloaded && downloaded.blob) {
-          const blobUrl = URL.createObjectURL(downloaded.blob)
-          streamCacheRef.current.set(targetSong.id, {
-            url: blobUrl,
-            song: downloaded.song || targetSong,
-            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-            isLocal: true,
-          })
-          continue
-        }
-
-        const cached = streamCacheRef.current.get(targetSong.id)
-        if (cached && cached.expiresAt > Date.now()) continue
-
-        // When offline, skip remote fetch for undownloaded tracks
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          continue
-        }
-
-        // If direct downloadUrl is available, cache synchronously
-        if (!isPreviewClip(targetSong) && targetSong.downloadUrl?.length) {
-          const directUrl = getBestAudioUrl(targetSong)
-          if (directUrl && !directUrl.includes('preview.saavncdn.com')) {
+          // Check local downloads first (offline-ready)
+          const downloaded = await offlineRepository.getDownloadedSong(targetSong.id)
+          if (downloaded && downloaded.blob) {
+            const blobUrl = URL.createObjectURL(downloaded.blob)
             streamCacheRef.current.set(targetSong.id, {
-              url: directUrl,
-              song: targetSong,
-              expiresAt: Date.now() + CACHE_EXPIRY,
+              url: blobUrl,
+              song: downloaded.song || targetSong,
+              expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+              isLocal: true,
             })
-            void prefetchManager.resolveTrack(targetSong, { isPrefetch: true }).catch(() => {})
-            continue
+            return
           }
-        }
 
-        // Deduplicated prefetch with state tracking, bounded LRU cache, and 429 backoff
-        void prefetchManager.prefetchTrack(targetSong, cur?.id).then((playable) => {
-          if (playable && playable.url) {
-            streamCacheRef.current.set(targetSong.id, {
-              url: playable.url,
-              song: playable.song,
-              expiresAt: playable.expiresAt || Date.now() + CACHE_EXPIRY,
-            })
+          const cached = streamCacheRef.current.get(targetSong.id)
+          if (cached && cached.expiresAt > Date.now()) return
+
+          // When offline, skip remote fetch for undownloaded tracks
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            return
           }
-        }).catch(() => {})
-      }
+
+          // If direct downloadUrl is available, cache synchronously
+          if (!isPreviewClip(targetSong) && targetSong.downloadUrl?.length) {
+            const directUrl = getBestAudioUrl(targetSong)
+            if (directUrl && !directUrl.includes('preview.saavncdn.com')) {
+              streamCacheRef.current.set(targetSong.id, {
+                url: directUrl,
+                song: targetSong,
+                expiresAt: Date.now() + CACHE_EXPIRY,
+              })
+              void prefetchManager.resolveTrack(targetSong, { isPrefetch: true }).catch(() => {})
+              return
+            }
+          }
+
+          // Deduplicated prefetch with state tracking, bounded LRU cache, and 429 backoff
+          void prefetchManager.prefetchTrack(targetSong, cur?.id).then((playable) => {
+            if (playable && playable.url) {
+              streamCacheRef.current.set(targetSong.id, {
+                url: playable.url,
+                song: playable.song,
+                expiresAt: playable.expiresAt || Date.now() + CACHE_EXPIRY,
+              })
+            }
+          }).catch(() => {})
+        })
+      )
 
       // If near end of queue, prefetch autoplay recommendations
       if (q.length - idx <= 2) {
@@ -1202,11 +1204,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           try {
             const fetchPromise = fetch(src, { signal: abortController.signal })
             const timeoutPromise = new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), 6000)
+              setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), fast ? 15 : 50)
             )
             const res = await Promise.race([fetchPromise, timeoutPromise])
             if (res.ok) {
-              const blob = await res.blob()
+              const blobPromise = res.blob()
+              const blobTimeout = new Promise<Blob>((_, reject) =>
+                setTimeout(() => reject(new Error('Blob convert timeout, streaming directly')), 15)
+              )
+              const blob = await Promise.race([blobPromise, blobTimeout])
               if (switchRequestIdRef.current === reqId) {
                 resolvedBlobUrl = URL.createObjectURL(blob)
                 src = resolvedBlobUrl
@@ -1863,16 +1869,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const targetSong = q[prevIdx]
     if (!targetSong) return
 
-    const isCurrentPlaying =
-      isPlayingRef.current &&
-      Boolean(currentSongRef.current?.id) &&
-      currentSongRef.current?.id !== targetSong.id
-
-    const fast = getFastTrackUrl(targetSong, streamCacheRef.current)
-    if (!isCurrentPlaying || (fast && fast.url.startsWith('blob:'))) {
-      setQueueIndex(prevIdx)
-      queueIndexRef.current = prevIdx
-    }
+    setQueueIndex(prevIdx)
+    queueIndexRef.current = prevIdx
 
     isExplicitlyPausedRef.current = false
     void loadAndPlay(targetSong, false, { queue: q, index: prevIdx })
@@ -2658,18 +2656,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       allowUserAddedDuplicates: true,
     })
 
-    const isCurrentPlaying =
-      isPlayingRef.current &&
-      Boolean(currentSongRef.current?.id) &&
-      currentSongRef.current?.id !== song.id
-
-    const fast = getFastTrackUrl(song, streamCacheRef.current)
-    if (!isCurrentPlaying || (fast && fast.url.startsWith('blob:'))) {
-      setQueue(deduplicated)
-      queueRef.current = deduplicated
-      setQueueIndex(newIndex)
-      queueIndexRef.current = newIndex
-    }
+    setQueue(deduplicated)
+    queueRef.current = deduplicated
+    setQueueIndex(newIndex)
+    queueIndexRef.current = newIndex
 
     if (shuffleRef.current) {
       playedShuffleIndicesRef.current = new Set([newIndex])
@@ -2816,15 +2806,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const targetSong = activeQueue[index]
     if (!targetSong) return
 
-    const isCurrentPlaying =
-      isPlayingRef.current &&
-      Boolean(currentSongRef.current?.id) &&
-      currentSongRef.current?.id !== targetSong.id
-
-    if (!isCurrentPlaying || getFastTrackUrl(targetSong, streamCacheRef.current)) {
-      setQueueIndex(index)
-      queueIndexRef.current = index
-    }
+    setQueueIndex(index)
+    queueIndexRef.current = index
 
     void loadAndPlay(targetSong, false, { queue: activeQueue, index })
   }, [loadAndPlay])
