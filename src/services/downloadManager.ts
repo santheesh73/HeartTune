@@ -12,6 +12,9 @@ export interface LocalDownloadedSongRecord {
   fileSize: number
   mimeType: string
   downloadedAt: number
+  duration?: number
+  imageUrl?: string
+  downloadUrl?: string
 }
 
 export interface SongDownloadState {

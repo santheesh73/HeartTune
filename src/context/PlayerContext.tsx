@@ -284,6 +284,19 @@ export function getFastTrackUrl(
   return null
 }
 
+const sessionBlobUrlMap = new Map<string, string>()
+
+export function getOrCreateBlobUrl(songId: string, blob: Blob): string {
+  const existing = sessionBlobUrlMap.get(songId)
+  if (existing) return existing
+
+  const mime = blob.type && blob.type.startsWith('audio/') ? blob.type : 'audio/mp4'
+  const normalizedBlob = blob.type === mime ? blob : new Blob([blob], { type: mime })
+  const url = URL.createObjectURL(normalizedBlob)
+  sessionBlobUrlMap.set(songId, url)
+  return url
+}
+
 /**
  * Authoritative Local-First Audio Source Resolver
  * Prioritizes local downloaded audio over network in all circumstances.
@@ -311,7 +324,7 @@ export async function resolvePlayableSource(
     if (downloaded && downloaded.blob && downloaded.blob.size > 0) {
       console.log(`[Offline] local audio found for ${song.id}`)
       console.log(`[Offline] creating local playback source for ${song.id}`)
-      const localBlobUrl = URL.createObjectURL(downloaded.blob)
+      const localBlobUrl = getOrCreateBlobUrl(song.id, downloaded.blob)
       const resolvedSong = downloaded.song || song
       cache.set(song.id, {
         url: localBlobUrl,
@@ -909,7 +922,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           // Check local downloads first (offline-ready)
           const downloaded = await offlineRepository.getDownloadedSong(targetSong.id)
           if (downloaded && downloaded.blob) {
-            const blobUrl = URL.createObjectURL(downloaded.blob)
+            const blobUrl = getOrCreateBlobUrl(targetSong.id, downloaded.blob)
             streamCacheRef.current.set(targetSong.id, {
               url: blobUrl,
               song: downloaded.song || targetSong,
@@ -1002,7 +1015,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (downloaded && downloaded.blob && downloaded.blob.size > 0) {
         console.log(`[Offline] local audio found for ${song.id}`)
         console.log(`[Offline] creating local playback source for ${song.id}`)
-        const localBlobUrl = URL.createObjectURL(downloaded.blob)
+        const localBlobUrl = getOrCreateBlobUrl(song.id, downloaded.blob)
         streamCacheRef.current.set(song.id, {
           url: localBlobUrl,
           song: downloaded.song || song,
@@ -1025,7 +1038,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (fast && (!isCurrentAudioPlaying || fast.url.startsWith('blob:'))) {
         try {
           if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
-            URL.revokeObjectURL(blobUrlRef.current)
+            if (!Array.from(sessionBlobUrlMap.values()).includes(blobUrlRef.current)) {
+              URL.revokeObjectURL(blobUrlRef.current)
+            }
             blobUrlRef.current = null
           }
           if (fast.url.startsWith('blob:')) {
@@ -1233,7 +1248,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         updateMediaSession(resolvedSong)
 
         if (blobUrlRef.current && blobUrlRef.current !== src) {
-          URL.revokeObjectURL(blobUrlRef.current)
+          if (!Array.from(sessionBlobUrlMap.values()).includes(blobUrlRef.current)) {
+            URL.revokeObjectURL(blobUrlRef.current)
+          }
           blobUrlRef.current = null
         }
         if (resolvedBlobUrl) {
@@ -1621,7 +1638,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (downloaded && downloaded.blob && downloaded.blob.size > 0) {
           console.log('[Offline] local audio found for', nextSong.id)
           console.log('[Offline] creating local playback source for', nextSong.id)
-          const blobUrl = URL.createObjectURL(downloaded.blob)
+          const blobUrl = getOrCreateBlobUrl(nextSong.id, downloaded.blob)
           streamCacheRef.current.set(nextSong.id, {
             url: blobUrl,
             song: downloaded.song || nextSong,
@@ -1661,7 +1678,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             console.log('[HeartTune LockScreen] Executing synchronous fast-path transition for:', activeFast.resolvedSong.name)
 
             if (blobUrlRef.current && blobUrlRef.current !== activeFast.url) {
-              URL.revokeObjectURL(blobUrlRef.current)
+              if (!Array.from(sessionBlobUrlMap.values()).includes(blobUrlRef.current)) {
+                URL.revokeObjectURL(blobUrlRef.current)
+              }
               blobUrlRef.current = null
             }
             if (activeFast.url.startsWith('blob:')) {
@@ -2630,7 +2649,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener('ended', onEnd)
       audio.removeEventListener('error', onError)
       if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current)
+        if (!Array.from(sessionBlobUrlMap.values()).includes(blobUrlRef.current)) {
+          URL.revokeObjectURL(blobUrlRef.current)
+        }
         blobUrlRef.current = null
       }
       if (activeFetchAbortControllerRef.current) {

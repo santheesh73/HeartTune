@@ -12,6 +12,8 @@ import { mapRecordToSong } from '../services/songRecord'
 import { getLocalDownloadRecords, removeLocalDownloadRecord, type LocalDownloadedSongRecord } from '../services/downloadManager'
 import type { DownloadMetadata, Song } from '../types'
 import SongRow from '../components/SongRow'
+import SongArtwork from '../components/SongArtwork'
+import { resizeArtworkUrl } from '../lib/utils/artwork'
 
 interface DownloadListEntry {
   id: string
@@ -33,24 +35,35 @@ function mergeTrackedSong(record: DownloadMetadata, fullSong: Song | undefined) 
   }
 }
 
-function localRecordToSong(record: LocalDownloadedSongRecord): Song {
+function localRecordToSong(record: LocalDownloadedSongRecord, knownEntries?: DownloadListEntry[]): Song {
+  const match = knownEntries?.find((e) => e.id === record.songId)?.song
+  if (match) return match
+
+  const images = record.imageUrl
+    ? [
+        { quality: '50x50', url: resizeArtworkUrl(record.imageUrl, '50x50') },
+        { quality: '150x150', url: resizeArtworkUrl(record.imageUrl, '150x150') },
+        { quality: '500x500', url: resizeArtworkUrl(record.imageUrl, '500x500') },
+      ]
+    : []
+
   return {
     id: record.songId,
     name: record.title,
     type: 'song',
-    duration: 0,
+    duration: record.duration || 0,
     year: '',
     artists: {
       primary: record.artist ? [{ id: '1', name: record.artist, role: 'singer' }] : [],
       all: record.artist ? [{ id: '1', name: record.artist, role: 'singer' }] : [],
     },
     album: {
-      id: '',
+      id: record.album || '',
       name: record.album || 'Downloaded Track',
       url: '',
     },
-    image: [],
-    downloadUrl: [],
+    image: images,
+    downloadUrl: record.downloadUrl ? [{ quality: '320kbps', url: record.downloadUrl }] : [],
   }
 }
 
@@ -104,6 +117,9 @@ export default function Downloads() {
       setEntries(nextEntries)
       const currentLocalRecords = getLocalDownloadRecords()
       setLocalRecords(currentLocalRecords)
+      if (isInitial && nextEntries.length === 0 && currentLocalRecords.length > 0) {
+        setDestinationTab('device')
+      }
       // Data is ready, dismiss skeleton loader immediately
       setLoading(false)
 
@@ -131,7 +147,6 @@ export default function Downloads() {
             }))
 
             currentEntries = [...nextEntries, ...initialTrackedEntries]
-            setEntries(currentEntries)
 
             // Best-effort enrichment: try to fetch full catalog song objects to enrich images/details,
             // but NEVER let catalog API errors (e.g. 429 rate limit or offline) fail the view or hide downloads.
@@ -150,12 +165,12 @@ export default function Downloads() {
                       song: mergeTrackedSong(record, fullSongsById.get(entry.id)),
                     }
                   })
-                  setEntries(currentEntries)
                 }
               } catch {
                 // Silently ignore catalog enrichment failure: saved metadata is already fully playable
               }
             }
+            setEntries(currentEntries)
           }
         } catch (error) {
           if (!isMountedRef.current) return
@@ -335,7 +350,7 @@ export default function Downloads() {
             <motion.button
               className="play-all-btn large"
               onClick={() => {
-                const localSongs = filteredLocalRecords.map(localRecordToSong)
+                const localSongs = filteredLocalRecords.map((r) => localRecordToSong(r, entries))
                 if (localSongs.length > 0) {
                   playSong(localSongs[0], localSongs)
                 }
@@ -445,7 +460,7 @@ export default function Downloads() {
               const isSavedInApp = isDownloadedInsideApp ? isDownloadedInsideApp(entry.id) : isDownloaded(entry.id)
               return (
                 <SongRow
-                  key={`${entry.id}-${i}`}
+                  key={entry.id}
                   song={entry.song}
                   index={i}
                   hideIndex
@@ -486,12 +501,12 @@ export default function Downloads() {
               <span>Size</span>
               <span />
             </div>
-            {filteredLocalRecords.map((record, i) => {
-              const songObj = localRecordToSong(record)
+            {filteredLocalRecords.map((record) => {
+              const songObj = localRecordToSong(record, entries)
               const isSavedInApp = isDownloadedInsideApp ? isDownloadedInsideApp(record.songId) : isDownloaded(record.songId)
               return (
                 <div
-                  key={`${record.songId}-${i}`}
+                  key={record.songId}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -506,7 +521,7 @@ export default function Downloads() {
                   <button
                     type="button"
                     className="icon-btn"
-                    onClick={() => playSong(songObj, filteredLocalRecords.map(localRecordToSong))}
+                    onClick={() => playSong(songObj, filteredLocalRecords.map((r) => localRecordToSong(r, entries)))}
                     title={`Play ${record.title}`}
                     aria-label={`Play ${record.title}`}
                     style={{
@@ -524,6 +539,11 @@ export default function Downloads() {
                   >
                     <Play size={16} fill="currentColor" />
                   </button>
+
+                  {/* Artwork thumbnail */}
+                  <div style={{ width: 44, height: 44, borderRadius: 8, overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255, 255, 255, 0.05)' }}>
+                    <SongArtwork images={songObj.image} alt={record.title} size="150x150" songId={record.songId} />
+                  </div>
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: '0.92rem', color: '#fff' }}>

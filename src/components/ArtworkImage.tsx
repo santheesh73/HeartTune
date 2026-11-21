@@ -102,6 +102,11 @@ function ArtworkImageComponent({
 
     async function loadLocalArtwork() {
       try {
+        if (songId && localBlobUrlCache.has(songId)) {
+          setLocalBlobUrl(localBlobUrlCache.get(songId) || null)
+          return
+        }
+
         // 1. Try with songId directly or activeSrc
         let blob: Blob | null = null
         if (songId) {
@@ -137,9 +142,6 @@ function ArtworkImageComponent({
     void loadLocalArtwork()
     return () => {
       active = false
-      if (createdUrl) {
-        URL.revokeObjectURL(createdUrl)
-      }
     }
   }, [activeSrc, candidates, songId])
 

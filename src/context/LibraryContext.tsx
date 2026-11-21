@@ -459,8 +459,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
             fileSize: blob.size,
             mimeType: blob.type || `audio/${ext}`,
             downloadedAt: Date.now(),
+            duration: Number(song.duration) || 0,
+            imageUrl: song.image?.[0]?.url || '',
+            downloadUrl: audioUrl,
           })
           setLocalDownloadedIds((prev) => new Set(prev).add(song.id))
+
+          // Seamless offline availability: persist into app offline storage so song plays perfectly inside HeartTune
+          if (!existingOffline) {
+            void saveDownload(song, blob).catch(() => {})
+            setDownloadedIds((prev) => new Set(prev).add(song.id))
+          }
 
           if (user && !controller.signal.aborted) {
             try {
