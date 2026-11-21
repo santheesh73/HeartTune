@@ -461,6 +461,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
             downloadedAt: Date.now(),
           })
           setLocalDownloadedIds((prev) => new Set(prev).add(song.id))
+
+          if (user && !controller.signal.aborted) {
+            try {
+              await saveDownloadMetadata(user.id, song)
+            } catch {
+              // Silently ignore background cloud sync error for local download
+            }
+          }
         }
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -478,7 +486,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         })
       }
     },
-    [downloadingLocalIds]
+    [downloadingLocalIds, user]
   )
 
   const downloadSong = downloadInsideApp

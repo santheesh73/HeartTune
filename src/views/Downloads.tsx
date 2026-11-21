@@ -6,7 +6,7 @@ import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
 import { useAuth } from '../hooks/useAuth'
 import { getSongs } from '../api/saavn'
-import { getDownloads } from '../services/downloadService'
+import { getDownloads, saveDownloadMetadata } from '../services/downloadService'
 import { getErrorMessage, isOffline, isOfflineError } from '../services/serviceUtils'
 import { mapRecordToSong } from '../services/songRecord'
 import { getLocalDownloadRecords, removeLocalDownloadRecord, type LocalDownloadedSongRecord } from '../services/downloadManager'
@@ -33,6 +33,27 @@ function mergeTrackedSong(record: DownloadMetadata, fullSong: Song | undefined) 
   }
 }
 
+function localRecordToSong(record: LocalDownloadedSongRecord): Song {
+  return {
+    id: record.songId,
+    name: record.title,
+    type: 'song',
+    duration: 0,
+    year: '',
+    artists: {
+      primary: record.artist ? [{ id: '1', name: record.artist, role: 'singer' }] : [],
+      all: record.artist ? [{ id: '1', name: record.artist, role: 'singer' }] : [],
+    },
+    album: {
+      id: '',
+      name: record.album || 'Downloaded Track',
+      url: '',
+    },
+    image: [],
+    downloadUrl: [],
+  }
+}
+
 export default function Downloads() {
   const [entries, setEntries] = useState<DownloadListEntry[]>([])
   const [localRecords, setLocalRecords] = useState<LocalDownloadedSongRecord[]>(() => getLocalDownloadRecords())
@@ -42,15 +63,15 @@ export default function Downloads() {
   const [localError, setLocalError] = useState<string | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const { playSong } = usePlayer()
-  const { removeDownloaded, refreshDownloads, downloadCount, downloadMetadataError, isDownloaded, isDownloadedInsideApp } = useLibrary()
+  const { removeDownloaded, downloadCount, downloadMetadataError, isDownloaded, isDownloadedInsideApp, downloadInsideApp } = useLibrary()
   const { user } = useAuth()
 
   const isMountedRef = useRef(true)
-  const refreshDownloadsRef = useRef(refreshDownloads)
+  const entriesLengthRef = useRef(entries.length)
 
   useEffect(() => {
-    refreshDownloadsRef.current = refreshDownloads
-  }, [refreshDownloads])
+    entriesLengthRef.current = entries.length
+  }, [entries.length])
 
   useEffect(() => {
     isMountedRef.current = true
@@ -60,7 +81,7 @@ export default function Downloads() {
   }, [])
 
   const loadDownloads = useCallback(async (isInitial = false) => {
-    if (isInitial && entries.length === 0 && getLocalDownloadRecords().length === 0) {
+    if (isInitial && entriesLengthRef.current === 0 && getLocalDownloadRecords().length === 0) {
       setLoading(true)
     }
     setLocalError(null)
@@ -81,7 +102,8 @@ export default function Downloads() {
 
       let currentEntries = nextEntries
       setEntries(nextEntries)
-      setLocalRecords(getLocalDownloadRecords())
+      const currentLocalRecords = getLocalDownloadRecords()
+      setLocalRecords(currentLocalRecords)
       // Data is ready, dismiss skeleton loader immediately
       setLoading(false)
 
@@ -89,6 +111,14 @@ export default function Downloads() {
         try {
           const metadata = await getDownloads(user.id)
           if (!isMountedRef.current) return
+
+          // Auto-sync any device records that are not yet in Supabase
+          const cloudSongIds = new Set(metadata.map((r) => r.song_id))
+          for (const rec of currentLocalRecords) {
+            if (!cloudSongIds.has(rec.songId)) {
+              void saveDownloadMetadata(user.id, localRecordToSong(rec)).catch(() => {})
+            }
+          }
 
           const missingRecords = metadata.filter((record) => !seenIds.has(record.song_id))
 
@@ -174,13 +204,6 @@ export default function Downloads() {
           // Silently ignore catalog duration enrichment error
         }
       }
-
-      // Sync library download count in the background without re-triggering this view
-      try {
-        await refreshDownloadsRef.current?.()
-      } catch {
-        // Silently ignore background count sync failure
-      }
     } catch (error) {
       if (!isMountedRef.current) return
       if (entries.length === 0) {
@@ -191,7 +214,9 @@ export default function Downloads() {
         setLoading(false)
       }
     }
-  }, [user, entries.length])
+    // Intentionally omit entries.length to prevent infinite re-render loop
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
 
   useEffect(() => {
     let active = true
@@ -242,7 +267,12 @@ export default function Downloads() {
   }, [localRecords, searchQuery])
 
   const songs = filteredEntries.map((e) => e.song)
-  const trackedCount = Math.max(downloadCount, entries.length)
+  const trackedCount = useMemo(() => {
+    const uniqueIds = new Set<string>()
+    entries.forEach((e) => uniqueIds.add(e.id))
+    localRecords.forEach((r) => uniqueIds.add(r.songId))
+    return Math.max(downloadCount, uniqueIds.size)
+  }, [downloadCount, entries, localRecords])
 
   return (
     <div className="page downloads-page">
@@ -257,7 +287,7 @@ export default function Downloads() {
         <div>
           <p className="playlist-type">Offline</p>
           <h1>Downloaded Songs</h1>
-          <p className="playlist-meta">{trackedCount} songs tracked in your library</p>
+          <p className="playlist-meta">{trackedCount} {trackedCount === 1 ? 'song' : 'songs'} tracked in your library</p>
         </div>
       </motion.div>
 
@@ -294,6 +324,22 @@ export default function Downloads() {
             <motion.button
               className="play-all-btn large"
               onClick={() => playSong(songs[0], songs)}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              <Play size={20} fill="currentColor" /> Play All
+            </motion.button>
+          )}
+
+          {destinationTab === 'device' && filteredLocalRecords.length > 0 && (
+            <motion.button
+              className="play-all-btn large"
+              onClick={() => {
+                const localSongs = filteredLocalRecords.map(localRecordToSong)
+                if (localSongs.length > 0) {
+                  playSong(localSongs[0], localSongs)
+                }
+              }}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
@@ -362,8 +408,24 @@ export default function Downloads() {
         entries.length === 0 ? (
           <div className="empty-state">
             <Download size={64} />
-            <h2>No downloads yet</h2>
-            <p>Download songs to listen offline</p>
+            <h2>No downloads in HeartTune yet</h2>
+            <p>
+              {localRecords.length > 0
+                ? `You have ${localRecords.length} ${localRecords.length === 1 ? 'song' : 'songs'} saved to your device.`
+                : 'Download songs to listen offline without internet.'}
+            </p>
+            {localRecords.length > 0 && (
+              <div style={{ marginTop: '16px' }}>
+                <button
+                  type="button"
+                  className="play-all-btn"
+                  onClick={() => setDestinationTab('device')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontSize: '0.9rem', cursor: 'pointer' }}
+                >
+                  <FolderDown size={18} /> View Saved on Device ({localRecords.length})
+                </button>
+              </div>
+            )}
           </div>
         ) : filteredEntries.length === 0 ? (
           <div className="empty-state" style={{ padding: '48px 0' }}>
@@ -424,65 +486,145 @@ export default function Downloads() {
               <span>Size</span>
               <span />
             </div>
-            {filteredLocalRecords.map((record, i) => (
-              <div
-                key={`${record.songId}-${i}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  marginBottom: '8px',
-                  gap: '14px',
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: '0.92rem', color: '#fff' }}>
-                    {record.title}
-                  </p>
-                  <p style={{ margin: 0, fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.5)' }}>
-                    {record.artist} • <span style={{ opacity: 0.8 }}>{record.filename}</span>
-                  </p>
-                </div>
-                <div style={{ color: 'rgba(255, 255, 255, 0.5)', fontSize: '0.82rem', flexShrink: 0 }}>
-                  {(record.fileSize / (1024 * 1024)).toFixed(1)} MB
-                </div>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => {
-                    removeLocalDownloadRecord(record.songId)
-                    setLocalRecords(getLocalDownloadRecords())
-                  }}
-                  title="Remove device file record"
-                  aria-label={`Remove ${record.title} from device list`}
+            {filteredLocalRecords.map((record, i) => {
+              const songObj = localRecordToSong(record)
+              const isSavedInApp = isDownloadedInsideApp ? isDownloadedInsideApp(record.songId) : isDownloaded(record.songId)
+              return (
+                <div
+                  key={`${record.songId}-${i}`}
                   style={{
-                    color: 'rgba(255, 255, 255, 0.45)',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '6px',
-                    borderRadius: '50%',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    transition: 'color 0.15s, background-color 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.color = '#f87171'
-                    e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.color = 'rgba(255, 255, 255, 0.45)'
-                    e.currentTarget.style.backgroundColor = 'transparent'
+                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    marginBottom: '8px',
+                    gap: '14px',
                   }}
                 >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
+                  {/* Play Button */}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => playSong(songObj, filteredLocalRecords.map(localRecordToSong))}
+                    title={`Play ${record.title}`}
+                    aria-label={`Play ${record.title}`}
+                    style={{
+                      color: 'var(--color-primary, #ff0055)',
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '8px',
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Play size={16} fill="currentColor" />
+                  </button>
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: '0.92rem', color: '#fff' }}>
+                      {record.title}
+                    </p>
+                    <p style={{ margin: 0, fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.5)' }}>
+                      {record.artist} • <span style={{ opacity: 0.8 }}>{record.filename}</span>
+                    </p>
+                  </div>
+                  <div style={{ color: 'rgba(255, 255, 255, 0.5)', fontSize: '0.82rem', flexShrink: 0 }}>
+                    {(record.fileSize / (1024 * 1024)).toFixed(1)} MB
+                  </div>
+
+                  {/* Make available inside HeartTune if not already */}
+                  {!isSavedInApp ? (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={async () => {
+                        try {
+                          await downloadInsideApp(songObj)
+                          await loadDownloads(false)
+                        } catch (err) {
+                          console.error('Failed to save to app offline storage', err)
+                        }
+                      }}
+                      title="Make available offline inside HeartTune"
+                      aria-label="Save for offline listening in HeartTune"
+                      style={{
+                        color: 'rgba(255, 255, 255, 0.7)',
+                        background: 'rgba(255, 255, 255, 0.08)',
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: '6px 12px',
+                        borderRadius: '16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '0.78rem',
+                        fontWeight: 500,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Download size={14} />
+                      <span className="hidden sm:inline">Offline in HeartTune</span>
+                    </button>
+                  ) : (
+                    <span
+                      style={{
+                        color: '#4ade80',
+                        fontSize: '0.78rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 8px',
+                        background: 'rgba(74, 222, 128, 0.1)',
+                        borderRadius: '12px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      ✓ Offline
+                    </span>
+                  )}
+
+                  {/* Remove Local Download */}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => {
+                      removeLocalDownloadRecord(record.songId)
+                      setLocalRecords(getLocalDownloadRecords())
+                    }}
+                    title="Remove device file record"
+                    aria-label={`Remove ${record.title} from device list`}
+                    style={{
+                      color: 'rgba(255, 255, 255, 0.45)',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '6px',
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      transition: 'color 0.15s, background-color 0.15s',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.color = '#f87171'
+                      e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)'
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.color = 'rgba(255, 255, 255, 0.45)'
+                      e.currentTarget.style.backgroundColor = 'transparent'
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              )
+            })}
           </div>
         )
       )}
