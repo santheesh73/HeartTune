@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
@@ -18,6 +18,7 @@ export default function Home() {
   const { language } = useLanguage()
   const isMobile = useIsMobile()
   const queryClient = useQueryClient()
+  const isInitialMount = useRef(true)
   
   const [configs, setConfigs] = useState<HomeFeedConfig[]>(() =>
     generateHomeFeedConfigs(user?.id || null, language)
@@ -29,21 +30,35 @@ export default function Home() {
       setConfigs(feedConfigs)
     }
 
-    fetchFeeds()
+    if (isInitialMount.current) {
+      isInitialMount.current = false
+    } else {
+      fetchFeeds()
+    }
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
     const handleUpdate = () => {
-      // Clear Redis cache so new data is fetched for the effective user
-      const effectiveUserId = user?.id || getEffectiveUserId()
-      void clearRecommendationsCache(effectiveUserId)
-      // Immediately invalidate tanstack query cache for home sections so they re-fetch
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      setTimeout(fetchFeeds, 300)
+      if (debounceTimer) {
+        clearTimeout(debounceTimer)
+      }
+      debounceTimer = setTimeout(() => {
+        // Clear Redis cache so new data is fetched for the effective user
+        const effectiveUserId = user?.id || getEffectiveUserId()
+        void clearRecommendationsCache(effectiveUserId)
+        // Invalidate tanstack query cache for home sections so they re-fetch
+        void queryClient.invalidateQueries({ queryKey: ['home'] })
+        fetchFeeds()
+      }, 500)
     }
 
     window.addEventListener('hearttune:recently-played-updated', handleUpdate)
     window.addEventListener('hearttune:recommendations-invalidate', handleUpdate)
 
     return () => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer)
+      }
       window.removeEventListener('hearttune:recently-played-updated', handleUpdate)
       window.removeEventListener('hearttune:recommendations-invalidate', handleUpdate)
     }

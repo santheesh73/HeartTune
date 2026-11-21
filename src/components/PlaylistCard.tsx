@@ -43,7 +43,7 @@ export default function PlaylistCard({ playlist, index = 0 }: PlaylistCardProps)
             coverImage={coverUrl}
             coverImages={userCoverImages}
             className="album-card-image"
-            sizes="(max-width: 640px) 44vw, (max-width: 1100px) 25vw, 220px"
+            sizes="(max-width: 640px) 30vw, (max-width: 1100px) 25vw, 220px"
           />
         </div>
         <h3 className="album-card-title">{playlist.name}</h3>

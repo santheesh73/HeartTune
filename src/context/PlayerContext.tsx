@@ -1018,7 +1018,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
       const songFailedUrls = failedUrlsForSongRef.current.get(song.id)
-      const fast = getFastTrackUrl(song, streamCacheRef.current, songFailedUrls)
+      let fast = getFastTrackUrl(song, streamCacheRef.current, songFailedUrls)
 
       if (fast && (!isCurrentAudioPlaying || fast.url.startsWith('blob:'))) {
         try {
@@ -1134,6 +1134,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             return false
           }
           console.warn('[Player] Fast-path playback failed, invalidating cache and falling back to fresh resolution:', err)
+          if (fast?.url) {
+            if (!failedUrlsForSongRef.current.has(song.id)) {
+              failedUrlsForSongRef.current.set(song.id, new Set())
+            }
+            failedUrlsForSongRef.current.get(song.id)?.add(fast.url)
+          }
+          fast = null
           streamCacheRef.current.delete(song.id)
           prefetchManager.invalidateCache?.(song.id)
         }

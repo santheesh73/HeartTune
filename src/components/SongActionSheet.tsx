@@ -374,17 +374,18 @@ export default function SongActionSheet({
                 <h3 className="song-action-sheet-title" title={song.name}>
                   {song.name}
                 </h3>
-                <p className="song-action-sheet-artist" title={artistNames}>
-                  {artistNames}
-                </p>
-                <div className="song-action-sheet-submeta">
-                  {albumName && <span className="song-action-sheet-album-tag truncate">{albumName}</span>}
-                  {albumName && song.duration ? <span>•</span> : null}
-                  {song.duration ? <span>{formatDuration(song.duration)}</span> : null}
+                <div className="song-action-sheet-artist-line">
+                  <span className="song-action-sheet-artist truncate" title={artistNames}>
+                    {artistNames}
+                  </span>
+                  {song.duration ? (
+                    <>
+                      <span className="song-action-sheet-dot">•</span>
+                      <span className="song-action-sheet-duration">{formatDuration(song.duration)}</span>
+                    </>
+                  ) : null}
                   {isAnyDownloaded && (
-                    <span className="song-action-sheet-offline-pill">
-                      Offline
-                    </span>
+                    <span className="song-action-sheet-offline-badge">Offline</span>
                   )}
                 </div>
               </div>
@@ -401,223 +402,196 @@ export default function SongActionSheet({
 
             <div className="song-action-sheet-divider" />
 
-            {/* Scrollable Action Options */}
+            {/* Action Options organized by clear human groups */}
             <div className="song-action-sheet-actions">
-              {/* Play / Pause */}
-              <button
-                type="button"
-                className="song-action-sheet-item"
-                onClick={handlePlayToggle}
-              >
-                <div className={`song-action-sheet-icon-box ${isCurrent && isPlaying ? 'active' : ''}`}>
-                  {isCurrent && isPlaying ? (
-                    <Pause size={20} className="text-rose-500" fill="currentColor" />
-                  ) : (
-                    <Play size={20} className="text-emerald-400" fill="currentColor" />
-                  )}
-                </div>
-                <div className="song-action-sheet-item-text">
-                  <span className="song-action-sheet-item-label">
-                    {isCurrent && isPlaying ? 'Pause song' : 'Play now'}
-                  </span>
-                  <span className="song-action-sheet-item-sub">
-                    {isCurrent && isPlaying ? 'Currently playing' : 'Start immediate playback'}
-                  </span>
-                </div>
-              </button>
-
-              {/* Play Next */}
-              <button
-                type="button"
-                className="song-action-sheet-item"
-                onClick={handlePlayNext}
-              >
-                <div className="song-action-sheet-icon-box">
-                  <ListStart size={20} className="text-sky-400" />
-                </div>
-                <div className="song-action-sheet-item-text">
-                  <span className="song-action-sheet-item-label">Play next</span>
-                  <span className="song-action-sheet-item-sub">Insert right after current track</span>
-                </div>
-              </button>
-
-              {/* Add to Queue */}
-              <button
-                type="button"
-                className="song-action-sheet-item"
-                onClick={handleAddToQueue}
-              >
-                <div className="song-action-sheet-icon-box">
-                  <ListPlus size={20} className="text-teal-400" />
-                </div>
-                <div className="song-action-sheet-item-text">
-                  <span className="song-action-sheet-item-label">Add to queue</span>
-                  <span className="song-action-sheet-item-sub">Play at the end of queue</span>
-                </div>
-              </button>
-
-              {/* Add to Playlist */}
-              <button
-                type="button"
-                className="song-action-sheet-item"
-                onClick={handleOpenAddToPlaylist}
-              >
-                <div className="song-action-sheet-icon-box">
-                  <ListMusic size={20} className="text-violet-400" />
-                </div>
-                <div className="song-action-sheet-item-text">
-                  <span className="song-action-sheet-item-label">Add to playlist</span>
-                  <span className="song-action-sheet-item-sub">Save to a custom playlist</span>
-                </div>
-              </button>
-
-              {/* Like / Unlike (Hide if in Liked Songs where Remove is explicitly provided) */}
-              {!hideHeart && !isLikedRemoval && (
+              {/* Group 1: Playback Actions */}
+              <div className="song-action-sheet-group">
+                {/* Play / Pause */}
                 <button
                   type="button"
                   className="song-action-sheet-item"
-                  onClick={handleToggleLike}
+                  onClick={handlePlayToggle}
                 >
-                  <div className={`song-action-sheet-icon-box ${liked ? 'liked' : ''}`}>
-                    <Heart
-                      size={20}
-                      className={liked ? 'text-rose-500' : 'text-slate-300'}
-                      fill={liked ? 'currentColor' : 'none'}
-                    />
-                  </div>
-                  <div className="song-action-sheet-item-text">
-                    <span className="song-action-sheet-item-label">
-                      {liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
-                    </span>
-                    <span className="song-action-sheet-item-sub">
-                      {liked ? 'Saved in your library favorites' : 'Add to your liked songs'}
-                    </span>
-                  </div>
-                  {liked && <Check size={18} className="text-rose-500 song-action-sheet-check" />}
+                  <span className="song-action-sheet-icon">
+                    {isCurrent && isPlaying ? (
+                      <Pause size={20} className="text-rose-500" fill="currentColor" />
+                    ) : (
+                      <Play size={20} className="text-emerald-400" fill="currentColor" />
+                    )}
+                  </span>
+                  <span className="song-action-sheet-item-label">
+                    {isCurrent && isPlaying ? 'Pause' : 'Play'}
+                  </span>
                 </button>
-              )}
 
-              {/* Download / Offline Options */}
-              <button
-                type="button"
-                className="song-action-sheet-item"
-                onClick={handleOpenDownloadChooser}
-                disabled={isDownloading}
-              >
-                <div className={`song-action-sheet-icon-box ${isAnyDownloaded ? 'downloaded' : ''}`}>
-                  {isDownloading ? (
-                    <Loader2 size={20} className="animate-spin text-rose-500" />
-                  ) : (
-                    <Download size={20} className={isAnyDownloaded ? 'text-emerald-400' : 'text-blue-400'} />
-                  )}
-                </div>
-                <div className="song-action-sheet-item-text">
+                {/* Play Next */}
+                <button
+                  type="button"
+                  className="song-action-sheet-item"
+                  onClick={handlePlayNext}
+                >
+                  <span className="song-action-sheet-icon">
+                    <ListStart size={20} />
+                  </span>
+                  <span className="song-action-sheet-item-label">Play next</span>
+                </button>
+
+                {/* Add to Queue */}
+                <button
+                  type="button"
+                  className="song-action-sheet-item"
+                  onClick={handleAddToQueue}
+                >
+                  <span className="song-action-sheet-icon">
+                    <ListPlus size={20} />
+                  </span>
+                  <span className="song-action-sheet-item-label">Add to queue</span>
+                </button>
+              </div>
+
+              <div className="song-action-sheet-divider" />
+
+              {/* Group 2: Library Actions */}
+              <div className="song-action-sheet-group">
+                {/* Add to Playlist */}
+                <button
+                  type="button"
+                  className="song-action-sheet-item"
+                  onClick={handleOpenAddToPlaylist}
+                >
+                  <span className="song-action-sheet-icon">
+                    <ListMusic size={20} />
+                  </span>
+                  <span className="song-action-sheet-item-label">Add to playlist</span>
+                </button>
+
+                {/* Like / Unlike */}
+                {!hideHeart && !isLikedRemoval && (
+                  <button
+                    type="button"
+                    className="song-action-sheet-item"
+                    onClick={handleToggleLike}
+                  >
+                    <span className="song-action-sheet-icon">
+                      <Heart
+                        size={20}
+                        className={liked ? 'text-rose-500 fill-rose-500' : 'text-white/70'}
+                      />
+                    </span>
+                    <span className="song-action-sheet-item-label">
+                      {liked ? 'Liked' : 'Save to Liked Songs'}
+                    </span>
+                    {liked && <Check size={18} className="text-rose-500 song-action-sheet-check" />}
+                  </button>
+                )}
+
+                {/* Download / Offline Options */}
+                <button
+                  type="button"
+                  className="song-action-sheet-item"
+                  onClick={handleOpenDownloadChooser}
+                  disabled={isDownloading}
+                >
+                  <span className="song-action-sheet-icon">
+                    {isDownloading ? (
+                      <Loader2 size={20} className="animate-spin text-rose-500" />
+                    ) : (
+                      <Download size={20} className={isAnyDownloaded ? 'text-emerald-400' : 'text-white/70'} />
+                    )}
+                  </span>
                   <span className="song-action-sheet-item-label">
                     {isDownloading
-                      ? 'Downloading track...'
+                      ? 'Downloading...'
                       : isAnyDownloaded
                       ? 'Download options'
                       : 'Download song'}
                   </span>
-                  <span className="song-action-sheet-item-sub">
-                    {isAppDownloaded && isLocalDownloaded
-                      ? 'Saved in app and on device storage'
-                      : isAppDownloaded
-                      ? 'Available offline in Hearttune'
-                      : isLocalDownloaded
-                      ? 'Saved locally to device storage'
-                      : 'Save audio for offline listening'}
-                  </span>
-                </div>
-                {isAnyDownloaded && <Check size={18} className="text-emerald-400 song-action-sheet-check" />}
-              </button>
+                  {isAnyDownloaded && <Check size={18} className="text-emerald-400 song-action-sheet-check" />}
+                </button>
+              </div>
 
-              {/* Navigate to Artist */}
-              {artistNames && artistNames !== 'Unknown Artist' && (
-                <button
-                  type="button"
-                  className="song-action-sheet-item"
-                  onClick={handleNavigateArtist}
-                  disabled={navigatingArtist}
-                >
-                  <div className="song-action-sheet-icon-box">
-                    {navigatingArtist ? (
-                      <Loader2 size={20} className="animate-spin text-amber-400" />
-                    ) : (
-                      <User size={20} className="text-amber-400" />
-                    )}
-                  </div>
-                  <div className="song-action-sheet-item-text">
+              <div className="song-action-sheet-divider" />
+
+              {/* Group 3: Context & Discovery */}
+              <div className="song-action-sheet-group">
+                {/* View Artist */}
+                {artistNames && artistNames !== 'Unknown Artist' && (
+                  <button
+                    type="button"
+                    className="song-action-sheet-item"
+                    onClick={handleNavigateArtist}
+                    disabled={navigatingArtist}
+                  >
+                    <span className="song-action-sheet-icon">
+                      {navigatingArtist ? (
+                        <Loader2 size={20} className="animate-spin text-white/70" />
+                      ) : (
+                        <User size={20} />
+                      )}
+                    </span>
                     <span className="song-action-sheet-item-label">View artist</span>
-                    <span className="song-action-sheet-item-sub truncate">{artistNames}</span>
-                  </div>
-                </button>
-              )}
+                    <span className="song-action-sheet-item-trailing truncate">{artistNames}</span>
+                  </button>
+                )}
 
-              {/* Navigate to Album */}
-              {albumName && albumName !== 'Unknown Album' && (
+                {/* View Album */}
+                {albumName && albumName !== 'Unknown Album' && (
+                  <button
+                    type="button"
+                    className="song-action-sheet-item"
+                    onClick={handleNavigateAlbum}
+                    disabled={navigatingAlbum}
+                  >
+                    <span className="song-action-sheet-icon">
+                      {navigatingAlbum ? (
+                        <Loader2 size={20} className="animate-spin text-white/70" />
+                      ) : (
+                        <Disc3 size={20} />
+                      )}
+                    </span>
+                    <span className="song-action-sheet-item-label">View album</span>
+                    <span className="song-action-sheet-item-trailing truncate">{albumName}</span>
+                  </button>
+                )}
+
+                {/* Share Song */}
                 <button
                   type="button"
                   className="song-action-sheet-item"
-                  onClick={handleNavigateAlbum}
-                  disabled={navigatingAlbum}
+                  onClick={handleShare}
                 >
-                  <div className="song-action-sheet-icon-box">
-                    {navigatingAlbum ? (
-                      <Loader2 size={20} className="animate-spin text-pink-400" />
+                  <span className="song-action-sheet-icon">
+                    {copied ? (
+                      <Check size={20} className="text-emerald-400" />
                     ) : (
-                      <Disc3 size={20} className="text-pink-400" />
+                      <Share2 size={20} />
                     )}
-                  </div>
-                  <div className="song-action-sheet-item-text">
-                    <span className="song-action-sheet-item-label">View album</span>
-                    <span className="song-action-sheet-item-sub truncate">{albumName}</span>
-                  </div>
-                </button>
-              )}
-
-              {/* Share Song */}
-              <button
-                type="button"
-                className="song-action-sheet-item"
-                onClick={handleShare}
-              >
-                <div className="song-action-sheet-icon-box">
-                  {copied ? (
-                    <Check size={20} className="text-emerald-400" />
-                  ) : (
-                    <Share2 size={20} className="text-indigo-400" />
-                  )}
-                </div>
-                <div className="song-action-sheet-item-text">
+                  </span>
                   <span className="song-action-sheet-item-label">
-                    {copied ? 'Link copied to clipboard!' : 'Share song'}
+                    {copied ? 'Link copied!' : 'Share'}
                   </span>
-                  <span className="song-action-sheet-item-sub">
-                    {copied ? 'Ready to paste anywhere' : 'Share link with friends'}
-                  </span>
-                </div>
-              </button>
-
-              {/* Remove Action (Playlist, Liked Songs, Downloads) */}
-              {onRemove && (
-                <button
-                  type="button"
-                  className="song-action-sheet-item destructive"
-                  onClick={handleRemove}
-                >
-                  <div className="song-action-sheet-icon-box destructive">
-                    <Trash2 size={20} className="text-rose-400" />
-                  </div>
-                  <div className="song-action-sheet-item-text">
-                    <span className="song-action-sheet-item-label destructive">
-                      {removeTitle}
-                    </span>
-                    <span className="song-action-sheet-item-sub">
-                      Remove from this collection
-                    </span>
-                  </div>
                 </button>
+              </div>
+
+              {/* Group 4: Destructive Action (if present) */}
+              {onRemove && (
+                <>
+                  <div className="song-action-sheet-divider" />
+                  <div className="song-action-sheet-group">
+                    <button
+                      type="button"
+                      className="song-action-sheet-item destructive"
+                      onClick={handleRemove}
+                    >
+                      <span className="song-action-sheet-icon text-rose-400">
+                        <Trash2 size={20} />
+                      </span>
+                      <span className="song-action-sheet-item-label text-rose-400">
+                        {removeTitle}
+                      </span>
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </motion.div>

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Smartphone, FolderDown, Check, Loader2, ChevronRight, Ban, Music, FileText, Image as ImageIcon } from 'lucide-react'
 import type { Song } from '../types'
 import { useLibrary, type DownloadPackageType } from '../context/LibraryContext'
-import { getArtworkUrl } from '../lib/utils/artwork'
+import SongArtwork from './SongArtwork'
 
 interface DownloadDestinationModalProps {
   isOpen: boolean
@@ -46,7 +46,6 @@ export default function DownloadDestinationModal({
   const isAppDownloading = downloadingAppIds.has(song.id)
   const isLocalDownloading = downloadingLocalIds.has(song.id)
 
-  const artworkUrl = getArtworkUrl(song.image, '150x150')
   const artistName = song.artists?.primary?.map((a) => a.name).join(', ') || 'Unknown Artist'
 
   const handleAppDownloadClick = async () => {
@@ -126,10 +125,10 @@ export default function DownloadDestinationModal({
             {/* Sheet Handle */}
             <div
               style={{
-                width: '40px',
+                width: '36px',
                 height: '4px',
-                borderRadius: '4px',
-                background: 'rgba(255, 255, 255, 0.25)',
+                borderRadius: '9999px',
+                background: 'rgba(255, 255, 255, 0.28)',
                 margin: '0 auto 16px',
               }}
             />
@@ -147,18 +146,19 @@ export default function DownloadDestinationModal({
                 <h2
                   id="download-modal-title"
                   style={{
-                    fontSize: '1.25rem',
-                    fontWeight: 700,
-                    margin: '0 0 4px',
+                    fontSize: '1.15rem',
+                    fontWeight: 600,
+                    margin: '0 0 3px',
                     color: '#fff',
+                    letterSpacing: '-0.01em',
                   }}
                 >
                   Download this song
                 </h2>
                 <p
                   style={{
-                    fontSize: '0.875rem',
-                    color: 'rgba(255, 255, 255, 0.6)',
+                    fontSize: '0.82rem',
+                    color: 'rgba(255, 255, 255, 0.55)',
                     margin: 0,
                   }}
                 >
@@ -181,6 +181,7 @@ export default function DownloadDestinationModal({
                   justifyContent: 'center',
                   color: 'rgba(255, 255, 255, 0.7)',
                   cursor: 'pointer',
+                  transition: 'background 0.15s ease',
                 }}
               >
                 <X size={18} />
@@ -193,34 +194,32 @@ export default function DownloadDestinationModal({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px',
-                padding: '10px 14px',
+                padding: '10px 12px',
                 background: 'rgba(255, 255, 255, 0.04)',
                 borderRadius: '14px',
-                marginBottom: '18px',
+                marginBottom: '16px',
                 border: '1px solid rgba(255, 255, 255, 0.06)',
               }}
             >
-              {artworkUrl ? (
-                <img
-                  src={artworkUrl}
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '10px',
+                  overflow: 'hidden',
+                  flexShrink: 0,
+                  position: 'relative',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <SongArtwork
+                  images={song.image}
                   alt={song.name}
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '8px',
-                    objectFit: 'cover',
-                  }}
+                  className="w-full h-full object-cover"
+                  size="150x150"
+                  songId={song.id}
                 />
-              ) : (
-                <div
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                  }}
-                />
-              )}
+              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p
                   style={{
@@ -253,12 +252,12 @@ export default function DownloadDestinationModal({
             <div style={{ marginBottom: '16px' }}>
               <p
                 style={{
-                  fontSize: '0.75rem',
+                  fontSize: '0.72rem',
                   fontWeight: 600,
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
-                  color: 'rgba(255, 255, 255, 0.5)',
-                  margin: '0 0 8px 4px',
+                  color: 'rgba(255, 255, 255, 0.45)',
+                  margin: '0 0 8px 2px',
                 }}
               >
                 Download Package
@@ -279,19 +278,19 @@ export default function DownloadDestinationModal({
                       style={{
                         padding: '10px 8px',
                         borderRadius: '12px',
-                        background: isSelected ? 'rgba(225, 29, 72, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                        border: isSelected ? '1px solid #e11d48' : '1px solid rgba(255, 255, 255, 0.08)',
+                        background: isSelected ? 'rgba(244, 63, 94, 0.12)' : 'rgba(255, 255, 255, 0.04)',
+                        border: isSelected ? '1px solid rgba(244, 63, 94, 0.5)' : '1px solid rgba(255, 255, 255, 0.07)',
                         color: isSelected ? '#fff' : 'rgba(255, 255, 255, 0.7)',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
                         gap: '4px',
                         cursor: 'pointer',
-                        transition: 'all 0.18s ease',
+                        transition: 'all 0.16s ease',
                         textAlign: 'center',
                       }}
                     >
-                      <Icon size={16} color={isSelected ? '#e11d48' : 'currentColor'} />
+                      <Icon size={16} color={isSelected ? '#fb7185' : 'currentColor'} />
                       <span style={{ fontSize: '0.78rem', fontWeight: 600, lineHeight: 1.2 }}>{pkg.label}</span>
                       <span style={{ fontSize: '0.68rem', color: 'rgba(255, 255, 255, 0.45)' }}>{pkg.size}</span>
                     </button>
@@ -306,7 +305,7 @@ export default function DownloadDestinationModal({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '10px',
-                marginBottom: '18px',
+                marginBottom: '16px',
               }}
             >
               <button
@@ -318,37 +317,38 @@ export default function DownloadDestinationModal({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '14px',
-                  padding: '14px 16px',
+                  padding: '12px 14px',
                   background: isAppDownloaded
-                    ? 'rgba(16, 185, 129, 0.08)'
-                    : 'rgba(255, 255, 255, 0.06)',
+                    ? 'rgba(16, 185, 129, 0.06)'
+                    : 'rgba(255, 255, 255, 0.04)',
                   border: isAppDownloaded
-                    ? '1px solid rgba(16, 185, 129, 0.28)'
+                    ? '1px solid rgba(16, 185, 129, 0.25)'
                     : '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '16px',
+                  borderRadius: '14px',
                   cursor: isAppDownloading ? 'not-allowed' : 'pointer',
                   textAlign: 'left',
                   width: '100%',
                   color: '#fff',
-                  transition: 'all 0.18s ease',
+                  transition: 'all 0.16s ease',
                 }}
               >
                 <div
                   style={{
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '12px',
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
                     background: isAppDownloaded
-                      ? 'rgba(16, 185, 129, 0.2)'
-                      : 'rgba(225, 29, 72, 0.18)',
-                    color: isAppDownloaded ? '#10b981' : '#e11d48',
+                      ? 'rgba(16, 185, 129, 0.15)'
+                      : 'rgba(255, 255, 255, 0.06)',
+                    color: isAppDownloaded ? '#34d399' : 'rgba(255, 255, 255, 0.85)',
+                    border: '1px solid rgba(255, 255, 255, 0.06)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <Smartphone size={22} />
+                  <Smartphone size={20} />
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -360,17 +360,18 @@ export default function DownloadDestinationModal({
                       flexWrap: 'wrap',
                     }}
                   >
-                    <span style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                    <span style={{ fontSize: '0.94rem', fontWeight: 600 }}>
                       Download inside app
                     </span>
                     {isAppDownloaded && (
                       <span
                         style={{
-                          fontSize: '0.72rem',
-                          padding: '2px 8px',
-                          borderRadius: '12px',
-                          background: 'rgba(16, 185, 129, 0.2)',
-                          color: '#10b981',
+                          fontSize: '0.7rem',
+                          padding: '1px 7px',
+                          borderRadius: '8px',
+                          background: 'rgba(16, 185, 129, 0.15)',
+                          color: '#34d399',
+                          border: '1px solid rgba(16, 185, 129, 0.25)',
                           fontWeight: 600,
                         }}
                       >
@@ -380,9 +381,9 @@ export default function DownloadDestinationModal({
                   </div>
                   <p
                     style={{
-                      fontSize: '0.8rem',
-                      color: 'rgba(255, 255, 255, 0.55)',
-                      margin: '3px 0 0',
+                      fontSize: '0.78rem',
+                      color: 'rgba(255, 255, 255, 0.52)',
+                      margin: '2px 0 0',
                     }}
                   >
                     {isAppDownloading
@@ -395,11 +396,11 @@ export default function DownloadDestinationModal({
 
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                   {isAppDownloading ? (
-                    <Loader2 size={20} className="spin" style={{ color: '#e11d48' }} />
+                    <Loader2 size={18} className="spin text-rose-500" />
                   ) : isAppDownloaded ? (
-                    <Check size={20} style={{ color: '#10b981' }} />
+                    <Check size={18} style={{ color: '#34d399' }} />
                   ) : (
-                    <ChevronRight size={18} style={{ opacity: 0.5 }} />
+                    <ChevronRight size={18} style={{ opacity: 0.4 }} />
                   )}
                 </div>
               </button>
@@ -414,37 +415,38 @@ export default function DownloadDestinationModal({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '14px',
-                  padding: '14px 16px',
+                  padding: '12px 14px',
                   background: isLocalDownloaded
-                    ? 'rgba(59, 130, 246, 0.08)'
-                    : 'rgba(255, 255, 255, 0.06)',
+                    ? 'rgba(59, 130, 246, 0.06)'
+                    : 'rgba(255, 255, 255, 0.04)',
                   border: isLocalDownloaded
-                    ? '1px solid rgba(59, 130, 246, 0.28)'
+                    ? '1px solid rgba(59, 130, 246, 0.25)'
                     : '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '16px',
+                  borderRadius: '14px',
                   cursor: isLocalDownloading ? 'not-allowed' : 'pointer',
                   textAlign: 'left',
                   width: '100%',
                   color: '#fff',
-                  transition: 'all 0.18s ease',
+                  transition: 'all 0.16s ease',
                 }}
               >
                 <div
                   style={{
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '12px',
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
                     background: isLocalDownloaded
-                      ? 'rgba(59, 130, 246, 0.2)'
-                      : 'rgba(255, 255, 255, 0.1)',
-                    color: isLocalDownloaded ? '#3b82f6' : '#fff',
+                      ? 'rgba(59, 130, 246, 0.15)'
+                      : 'rgba(255, 255, 255, 0.06)',
+                    color: isLocalDownloaded ? '#60a5fa' : 'rgba(255, 255, 255, 0.85)',
+                    border: '1px solid rgba(255, 255, 255, 0.06)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <FolderDown size={22} />
+                  <FolderDown size={20} />
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -456,17 +458,18 @@ export default function DownloadDestinationModal({
                       flexWrap: 'wrap',
                     }}
                   >
-                    <span style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                    <span style={{ fontSize: '0.94rem', fontWeight: 600 }}>
                       Download locally
                     </span>
                     {isLocalDownloaded && (
                       <span
                         style={{
-                          fontSize: '0.72rem',
-                          padding: '2px 8px',
-                          borderRadius: '12px',
-                          background: 'rgba(59, 130, 246, 0.2)',
+                          fontSize: '0.7rem',
+                          padding: '1px 7px',
+                          borderRadius: '8px',
+                          background: 'rgba(59, 130, 246, 0.15)',
                           color: '#60a5fa',
+                          border: '1px solid rgba(59, 130, 246, 0.25)',
                           fontWeight: 600,
                         }}
                       >
@@ -476,9 +479,9 @@ export default function DownloadDestinationModal({
                   </div>
                   <p
                     style={{
-                      fontSize: '0.8rem',
-                      color: 'rgba(255, 255, 255, 0.55)',
-                      margin: '3px 0 0',
+                      fontSize: '0.78rem',
+                      color: 'rgba(255, 255, 255, 0.52)',
+                      margin: '2px 0 0',
                     }}
                   >
                     {isLocalDownloading
@@ -491,11 +494,11 @@ export default function DownloadDestinationModal({
 
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                   {isLocalDownloading ? (
-                    <Loader2 size={20} className="spin" style={{ color: '#3b82f6' }} />
+                    <Loader2 size={18} className="spin text-blue-400" />
                   ) : isLocalDownloaded ? (
-                    <Check size={20} style={{ color: '#3b82f6' }} />
+                    <Check size={18} style={{ color: '#60a5fa' }} />
                   ) : (
-                    <ChevronRight size={18} style={{ opacity: 0.5 }} />
+                    <ChevronRight size={18} style={{ opacity: 0.4 }} />
                   )}
                 </div>
               </button>
@@ -532,14 +535,15 @@ export default function DownloadDestinationModal({
               onClick={onClose}
               style={{
                 width: '100%',
-                padding: '12px',
-                background: 'rgba(255, 255, 255, 0.08)',
+                padding: '11px',
+                background: 'rgba(255, 255, 255, 0.06)',
                 border: '1px solid rgba(255, 255, 255, 0.06)',
-                borderRadius: '14px',
+                borderRadius: '12px',
                 color: 'rgba(255, 255, 255, 0.85)',
                 fontSize: '0.9rem',
                 fontWeight: 600,
                 cursor: 'pointer',
+                transition: 'background 0.15s ease',
               }}
             >
               Cancel

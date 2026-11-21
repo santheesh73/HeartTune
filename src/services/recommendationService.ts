@@ -149,7 +149,7 @@ async function getRedisCache<T>(key: string): Promise<T | null> {
       getCacheTimeout = setTimeout(() => {
         getCacheTimeout = null
         flushGetCacheQueue()
-      }, 25)
+      }, 65)
     }
   })
 
@@ -209,20 +209,31 @@ async function setRedisCache(key: string, value: unknown, ttlSeconds = 3600) {
   }
 }
 
+const lastClearCacheTimes = new Map<string, number>()
+
 export async function clearRecommendationsCache(userId: string) {
   if (!userId) return
-  try {
-    // 1. Instantly clear in-memory cache for all keys matching this user
-    for (const key of Array.from(redisMemoryCache.keys())) {
-      if (key.includes(userId)) {
-        redisMemoryCache.delete(key)
-      }
+
+  // 1. Instantly clear in-memory cache for all keys matching this user
+  for (const key of Array.from(redisMemoryCache.keys())) {
+    if (key.includes(userId)) {
+      redisMemoryCache.delete(key)
     }
+  }
 
-    // 2. Clear any pending set operations in queue for this user
-    setCacheQueue = setCacheQueue.filter(item => !item.key.includes(userId))
+  // 2. Clear any pending set operations in queue for this user
+  setCacheQueue = setCacheQueue.filter(item => !item.key.includes(userId))
 
-    // 3. Immediately tell Upstash Redis to delete keys matching this user
+  // Throttle remote Redis DEL_PREFIX requests (at most once every 2 seconds per user)
+  const now = Date.now()
+  const lastTime = lastClearCacheTimes.get(userId) || 0
+  if (now - lastTime < 2000) {
+    return
+  }
+  lastClearCacheTimes.set(userId, now)
+
+  try {
+    // 3. Tell Upstash Redis to delete keys matching this user
     await fetch('/api/redis/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1247,10 +1258,16 @@ export async function getCuratedPlaylist(
 const genericSectionsMemoryCache: Record<string, { timestamp: number; data: HomeSection[] }> = {}
 
 export async function getGenericSections(language: string): Promise<HomeSection[]> {
+  const cacheKey = `generic_sections_cache:${language}`
   try {
     const cached = genericSectionsMemoryCache[language]
-    if (cached && Date.now() - cached.timestamp < 3 * 60 * 1000) {
+    if (cached && Date.now() - cached.timestamp < 15 * 60 * 1000) {
       return cached.data
+    }
+
+    const offlineCached = readOfflineCache<HomeSection[] | null>(cacheKey, null)
+    if (offlineCached && offlineCached.length > 0 && !cached) {
+      genericSectionsMemoryCache[language] = { timestamp: Date.now(), data: offlineCached }
     }
 
     const langSuffix = language === 'all' ? '' : ` ${language}`
@@ -1270,26 +1287,10 @@ export async function getGenericSections(language: string): Promise<HomeSection[
       {
         id: 'mass_kuthu',
         title: '🥁 Mass Kuthu Songs',
-        query: `tamil kuthu${langSuffix}`,
+        query: `tamil mass kuthu hits${langSuffix}`,
         queries: [
-          'tamil kuthu',
-          'marana mass',
-          'kuthu songs',
-          'tamil mass songs',
-          'dappan koothu',
-          'thara local',
-          'Vaathi Coming',
-          'Aaluma Doluma',
-          'Arabic Kuthu',
-          'Marana Mass',
-          'Sodakku',
-          'Jalabulajangu',
-          'Verithanam',
-          'Dandanakka',
-          'Maari Thara Local',
-          'Appadi Podu',
-          'Danga Maari Oodhari',
-          'Tasakku Tasakku',
+          'tamil kuthu hits',
+          'tamil marana mass songs',
         ],
       },
       { id: 'melody', title: '🌸 Soulful Melodies', query: `melody songs${langSuffix}` },
@@ -1304,7 +1305,7 @@ export async function getGenericSections(language: string): Promise<HomeSection[
       queries.map(async (q) => {
         if (q.queries && q.queries.length > 0) {
           const subResults = await Promise.all(
-            q.queries.map((subQ) => searchSongs(subQ, 1, 20).catch(() => ({ results: [] as Song[] })))
+            q.queries.map((subQ) => searchSongs(subQ, 1, 25).catch(() => ({ results: [] as Song[] })))
           )
           return { results: subResults.flatMap((r) => r.results) }
         }
@@ -1345,9 +1346,14 @@ export async function getGenericSections(language: string): Promise<HomeSection[
       items: deduplicateSongList(deduplicateRecommendations(sec.items), { allowUserAddedDuplicates: false }).queue,
     }))
 
+    writeOfflineCache(cacheKey, finalSections)
     genericSectionsMemoryCache[language] = { timestamp: Date.now(), data: finalSections }
     return finalSections
   } catch {
+    const offlineCached = readOfflineCache<HomeSection[] | null>(cacheKey, null)
+    if (offlineCached && offlineCached.length > 0) {
+      return offlineCached
+    }
     return []
   }
 }

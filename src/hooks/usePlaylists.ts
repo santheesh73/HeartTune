@@ -30,7 +30,10 @@ function getPlaylistErrorMessage(error: unknown, fallback: string) {
 
 export function usePlaylists() {
   const { user } = useAuth()
-  const [playlists, setPlaylists] = useState<UserPlaylist[]>([])
+  const [playlists, setPlaylists] = useState<UserPlaylist[]>(() => {
+    if (!user) return []
+    return readOfflineCache<UserPlaylist[]>(`hearttune_playlists_cache:${user.id}`, [])
+  })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

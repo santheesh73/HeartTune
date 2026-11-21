@@ -126,9 +126,9 @@ export default function YourPlaylistsSection() {
             Array.from({ length: 7 }).map((_, i) => (
               <div
                 key={i}
-                className="snap-start shrink-0 w-[165px] sm:w-[180px] md:w-[195px]"
+                className="snap-start shrink-0 w-[130px] sm:w-[165px] md:w-[195px]"
               >
-                <div className="album-card skeleton-row" style={{ height: '235px', borderRadius: 'var(--radius-lg)' }} />
+                <div className="album-card skeleton-row" style={{ aspectRatio: '1 / 1.35', minHeight: '140px', borderRadius: 'var(--radius-lg)' }} />
               </div>
             ))
           ) : (
@@ -138,7 +138,7 @@ export default function YourPlaylistsSection() {
                 playlists.map((pl, idx) => (
                   <motion.div
                     key={`${pl.id}-${idx}`}
-                    className="snap-start shrink-0 w-[165px] sm:w-[180px] md:w-[195px]"
+                    className="snap-start shrink-0 w-[130px] sm:w-[165px] md:w-[195px]"
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
@@ -151,14 +151,14 @@ export default function YourPlaylistsSection() {
                           coverImage={pl.cover_image}
                           coverImages={pl.cover_images}
                           className="album-card-image"
-                          sizes="(max-width: 640px) 165px, 195px"
-                          fallbackIconSize={48}
+                          sizes="(max-width: 640px) 130px, 195px"
+                          fallbackIconSize={32}
                         />
                       </div>
                       <h3 className="album-card-title">{pl.name}</h3>
-                      <p className="album-card-artist flex items-center gap-2 mt-1">
+                      <p className="album-card-artist flex items-center gap-1.5 flex-wrap mt-1">
                         <span>{pl.songCount || 0} songs</span>
-                        <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                        <span style={{ background: 'rgba(255,255,255,0.1)', padding: '1px 5px', borderRadius: '4px', fontSize: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                           {pl.is_public ? 'Public' : 'By You'}
                         </span>
                       </p>
@@ -177,7 +177,7 @@ export default function YourPlaylistsSection() {
                 return (
                   <motion.div
                     key={`${section.id}-${idx}`}
-                    className="snap-start shrink-0 w-[165px] sm:w-[180px] md:w-[195px]"
+                    className="snap-start shrink-0 w-[130px] sm:w-[165px] md:w-[195px]"
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
@@ -191,19 +191,19 @@ export default function YourPlaylistsSection() {
                             fallbackSrcs={coverCandidates.slice(1)}
                             alt={section.title}
                             className="album-card-image"
-                            sizes="(max-width: 640px) 165px, 195px"
+                            sizes="(max-width: 640px) 130px, 195px"
                             loading={idx < 4 ? 'eager' : 'lazy'}
                           />
                         ) : (
                           <div className="album-card-image flex items-center justify-center bg-white/5">
-                            <ListMusic size={44} style={{ color: 'var(--text-muted)' }} />
+                            <ListMusic size={32} style={{ color: 'var(--text-muted)' }} />
                           </div>
                         )}
                       </div>
                       <h3 className="album-card-title">{cleanPlaylistTitle(section.title)}</h3>
-                      <p className="album-card-artist flex items-center gap-2 mt-1">
+                      <p className="album-card-artist flex items-center gap-1.5 flex-wrap mt-1">
                         <span>{section.items.length || 0} songs</span>
-                        <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                        <span style={{ background: 'rgba(255,255,255,0.1)', padding: '1px 5px', borderRadius: '4px', fontSize: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                           Curated
                         </span>
                       </p>
@@ -215,7 +215,7 @@ export default function YourPlaylistsSection() {
               {/* Create Playlist Card */}
               {shouldShowUserPlaylists && (
                 <motion.div
-                  className="snap-start shrink-0 w-[165px] sm:w-[180px] md:w-[195px]"
+                  className="snap-start shrink-0 w-[130px] sm:w-[165px] md:w-[195px]"
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95 }}
@@ -226,10 +226,10 @@ export default function YourPlaylistsSection() {
                     className="album-card group block w-full text-left focus:outline-none h-full"
                   >
                     <div className="album-card-image-wrap border border-dashed border-white/20 bg-white/5 flex items-center justify-center group-hover:border-blue-500/50 group-hover:bg-blue-500/10 transition-all">
-                      <Plus size={44} className="text-white/40 group-hover:text-blue-400 group-hover:scale-110 transition-all" />
+                      <Plus size={32} className="text-white/40 group-hover:text-blue-400 group-hover:scale-110 transition-all" />
                     </div>
-                    <h3 className="album-card-title">Create Playlist</h3>
-                    <p className="album-card-artist flex items-center gap-2 mt-1">
+                    <h3 className="album-card-title mt-1.5">Create Playlist</h3>
+                    <p className="album-card-artist flex items-center gap-1.5 mt-1">
                       <span>New playlist</span>
                     </p>
                   </button>
