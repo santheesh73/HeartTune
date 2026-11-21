@@ -107,12 +107,23 @@ export async function saveDownloadMetadata(userId: string, song: Song, skipQueue
 export async function getDownloads(userId: string): Promise<DownloadMetadata[]> {
   const cacheKey = getDownloadsCacheKey(userId)
 
+  const dedupeCached = (items: DownloadMetadata[]): DownloadMetadata[] => {
+    const seen = new Set<string>()
+    return (items || []).filter((item) => {
+      if (!item || !item.song_id) return false
+      const key = String(item.song_id).trim()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+
   if (isLocalOrAnonymousUser(userId) || !supabase) {
-    return readOfflineCache<DownloadMetadata[]>(cacheKey, [])
+    return dedupeCached(readOfflineCache<DownloadMetadata[]>(cacheKey, []))
   }
 
   if (isOffline()) {
-    return readOfflineCache<DownloadMetadata[]>(cacheKey, [])
+    return dedupeCached(readOfflineCache<DownloadMetadata[]>(cacheKey, []))
   }
 
   try {
@@ -137,7 +148,18 @@ export async function getDownloads(userId: string): Promise<DownloadMetadata[]> 
     }
 
     if (!error && data) {
-      const normalized: DownloadMetadata[] = data.map((item) => ({
+      const seen = new Set<string>()
+      const uniqueItems: typeof data = []
+      for (const item of data) {
+        if (!item.song_id) continue
+        const key = String(item.song_id).trim()
+        if (!seen.has(key)) {
+          seen.add(key)
+          uniqueItems.push(item)
+        }
+      }
+
+      const normalized: DownloadMetadata[] = uniqueItems.map((item) => ({
         ...item,
         id: String(item.id),
         duration: item.duration != null ? String(item.duration) : undefined,
@@ -146,9 +168,9 @@ export async function getDownloads(userId: string): Promise<DownloadMetadata[]> 
       return normalized
     }
 
-    return readOfflineCache<DownloadMetadata[]>(cacheKey, [])
+    return dedupeCached(readOfflineCache<DownloadMetadata[]>(cacheKey, []))
   } catch {
-    return readOfflineCache<DownloadMetadata[]>(cacheKey, [])
+    return dedupeCached(readOfflineCache<DownloadMetadata[]>(cacheKey, []))
   }
 }
 

@@ -9,19 +9,35 @@ import { resizeArtworkUrl } from '../lib/utils/artwork'
 
 const LAST_LIKED_SONGS_CACHE_KEY = 'hearttune-liked-songs:last'
 
+function deduplicateLikedSongs(songs: Song[]): Song[] {
+  if (!songs || !Array.isArray(songs)) return []
+  const seen = new Set<string>()
+  const result: Song[] = []
+  for (const song of songs) {
+    if (!song || !song.id) continue
+    const key = String(song.id).trim()
+    if (!seen.has(key)) {
+      seen.add(key)
+      result.push(song)
+    }
+  }
+  return result
+}
+
 export function useLikedSongs() {
   const { user, isAuthenticated, authAvailable } = useAuth()
   const cacheKey = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
   const [likedSongs, setLikedSongs] = useState<Song[]>(() => {
     if (typeof window === 'undefined') return []
     const key = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
-    return readOfflineCache<Song[]>(key, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, []))
+    const cached = readOfflineCache<Song[]>(key, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, []))
+    return deduplicateLikedSongs(cached)
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const sanitizeCachedSongs = useCallback((songs: Song[]) => {
-    return (songs || []).map((song) => ({
+    return deduplicateLikedSongs(songs || []).map((song) => ({
       ...song,
       image: (song.image || []).map((img) => ({
         ...img,
@@ -35,8 +51,9 @@ export function useLikedSongs() {
     [cacheKey, sanitizeCachedSongs]
   )
   const persistLikedSongs = useCallback((songs: Song[]) => {
-    writeOfflineCache(cacheKey, songs)
-    writeOfflineCache(LAST_LIKED_SONGS_CACHE_KEY, songs)
+    const deduped = deduplicateLikedSongs(songs)
+    writeOfflineCache(cacheKey, deduped)
+    writeOfflineCache(LAST_LIKED_SONGS_CACHE_KEY, deduped)
   }, [cacheKey])
 
   const refreshLikedSongs = useCallback(async () => {
@@ -61,8 +78,9 @@ export function useLikedSongs() {
 
     try {
       const songs = await getLikedSongs(user.id)
-      setLikedSongs(songs)
-      persistLikedSongs(songs)
+      const deduped = deduplicateLikedSongs(songs)
+      setLikedSongs(deduped)
+      persistLikedSongs(deduped)
     } catch (nextError) {
       if (isOfflineError(nextError)) {
         setLikedSongs(readCachedLikedSongs())
@@ -99,7 +117,7 @@ export function useLikedSongs() {
 
     if (!authAvailable || isOffline()) {
       setLikedSongs((prev) => {
-        const next = [song, ...prev.filter((item) => item.id !== song.id)]
+        const next = deduplicateLikedSongs([song, ...prev.filter((item) => item.id !== song.id)])
         persistLikedSongs(next)
         return next
       })
@@ -110,7 +128,7 @@ export function useLikedSongs() {
     try {
       await likeSong(user.id, song)
       setLikedSongs((prev) => {
-        const next = [song, ...prev.filter((item) => item.id !== song.id)]
+        const next = deduplicateLikedSongs([song, ...prev.filter((item) => item.id !== song.id)])
         persistLikedSongs(next)
         return next
       })

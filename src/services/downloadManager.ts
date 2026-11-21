@@ -33,7 +33,18 @@ export function getLocalDownloadRecords(): LocalDownloadedSongRecord[] {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
+    if (!Array.isArray(parsed)) return []
+    const seen = new Set<string>()
+    const deduped: LocalDownloadedSongRecord[] = []
+    for (const item of parsed) {
+      if (!item || !item.songId) continue
+      const key = String(item.songId).trim()
+      if (!seen.has(key)) {
+        seen.add(key)
+        deduped.push(item)
+      }
+    }
+    return deduped
   } catch (err) {
     console.warn('Failed to parse local download records from localStorage', err)
     return []

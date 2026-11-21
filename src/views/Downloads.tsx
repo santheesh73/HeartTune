@@ -70,13 +70,13 @@ function localRecordToSong(record: LocalDownloadedSongRecord, knownEntries?: Dow
 export default function Downloads() {
   const [entries, setEntries] = useState<DownloadListEntry[]>([])
   const [localRecords, setLocalRecords] = useState<LocalDownloadedSongRecord[]>(() => getLocalDownloadRecords())
-  const [destinationTab, setDestinationTab] = useState<'app' | 'device'>('app')
+  const [destinationTab, setDestinationTab] = useState<'all' | 'app' | 'device'>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(() => getLocalDownloadRecords().length === 0)
   const [localError, setLocalError] = useState<string | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const { playSong } = usePlayer()
-  const { removeDownloaded, downloadCount, downloadMetadataError, isDownloaded, isDownloadedInsideApp, downloadInsideApp } = useLibrary()
+  const { removeDownloaded, downloadMetadataError, isDownloaded, isDownloadedInsideApp, downloadInsideApp } = useLibrary()
   const { user } = useAuth()
 
   const isMountedRef = useRef(true)
@@ -104,22 +104,27 @@ export default function Downloads() {
       const localDownloads = await getAllDownloads()
       if (!isMountedRef.current) return
 
-      const nextEntries: DownloadListEntry[] = localDownloads.map((entry) => ({
-        id: entry.id,
-        song: {
-          ...entry.song,
-          duration: (Number(entry.song?.duration) > 0 ? Number(entry.song.duration) : Number(entry.duration)) || 0,
-        },
-      }))
-      const seenIds = new Set(nextEntries.map((entry) => entry.id))
+      // Strictly deduplicate by id
+      const seenIds = new Set<string>()
+      const nextEntries: DownloadListEntry[] = []
+      for (const entry of localDownloads) {
+        if (!entry || !entry.id) continue
+        const id = String(entry.id).trim()
+        if (seenIds.has(id)) continue
+        seenIds.add(id)
+        nextEntries.push({
+          id,
+          song: {
+            ...entry.song,
+            duration: (Number(entry.song?.duration) > 0 ? Number(entry.song.duration) : Number(entry.duration)) || 0,
+          },
+        })
+      }
 
       let currentEntries = nextEntries
       setEntries(nextEntries)
       const currentLocalRecords = getLocalDownloadRecords()
       setLocalRecords(currentLocalRecords)
-      if (isInitial && nextEntries.length === 0 && currentLocalRecords.length > 0) {
-        setDestinationTab('device')
-      }
       // Data is ready, dismiss skeleton loader immediately
       setLoading(false)
 
@@ -129,20 +134,29 @@ export default function Downloads() {
           if (!isMountedRef.current) return
 
           // Auto-sync any device records that are not yet in Supabase
-          const cloudSongIds = new Set(metadata.map((r) => r.song_id))
+          const cloudSongIds = new Set(metadata.map((r) => String(r.song_id).trim()))
           for (const rec of currentLocalRecords) {
-            if (!cloudSongIds.has(rec.songId)) {
+            const rId = String(rec.songId).trim()
+            if (!cloudSongIds.has(rId)) {
+              cloudSongIds.add(rId)
               void saveDownloadMetadata(user.id, localRecordToSong(rec)).catch(() => {})
             }
           }
 
-          const missingRecords = metadata.filter((record) => !seenIds.has(record.song_id))
+          const missingRecords: DownloadMetadata[] = []
+          for (const record of metadata) {
+            if (!record || !record.song_id) continue
+            const rId = String(record.song_id).trim()
+            if (seenIds.has(rId)) continue
+            seenIds.add(rId)
+            missingRecords.push(record)
+          }
 
           if (missingRecords.length > 0) {
             // Reconstruct songs immediately from stored metadata so offline/library downloads
             // are never blocked or lost if the remote catalog API is rate-limited or offline.
             const initialTrackedEntries: DownloadListEntry[] = missingRecords.map((record) => ({
-              id: record.song_id,
+              id: String(record.song_id).trim(),
               song: mapRecordToSong(record),
             }))
 
@@ -255,8 +269,60 @@ export default function Downloads() {
 
   const handleRemove = async (id: string) => {
     await removeDownloaded(id)
+    removeLocalDownloadRecord(id)
     setEntries((prev) => prev.filter((e) => e.id !== id))
+    setLocalRecords(getLocalDownloadRecords())
   }
+
+  const allEntries = useMemo(() => {
+    const list: Array<DownloadListEntry & { isApp: boolean; isDevice: boolean; localRecord?: LocalDownloadedSongRecord }> = []
+    const seen = new Set<string>()
+
+    for (const entry of entries) {
+      if (!entry.id) continue
+      const id = String(entry.id).trim()
+      if (seen.has(id)) continue
+      seen.add(id)
+      const matchingLocal = localRecords.find((r) => String(r.songId).trim() === id)
+      list.push({
+        id,
+        song: entry.song,
+        isApp: true,
+        isDevice: Boolean(matchingLocal),
+        localRecord: matchingLocal,
+      })
+    }
+
+    for (const rec of localRecords) {
+      if (!rec.songId) continue
+      const id = String(rec.songId).trim()
+      if (seen.has(id)) continue
+      seen.add(id)
+      list.push({
+        id,
+        song: localRecordToSong(rec, entries),
+        isApp: false,
+        isDevice: true,
+        localRecord: rec,
+      })
+    }
+
+    return list
+  }, [entries, localRecords])
+
+  const filteredAllEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return allEntries
+    return allEntries.filter((item) => {
+      const title = (item.song.name || '').toLowerCase()
+      const artist = (item.song.artists?.primary?.map((a) => a.name).join(' ') || '').toLowerCase()
+      const album = (item.song.album?.name || '').toLowerCase()
+      const filename = (item.localRecord?.filename || '').toLowerCase()
+      return title.includes(q) || artist.includes(q) || album.includes(q) || filename.includes(q)
+    })
+  }, [allEntries, searchQuery])
+
+  const allSongs = useMemo(() => filteredAllEntries.map((e) => e.song), [filteredAllEntries])
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -282,12 +348,7 @@ export default function Downloads() {
   }, [localRecords, searchQuery])
 
   const songs = filteredEntries.map((e) => e.song)
-  const trackedCount = useMemo(() => {
-    const uniqueIds = new Set<string>()
-    entries.forEach((e) => uniqueIds.add(e.id))
-    localRecords.forEach((r) => uniqueIds.add(r.songId))
-    return Math.max(downloadCount, uniqueIds.size)
-  }, [downloadCount, entries, localRecords])
+  const trackedCount = allEntries.length
 
   return (
     <div className="page downloads-page">
@@ -314,6 +375,16 @@ export default function Downloads() {
       <div className="downloads-destination-tabs">
         <button
           type="button"
+          onClick={() => setDestinationTab('all')}
+          className={`downloads-tab-btn downloads-tab-all ${destinationTab === 'all' ? 'active' : ''}`}
+        >
+          <Download className="downloads-tab-icon" />
+          <span>All Downloads</span>
+          <span className="downloads-tab-badge">({allEntries.length})</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setDestinationTab('app')}
           className={`downloads-tab-btn downloads-tab-app ${destinationTab === 'app' ? 'active' : ''}`}
         >
@@ -333,8 +404,19 @@ export default function Downloads() {
         </button>
       </div>
 
-      {(destinationTab === 'app' ? entries.length > 0 : localRecords.length > 0) && (
+      {(destinationTab === 'all' ? allEntries.length > 0 : destinationTab === 'app' ? entries.length > 0 : localRecords.length > 0) && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', margin: '16px 0' }}>
+          {destinationTab === 'all' && allSongs.length > 0 && (
+            <motion.button
+              className="play-all-btn large"
+              onClick={() => playSong(allSongs[0], allSongs)}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              <Play size={20} fill="currentColor" /> Play All
+            </motion.button>
+          )}
+
           {destinationTab === 'app' && songs.length > 0 && (
             <motion.button
               className="play-all-btn large"
@@ -413,12 +495,56 @@ export default function Downloads() {
         </div>
       )}
 
-      {loading && entries.length === 0 && destinationTab === 'app' ? (
+      {loading && allEntries.length === 0 ? (
         <div className="loading-list">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="skeleton-row" />
           ))}
         </div>
+      ) : destinationTab === 'all' ? (
+        allEntries.length === 0 ? (
+          <div className="empty-state">
+            <Download size={64} />
+            <h2>No downloads yet</h2>
+            <p>Download songs to listen offline without internet.</p>
+          </div>
+        ) : filteredAllEntries.length === 0 ? (
+          <div className="empty-state" style={{ padding: '48px 0' }}>
+            <Search size={48} opacity={0.4} />
+            <h2>No matching downloads</h2>
+            <p>No offline songs found matching &quot;{searchQuery}&quot;</p>
+          </div>
+        ) : (
+          <div className="song-list">
+            <div className="song-list-header no-index">
+              <span>Title</span>
+              <span>Album</span>
+              <span>Duration</span>
+              <span />
+            </div>
+            {filteredAllEntries.map((item, i) => {
+              const isSavedInApp = item.isApp || (isDownloadedInsideApp ? isDownloadedInsideApp(item.id) : isDownloaded(item.id))
+              return (
+                <SongRow
+                  key={item.id}
+                  song={item.song}
+                  index={i}
+                  hideIndex
+                  queue={allSongs}
+                  compactDesktopActions
+                  showCompactQueue
+                  hideDesktopDownload={isSavedInApp}
+                  showMobileDownload={!isSavedInApp}
+                  removeTitle="Remove download"
+                  onRemove={() => handleRemove(item.id)}
+                  onDownloadComplete={() => {
+                    void loadDownloads(false)
+                  }}
+                />
+              )
+            })}
+          </div>
+        )
       ) : destinationTab === 'app' ? (
         entries.length === 0 ? (
           <div className="empty-state">

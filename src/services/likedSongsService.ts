@@ -45,7 +45,15 @@ export async function likeSong(userId: string, song: Song, skipQueue = false) {
   const client = requireSupabase(supabase)
   const record = buildSongRecord(song)
 
-  await unlikeSong(userId, song.id, skipQueue)
+  try {
+    await client
+      .from('liked_songs')
+      .delete()
+      .eq('user_id', userId)
+      .eq('song_id', song.id)
+  } catch {
+    // best-effort cleanup
+  }
 
   const { data, error } = await client
     .from('liked_songs')
@@ -113,7 +121,20 @@ export async function getLikedSongs(userId: string) {
     .order('created_at', { ascending: false })
 
   assertNoSupabaseError(error, 'Unable to load liked songs')
-  return hydrateLikedSongs((data || []).map((item) => mapRecordToSong(item)))
+
+  // Strictly deduplicate by song_id (keeping the newest row by created_at)
+  const seenSongIds = new Set<string>()
+  const uniqueRecords: typeof data = []
+  for (const item of data || []) {
+    if (!item.song_id) continue
+    const key = String(item.song_id).trim()
+    if (!seenSongIds.has(key)) {
+      seenSongIds.add(key)
+      uniqueRecords.push(item)
+    }
+  }
+
+  return hydrateLikedSongs(uniqueRecords.map((item) => mapRecordToSong(item)))
 }
 
 export async function isSongLiked(userId: string, songId: string) {
