@@ -1,5 +1,5 @@
 import type { LyricsProvider, NormalizedLyrics, TrackLyricsQuery } from '../types'
-import { parseLrc } from '../parser'
+import { parseUnifiedLyrics } from '../parser'
 import {
   findBestCandidate,
   cleanSoundtrackTags,
@@ -267,7 +267,8 @@ export class LrclibProvider implements LyricsProvider {
   ): NormalizedLyrics | null {
     const syncedLyrics = candidate.syncedLyrics?.trim() || undefined
     const plainLyrics = candidate.plainLyrics?.trim() || undefined
-    const lines = syncedLyrics ? parseLrc(syncedLyrics) : []
+    const lyricsfile = candidate.lyricsfile?.trim() || undefined
+    const { lines, hasWordSync } = parseUnifiedLyrics(syncedLyrics, lyricsfile)
     const isSynced = lines.length > 0
 
     if (lines.length === 0 && !plainLyrics) {
@@ -281,9 +282,11 @@ export class LrclibProvider implements LyricsProvider {
       album: candidate.albumName || query.albumName,
       duration: candidate.duration || query.duration,
       synced: isSynced,
+      hasWordSync: hasWordSync || Boolean(candidate.hasWordSync),
       lines,
       plainLyrics: plainLyrics || (lines.length > 0 ? lines.map(l => l.text).join('\n') : undefined),
       syncedLyricsRaw: syncedLyrics,
+      lyricsfileRaw: lyricsfile,
       provider: this.id,
       providerTrackId: candidate.id,
       cachedAt: Date.now(),

@@ -33,9 +33,10 @@ export default function TopPicks() {
           searchAlbums(language === 'all' ? 'bollywood' : language, 1, 8),
         ])
         const fullSongs = filterFullSongs(songsData.results)
-        const filtered = preferLanguageSongs(fullSongs, language).slice(0, 24)
+        const filtered = preferLanguageSongs(fullSongs, language)
+        const uniqueFiltered = Array.from(new Map(filtered.map((s) => [s.id, s])).values()).slice(0, 24)
         const result = {
-          trending: filtered,
+          trending: uniqueFiltered,
           albums: albumsData.results || [],
         }
         writeOfflineCache(`hearttune-home:${language}`, result)
@@ -100,7 +101,7 @@ export default function TopPicks() {
               ) : (
                 <div className="flex overflow-x-auto gap-4 sm:gap-6 pb-4 snap-x snap-mandatory hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                   {recentlyPlayed.map((entry, i) => (
-                    <div key={entry.id} className="snap-start shrink-0 w-[130px] sm:w-[160px] md:w-[180px]">
+                    <div key={`${entry.id}-${i}`} className="snap-start shrink-0 w-[130px] sm:w-[160px] md:w-[180px]">
                       <SongCard
                         song={entry.song}
                         queue={recentlyPlayed.map((item) => item.song)}
@@ -128,7 +129,7 @@ export default function TopPicks() {
             {trending.length > 0 && (
               <div className="flex overflow-x-auto gap-4 sm:gap-6 pb-4 snap-x snap-mandatory hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                 {trending.map((song, i) => (
-                  <div key={song.id} className="snap-start shrink-0 w-[130px] sm:w-[160px] md:w-[180px]">
+                  <div key={`${song.id}-${i}`} className="snap-start shrink-0 w-[130px] sm:w-[160px] md:w-[180px]">
                     <SongCard
                       song={song}
                       queue={trending}
@@ -155,7 +156,7 @@ export default function TopPicks() {
             {albums.length > 0 && (
               <div className="flex overflow-x-auto gap-4 sm:gap-6 pb-4 snap-x snap-mandatory hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                 {albums.map((album, i) => (
-                  <div key={album.id} className="snap-start shrink-0 w-[130px] sm:w-[160px] md:w-[180px]">
+                  <div key={`${album.id}-${i}`} className="snap-start shrink-0 w-[130px] sm:w-[160px] md:w-[180px]">
                     <AlbumCard album={album} index={i} />
                   </div>
                 ))}

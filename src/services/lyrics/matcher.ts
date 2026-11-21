@@ -109,6 +109,8 @@ export interface CandidateResult {
   duration?: number // in seconds
   plainLyrics?: string | null
   syncedLyrics?: string | null
+  hasWordSync?: boolean | null
+  lyricsfile?: string | null
   isrc?: string | null
 }
 

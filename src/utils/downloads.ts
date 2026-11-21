@@ -524,6 +524,25 @@ export const offlineRepository = {
       cacheVersion: 'v4',
     }
 
+    // 0. Pre-flight storage quota check to prevent QuotaExceededError crashes
+    if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.estimate === 'function') {
+      try {
+        const estimate = await navigator.storage.estimate()
+        if (estimate.quota && estimate.usage) {
+          const remaining = estimate.quota - estimate.usage
+          const required = (blob.size || 0) + 10 * 1024 * 1024
+          if (remaining < required) {
+            logOffline(`Storage quota low: remaining=${remaining}, required=${required}`)
+            throw new Error(`Insufficient storage space to download track (Available: ${Math.max(0, Math.round(remaining / 1024 / 1024))} MB)`)
+          }
+        }
+      } catch (quotaErr) {
+        if (quotaErr instanceof Error && quotaErr.message.includes('Insufficient storage space')) {
+          throw quotaErr
+        }
+      }
+    }
+
     // 1. Transactionally put into songs store
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite')

@@ -28,7 +28,8 @@ export async function getCachedArtwork(key: string) {
   try {
     return await client.get<CachedArtwork>(key)
   } catch {
-    // Artwork must remain available even when the optional cache is unavailable.
+    // If Redis is unauthorized or unreachable, disable it so we don't stall subsequent requests
+    redis = null
     return null
   }
 }
@@ -40,6 +41,7 @@ export async function setCachedArtwork(key: string, value: CachedArtwork) {
   try {
     await client.set(key, value, { ex: ARTWORK_CACHE_TTL_SECONDS })
   } catch {
-    // Cache writes are best-effort and must never break image rendering.
+    // Cache writes are best-effort; disable if failing to avoid blocking
+    redis = null
   }
 }

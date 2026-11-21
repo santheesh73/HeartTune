@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
   for (const source of sources) {
     try {
       const upstream = await fetch(source, {
-        signal: AbortSignal.timeout(8_000),
+        signal: AbortSignal.timeout(3_500),
         cache: 'no-store',
         headers: {
           Accept: 'image/avif,image/webp,image/*',

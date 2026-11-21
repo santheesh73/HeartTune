@@ -7,7 +7,7 @@ import type {
 import { lrclibProvider } from './providers/lrclibProvider'
 import { getAppCache, setAppCache } from '../../utils/appCache'
 import { offlineRepository } from '../../utils/downloads'
-import { parseLrc } from './parser'
+import { parseUnifiedLyrics } from './parser'
 import type { Song } from '../../types'
 import { getArtistNames } from '../../api/saavn'
 
@@ -82,7 +82,7 @@ class LyricsService {
       if (downloaded?.lyrics) {
         const rawSynced = downloaded.lyrics.syncedLyrics
         const rawPlain = downloaded.lyrics.plainLyrics
-        const lines = rawSynced ? parseLrc(rawSynced) : []
+        const { lines, hasWordSync } = parseUnifiedLyrics(rawSynced)
         const isSynced = lines.length > 0
 
         const offlineLyrics: NormalizedLyrics = {
@@ -92,6 +92,7 @@ class LyricsService {
           album: song.album?.name,
           duration: song.duration ? Number(song.duration) : undefined,
           synced: isSynced,
+          hasWordSync,
           lines,
           plainLyrics: rawPlain || undefined,
           syncedLyricsRaw: rawSynced || undefined,

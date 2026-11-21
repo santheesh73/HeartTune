@@ -383,7 +383,7 @@ export default function Downloads() {
               const isSavedInApp = isDownloadedInsideApp ? isDownloadedInsideApp(entry.id) : isDownloaded(entry.id)
               return (
                 <SongRow
-                  key={entry.id}
+                  key={`${entry.id}-${i}`}
                   song={entry.song}
                   index={i}
                   hideIndex
@@ -424,9 +424,9 @@ export default function Downloads() {
               <span>Size</span>
               <span />
             </div>
-            {filteredLocalRecords.map((record) => (
+            {filteredLocalRecords.map((record, i) => (
               <div
-                key={record.songId}
+                key={`${record.songId}-${i}`}
                 style={{
                   display: 'flex',
                   alignItems: 'center',

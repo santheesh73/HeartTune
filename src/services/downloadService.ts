@@ -3,10 +3,14 @@ import type { DownloadMetadata } from '../types'
 import { supabase } from '../lib/supabase'
 import { auditLog } from '../lib/monitoring'
 import { buildSongRecord } from './songRecord'
-import { assertNoSupabaseError, requireSupabase, isOffline } from './serviceUtils'
+import { assertNoSupabaseError, requireSupabase, isOffline, isLocalOrAnonymousUser } from './serviceUtils'
 import { addToSyncQueue } from './syncService'
 
 export async function saveDownloadMetadata(userId: string, song: Song, skipQueue = false) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return
+  }
+
   if (isOffline() && !skipQueue) {
     addToSyncQueue({ type: 'download_metadata', userId, payload: song })
     return
@@ -54,6 +58,10 @@ export async function saveDownloadMetadata(userId: string, song: Song, skipQueue
 }
 
 export async function getDownloads(userId: string) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return []
+  }
+
   const client = requireSupabase(supabase)
   let { data, error } = await client
     .from('downloads')
@@ -77,6 +85,10 @@ export async function getDownloads(userId: string) {
 }
 
 export async function removeDownloadMetadata(userId: string, songId: string, skipQueue = false) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return
+  }
+
   if (isOffline() && !skipQueue) {
     addToSyncQueue({ type: 'remove_download_metadata', userId, payload: { id: songId } })
     return

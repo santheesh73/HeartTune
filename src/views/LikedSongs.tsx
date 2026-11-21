@@ -62,7 +62,7 @@ export default function LikedSongs() {
           </div>
           {likedSongs.map((song, i) => (
             <SongRow
-              key={song.id}
+              key={`${song.id}-${i}`}
               song={song}
               index={i}
               hideIndex

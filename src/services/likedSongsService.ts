@@ -1,7 +1,7 @@
 import type { Song } from '../types'
 import { supabase } from '../lib/supabase'
 import { buildSongRecord, mapRecordToSong } from './songRecord'
-import { assertNoSupabaseError, requireSupabase, isOffline } from './serviceUtils'
+import { assertNoSupabaseError, requireSupabase, isOffline, isLocalOrAnonymousUser } from './serviceUtils'
 import { getSongs } from '../api/saavn'
 import { addToSyncQueue } from './syncService'
 
@@ -33,6 +33,10 @@ async function hydrateLikedSongs(songs: Song[]) {
 }
 
 export async function likeSong(userId: string, song: Song, skipQueue = false) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return null
+  }
+
   if (isOffline() && !skipQueue) {
     addToSyncQueue({ type: 'like', userId, payload: song })
     return null
@@ -73,6 +77,10 @@ export async function likeSong(userId: string, song: Song, skipQueue = false) {
 }
 
 export async function unlikeSong(userId: string, songId: string, skipQueue = false) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return
+  }
+
   if (isOffline() && !skipQueue) {
     addToSyncQueue({ type: 'unlike', userId, payload: { id: songId } })
     return
@@ -93,6 +101,10 @@ export async function unlikeSong(userId: string, songId: string, skipQueue = fal
 }
 
 export async function getLikedSongs(userId: string) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return []
+  }
+
   const client = requireSupabase(supabase)
   const { data, error } = await client
     .from('liked_songs')
@@ -105,6 +117,10 @@ export async function getLikedSongs(userId: string) {
 }
 
 export async function isSongLiked(userId: string, songId: string) {
+  if (isLocalOrAnonymousUser(userId)) {
+    return false
+  }
+
   const client = requireSupabase(supabase)
   const { count, error } = await client
     .from('liked_songs')

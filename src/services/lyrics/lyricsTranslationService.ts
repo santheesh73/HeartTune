@@ -93,6 +93,7 @@ class LyricsTranslationService {
           startMs: orig.startMs,
           endMs: orig.endMs,
           text: trans?.text?.trim() ? trans.text : orig.text,
+          words: orig.words,
         }
       })
     }
@@ -105,6 +106,7 @@ class LyricsTranslationService {
         startMs: orig.startMs,
         endMs: orig.endMs,
         text: trans?.text?.trim() ? trans.text : orig.text,
+        words: orig.words,
       }
     })
   }

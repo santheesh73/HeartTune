@@ -255,16 +255,9 @@ export function generateMonochromePalette(averageL = 0.5): PlayerPalette {
 /**
  * Creates a deterministic, elegant fallback palette from a song ID or title seed.
  */
-export function generateFallbackPalette(seed: string): PlayerPalette {
-  let hash = 0
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = seed.charCodeAt(i) + ((hash << 5) - hash)
-  }
-
-  const h = Math.abs(hash % 360)
-  const s = 0.72
-  const l = 0.46
-  return generatePaletteFromHsl(h, s, l, (h + 36) % 360, (h + 8) % 360)
+export function generateFallbackPalette(_seed?: string): PlayerPalette {
+  void _seed
+  return DEFAULT_HEARTTUNE_PALETTE
 }
 
 /**
@@ -401,15 +394,13 @@ function getCandidateArtworkUrls(artworkUrl: string): string[] {
   const list: string[] = []
   if (!artworkUrl) return list
 
-  // Candidate 1: Same-origin proxy (now with Access-Control-Allow-Origin: *)
-  if (artworkUrl.includes('c.saavncdn.com') || artworkUrl.includes('saavn')) {
-    list.push(`/api/artwork?v=5&url=${encodeURIComponent(artworkUrl)}`)
-  }
-
-  // Candidate 2: Resized direct thumbnail (150x150 is fast and has identical color palette)
+  // Candidate 1: Resized direct thumbnail (150x150 is ultra-fast ~30ms and has Access-Control-Allow-Origin: *)
   if (artworkUrl.includes('500x500')) {
     list.push(artworkUrl.replace(/500x500/g, '150x150'))
   }
+
+  // Candidate 2: Direct URL
+  list.push(artworkUrl)
 
   // Candidate 3: Cloudflare wsrv mirror
   if (artworkUrl.startsWith('http')) {
@@ -421,8 +412,10 @@ function getCandidateArtworkUrls(artworkUrl: string): string[] {
     }
   }
 
-  // Candidate 4: Direct URL
-  list.push(artworkUrl)
+  // Candidate 4: Same-origin proxy as last resort
+  if (artworkUrl.includes('c.saavncdn.com') || artworkUrl.includes('saavn')) {
+    list.push(`/api/artwork?v=5&url=${encodeURIComponent(artworkUrl)}`)
+  }
 
   return Array.from(new Set(list))
 }
@@ -431,21 +424,31 @@ function getCandidateArtworkUrls(artworkUrl: string): string[] {
  * Loads an image via fetch blob or HTMLImageElement ensuring CORS canvas safety.
  */
 async function tryLoadImage(src: string): Promise<HTMLImageElement> {
-  // Fast path: If the browser already decoded this image (e.g. from <img> on page), resolve instantly in 0ms!
+  if (!src) throw new Error('Empty image src')
+
+  // Fast path 1: Check if the browser already decoded this image (e.g. from <img> on page), resolve instantly in 0ms!
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    const cachedImg = new Image()
-    cachedImg.crossOrigin = 'anonymous'
-    cachedImg.src = src
-    if (cachedImg.complete && cachedImg.naturalWidth > 0) {
+    const cleanSrc = src.split('?')[0]
+    const existingImgs = Array.from(document.querySelectorAll('img'))
+    const match = existingImgs.find((img) => {
+      if (!img.complete || img.naturalWidth <= 0) return false
+      const s = img.src || ''
+      const cs = img.currentSrc || ''
+      if (s.includes(cleanSrc) || cs.includes(cleanSrc)) return true
+      const decodedS = decodeURIComponent(s)
+      const decodedCs = decodeURIComponent(cs)
+      return decodedS.includes(cleanSrc) || decodedCs.includes(cleanSrc)
+    })
+    if (match) {
       try {
         const testCanvas = document.createElement('canvas')
         testCanvas.width = 1
         testCanvas.height = 1
-        const testCtx = testCanvas.getContext('2d')
+        const testCtx = testCanvas.getContext('2d', { willReadFrequently: true })
         if (testCtx) {
-          testCtx.drawImage(cachedImg, 0, 0, 1, 1)
+          testCtx.drawImage(match, 0, 0, 1, 1)
           testCtx.getImageData(0, 0, 1, 1)
-          return cachedImg
+          return match
         }
       } catch {
         // Tainted canvas, fallback to blob fetch
@@ -453,9 +456,47 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
     }
   }
 
-  // Method 1: Try fetch + blob URL (completely prevents canvas tainting)
+  // Fast path 2: Standard crossOrigin HTMLImageElement with 8s timeout
   try {
-    const res = await fetch(src, { mode: 'cors', credentials: 'omit' })
+    const imgResult = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.crossOrigin = 'anonymous'
+      img.decoding = 'async'
+      const timer = setTimeout(() => {
+        img.src = ''
+        reject(new Error(`Timeout loading image: ${src}`))
+      }, 8000)
+
+      img.onload = () => {
+        clearTimeout(timer)
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          resolve(img)
+        } else {
+          reject(new Error(`Zero dimension image from ${src}`))
+        }
+      }
+      img.onerror = () => {
+        clearTimeout(timer)
+        reject(new Error(`Failed to load ${src}`))
+      }
+      img.src = src
+      if (img.complete && img.naturalWidth > 0) {
+        clearTimeout(timer)
+        resolve(img)
+      }
+    })
+    return imgResult
+  } catch {
+    // Proceed to blob fetch
+  }
+
+  // Fast path 3: Try fetch + blob URL (completely prevents canvas tainting)
+  try {
+    const res = await fetch(src, {
+      mode: 'cors',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(8000),
+    })
     if (res.ok) {
       const blob = await res.blob()
       if (blob.type.startsWith('image/')) {
@@ -479,27 +520,10 @@ async function tryLoadImage(src: string): Promise<HTMLImageElement> {
       }
     }
   } catch {
-    // If fetch failed, proceed to standard HTMLImageElement fallback
+    // If fetch failed
   }
 
-  // Method 2: Standard crossOrigin HTMLImageElement
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.decoding = 'async'
-    img.onload = () => {
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        resolve(img)
-      } else {
-        reject(new Error(`Zero dimension image from ${src}`))
-      }
-    }
-    img.onerror = () => reject(new Error(`Failed to load ${src}`))
-    img.src = src
-    if (img.complete && img.naturalWidth > 0) {
-      resolve(img)
-    }
-  })
+  throw new Error(`Failed to load ${src}`)
 }
 
 /**
@@ -567,10 +591,7 @@ export async function extractArtworkPalette(
     }
   }
 
-  const fallback = generateFallbackPalette(seed)
-  setInPaletteCache(stableKey, fallback)
-  setInPaletteCache(legacyKey, fallback)
-  return fallback
+  return generateFallbackPalette(seed)
 }
 
 /**

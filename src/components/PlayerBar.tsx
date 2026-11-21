@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { getArtistNames, getSongDuration } from '../api/saavn'
 import { formatDuration } from '../utils/format'
-import { extractSongTheme, getCachedSongTheme, type SongTheme } from '../utils/theme'
+import { extractSongTheme, getCachedSongTheme, fallbackTheme, type SongTheme } from '../utils/theme'
 import { extractArtworkPalette } from '../services/playerPaletteService'
 import { usePlayer, usePlayerProgress } from '../context/PlayerContext'
 import { useExperience } from '../context/ExperienceContext'
@@ -342,10 +342,12 @@ export default function PlayerBar() {
     const art = image || fullscreenImage || ''
     const seed = `${currentSong.id}-${currentSong.name}`
 
-    // Synchronous immediate cache hit (0ms)
+    // Synchronous immediate cache hit (0ms) or safe brand fallback (never lime green)
     const cached = getCachedSongTheme(art, seed)
     if (cached) {
       setTheme(cached)
+    } else {
+      setTheme(fallbackTheme(seed))
     }
 
     let cancelled = false
@@ -690,7 +692,7 @@ export default function PlayerBar() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             >
               <div className="player-fullscreen-bg" aria-hidden="true">
-                <DynamicPlayerBackground song={currentSong} artworkUrl={fullscreenImage || image} dimmed={showLyrics} />
+                <DynamicPlayerBackground song={currentSong} artworkUrl={fullscreenImage || image} theme={activeTheme} dimmed={showLyrics} />
               </div>
 
               <div className="player-fullscreen-content-wrapper w-full flex flex-col justify-between">

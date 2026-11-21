@@ -334,7 +334,7 @@ export default function AlbumPage() {
           <span />
         </div>
         {songs.map((song, i) => (
-          <SongRow key={song.id} song={song} index={i} queue={songs} />
+          <SongRow key={`${song.id}-${i}`} song={song} index={i} queue={songs} />
         ))}
       </div>
 

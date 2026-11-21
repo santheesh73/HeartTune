@@ -1,7 +1,7 @@
 import type { Song } from '../types'
 import { supabase } from '../lib/supabase'
 import { buildSongRecord, mapRecordToSong } from './songRecord'
-import { assertNoSupabaseError, requireSupabase, isOffline } from './serviceUtils'
+import { assertNoSupabaseError, requireSupabase, isOffline, isOfflineError, isLocalOrAnonymousUser } from './serviceUtils'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { getSongs } from '../api/saavn'
 import { addToSyncQueue } from './syncService'
@@ -89,8 +89,8 @@ export async function addRecentlyPlayed(userId: string, song: Song, skipQueue = 
     true
   )
 
-  // Anonymous / guest users store recently played on device without Supabase foreign-key requirements
-  if (!userId || userId.startsWith('anon_') || userId.startsWith('guest')) {
+  // Anonymous, guest, and local users store recently played on device without Supabase foreign-key requirements
+  if (isLocalOrAnonymousUser(userId)) {
     return
   }
 
@@ -119,13 +119,15 @@ export async function addRecentlyPlayed(userId: string, song: Song, skipQueue = 
 
     assertNoSupabaseError(error, 'Unable to save recently played song')
   } catch (err) {
-    // Local cache already recorded the play; log and gracefully proceed
-    console.warn('[recentlyPlayedService] Supabase sync deferred/failed:', err)
+    // Local cache already recorded the play; only log non-network warnings
+    if (!isOfflineError(err)) {
+      console.warn('[recentlyPlayedService] Supabase sync deferred/failed:', err)
+    }
   }
 }
 
 export async function getRecentlyPlayed(userId: string, limit = 10) {
-  if (!userId || userId.startsWith('anon_') || userId.startsWith('guest')) {
+  if (isLocalOrAnonymousUser(userId)) {
     return readCachedRecentlyPlayed(userId, limit)
   }
 
@@ -139,7 +141,9 @@ export async function getRecentlyPlayed(userId: string, limit = 10) {
       .limit(limit)
 
     if (error) {
-      console.warn('[recentlyPlayedService] Supabase error, falling back to local device cache:', error)
+      if (!isOfflineError(error)) {
+        console.warn('[recentlyPlayedService] Supabase error, falling back to local device cache:', error)
+      }
       return readCachedRecentlyPlayed(userId, limit)
     }
 
@@ -153,7 +157,9 @@ export async function getRecentlyPlayed(userId: string, limit = 10) {
       return entries.slice(0, limit)
     }
   } catch (err) {
-    console.warn('[recentlyPlayedService] Supabase fetch failed, falling back to local device cache:', err)
+    if (!isOfflineError(err)) {
+      console.warn('[recentlyPlayedService] Supabase fetch failed, falling back to local device cache:', err)
+    }
   }
 
   return readCachedRecentlyPlayed(userId, limit)

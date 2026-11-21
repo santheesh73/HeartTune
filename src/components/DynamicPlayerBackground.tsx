@@ -11,6 +11,7 @@ import HearttuneWaveVisualizer from './HearttuneWaveVisualizer'
 interface DynamicPlayerBackgroundProps {
   song?: Song | null
   artworkUrl?: string
+  theme?: SongTheme
   className?: string
   showVisualizer?: boolean
   dimmed?: boolean
@@ -28,6 +29,7 @@ interface DynamicPlayerBackgroundProps {
 export function DynamicPlayerBackground({
   song,
   artworkUrl: explicitArtworkUrl,
+  theme: propTheme,
   className = '',
   showVisualizer = true,
   dimmed = false,
@@ -52,9 +54,14 @@ export function DynamicPlayerBackground({
   const songName = song?.name || ''
   const seed = `${songId}-${songName}`
 
-  const [theme, setTheme] = useState<SongTheme>(() => getCachedSongTheme(artworkUrl, seed || 'hearttune') || fallbackTheme(seed || 'hearttune'))
+  const [theme, setTheme] = useState<SongTheme>(() => propTheme || getCachedSongTheme(artworkUrl, seed || 'hearttune') || fallbackTheme(seed || 'hearttune'))
 
   useEffect(() => {
+    if (propTheme) {
+      setTheme(propTheme)
+      return
+    }
+
     let cancelled = false
     const cached = getCachedSongTheme(artworkUrl, seed || 'hearttune')
     if (cached) {
@@ -70,7 +77,9 @@ export function DynamicPlayerBackground({
     return () => {
       cancelled = true
     }
-  }, [artworkUrl, seed])
+  }, [artworkUrl, seed, propTheme])
+
+  const activeTheme = propTheme || theme
 
   const backgroundStyle = useMemo(() => {
     const brightness = isSmartMoodEnabled ? (moodVisualProfile?.brightness ?? 1.0) : 1.0
@@ -79,41 +88,41 @@ export function DynamicPlayerBackground({
     const speedSec = isSmartMoodEnabled ? (22 / Math.max(0.3, moodVisualProfile?.gradientSpeed ?? 1.0)).toFixed(1) : '22.0'
 
     return {
-      '--song-accent': theme.accent || palette?.accent,
-      '--song-accent-light': theme.accentLight || palette?.primaryCrest || theme.accent,
-      '--song-accent-dark': theme.accentDark || theme.accent,
-      '--song-accent-soft': theme.accentSoft || palette?.ambientGlow,
-      '--song-accent-glow': theme.accentGlow || palette?.accentGlow,
-      '--song-accent-contrast': theme.accentContrast || '#ffffff',
-      '--song-secondary': theme.secondary || palette?.secondary || theme.accent,
-      '--song-secondary-glow': theme.secondaryGlow || palette?.secondaryGlow || theme.accentGlow,
-      '--song-surface': theme.surface,
-      '--song-surface-strong': theme.surfaceStrong,
-      '--song-surface-soft': theme.surfaceSoft || theme.surface,
+      '--song-accent': activeTheme.accent || palette?.accent,
+      '--song-accent-light': activeTheme.accentLight || palette?.primaryCrest || activeTheme.accent,
+      '--song-accent-dark': activeTheme.accentDark || activeTheme.accent,
+      '--song-accent-soft': activeTheme.accentSoft || palette?.ambientGlow,
+      '--song-accent-glow': activeTheme.accentGlow || palette?.accentGlow,
+      '--song-accent-contrast': activeTheme.accentContrast || '#ffffff',
+      '--song-secondary': activeTheme.secondary || palette?.secondary || activeTheme.accent,
+      '--song-secondary-glow': activeTheme.secondaryGlow || palette?.secondaryGlow || activeTheme.accentGlow,
+      '--song-surface': activeTheme.surface,
+      '--song-surface-strong': activeTheme.surfaceStrong,
+      '--song-surface-soft': activeTheme.surfaceSoft || activeTheme.surface,
       // Mood Atmosphere Modulation
       '--mood-brightness': `${brightness}`,
       '--mood-contrast': `${contrast}`,
       '--mood-saturation': `${saturation}`,
       '--mood-speed': `${speedSec}s`,
     } as React.CSSProperties
-  }, [theme, palette, moodVisualProfile, isSmartMoodEnabled])
+  }, [activeTheme, palette, moodVisualProfile, isSmartMoodEnabled])
 
   const visualizerPalette = useMemo(() => {
     return {
-      primary: theme.accent || palette?.primary || 'rgb(225, 29, 72)',
-      secondary: theme.secondary || palette?.secondary || 'rgb(244, 63, 94)',
-      accent: theme.accentLight || palette?.accent || 'rgb(225, 29, 72)',
-      tertiary: theme.accentDark || palette?.tertiary || 'rgb(244, 114, 182)',
-      darkBase: theme.surfaceStrong || palette?.darkBase || '#07080a',
-      ambientGlow: theme.accentGlow || palette?.ambientGlow || 'rgba(225, 29, 72, 0.45)',
-      secondaryGlow: theme.secondaryGlow || palette?.secondaryGlow || 'rgba(244, 63, 94, 0.35)',
-      accentGlow: theme.accentGlow || palette?.accentGlow || 'rgba(225, 29, 72, 0.42)',
-      ribbonGlow: theme.accentSoft || palette?.ribbonGlow || 'rgba(225, 29, 72, 0.25)',
-      primaryCrest: theme.accentLight || palette?.primaryCrest || 'rgb(255, 68, 108)',
-      secondaryCrest: theme.secondary || palette?.secondaryCrest || 'rgb(251, 113, 133)',
-      contrastText: theme.accentContrast || '#ffffff',
+      primary: activeTheme.accent || palette?.primary || 'rgb(225, 29, 72)',
+      secondary: activeTheme.secondary || palette?.secondary || 'rgb(244, 63, 94)',
+      accent: activeTheme.accentLight || palette?.accent || 'rgb(225, 29, 72)',
+      tertiary: activeTheme.accentDark || palette?.tertiary || 'rgb(244, 114, 182)',
+      darkBase: activeTheme.surfaceStrong || palette?.darkBase || '#07080a',
+      ambientGlow: activeTheme.accentGlow || palette?.ambientGlow || 'rgba(225, 29, 72, 0.45)',
+      secondaryGlow: activeTheme.secondaryGlow || palette?.secondaryGlow || 'rgba(244, 63, 94, 0.35)',
+      accentGlow: activeTheme.accentGlow || palette?.accentGlow || 'rgba(225, 29, 72, 0.42)',
+      ribbonGlow: activeTheme.accentSoft || palette?.ribbonGlow || 'rgba(225, 29, 72, 0.25)',
+      primaryCrest: activeTheme.accentLight || palette?.primaryCrest || 'rgb(255, 68, 108)',
+      secondaryCrest: activeTheme.secondary || palette?.secondaryCrest || 'rgb(251, 113, 133)',
+      contrastText: activeTheme.accentContrast || '#ffffff',
     }
-  }, [theme, palette])
+  }, [activeTheme, palette])
 
   return (
     <div

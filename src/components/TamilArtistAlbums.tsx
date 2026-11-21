@@ -75,7 +75,7 @@ export default function TamilArtistAlbums() {
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {albums.map((album, index) => (
-            <div key={album.id} className="snap-start shrink-0 w-[110px] sm:w-[140px] md:w-[160px]">
+            <div key={`${album.id}-${index}`} className="snap-start shrink-0 w-[110px] sm:w-[140px] md:w-[160px]">
               <AlbumCard album={album} index={index} />
             </div>
           ))}
