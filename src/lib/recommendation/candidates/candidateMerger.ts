@@ -13,6 +13,7 @@ export interface CandidateGenerationPayload {
   recentSongs: Song[]
   playlists: UserPlaylist[]
   topArtists: string[]
+  tasteVector?: number[]
   language?: string
 }
 
@@ -41,7 +42,7 @@ export async function generateAndMergeCandidates(
 
   // Run all 5 sources concurrently
   const [collabRes, contentRes, playlistRes, trendingRes, seqRes] = await Promise.allSettled([
-    getCollaborativeCandidates(payload.userSongs, payload.topArtists, lang, 1000),
+    getCollaborativeCandidates(payload.userSongs, payload.topArtists, lang, 1000, payload.tasteVector),
     getContentSimilarityCandidates(payload.recentSongs, lang, 800),
     getPlaylistCooccurrenceCandidates(payload.likedSongs, payload.playlists, lang, 500),
     getTrendingPopularityCandidates(lang, 300),

@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Upstash Redis](https://img.shields.io/badge/Upstash-Redis-00E599?style=flat-square&logo=redis&logoColor=white)](https://upstash.com/)
-[![Tests](https://img.shields.io/badge/Tests-297%20Passing-brightgreen?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-316%20Passing-brightgreen?style=flat-square)](tests/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=flat-square)](#-intellectual-property--proprietary-notice)
 
 ---
@@ -40,7 +40,7 @@
 ### 3. 🧠 Two-Stage Recommendation Engine & Deduplication
 
 - **Multi-Source Candidate Generation**: Concurrently gathers candidate recommendations across 5 specialized vectors:
-  1. *Collaborative Filtering* (latent interaction vector matching)
+  1. *Taste Matching* (learned from the listener's own plays, skips and likes)
   2. *Content Similarity* (acoustic profile & taste alignment)
   3. *Playlist Co-occurrence* (graph association networks)
   4. *Time-Decayed Trending* (recency-weighted popularity)
@@ -95,7 +95,7 @@ HeartWave/
 ├── src/
 │   ├── api/                    # Catalog clients, fallback handlers, response normalizers
 │   ├── app/                    # Next.js App Router endpoints & secure server API routes
-│   │   ├── api/                # /api/artwork, /api/home, /api/search, /api/redis
+│   │   ├── api/                # /api/artwork, /api/home, /api/search, /api/redis/batch
 │   │   └── layout.tsx          # Root shell and persistent application providers
 │   ├── components/             # Reusable UI components & atomic design elements
 │   │   ├── ArtworkImage.tsx    # Multi-tiered resilient image resolution component
@@ -113,7 +113,7 @@ HeartWave/
 │   ├── services/               # Recently played, search history, cache services
 │   ├── types/                  # Strict TypeScript interfaces and database types
 │   └── views/                  # Primary views (Home, Search, Library, Album, Artist)
-├── tests/                      # Automated test suite (90 unit & integration tests)
+├── tests/                      # Automated test suite (316 unit & integration tests)
 ├── next.config.mjs             # Security headers, CSP, Turbopack, and build config
 └── package.json                # Project dependencies and operational scripts
 ```
@@ -122,7 +122,7 @@ HeartWave/
 
 ## 🧪 Verification & Quality Assurance
 
-HeartTune maintains an automated test suite comprising **297 comprehensive unit and integration tests** across 24 test suites:
+HeartTune maintains an automated test suite comprising **316 unit and integration tests** across 36 test files:
 
 - ✅ **Playback & Fast-Path Transitions**: Audio element reuse, synchronous stream resolution, MediaSession lock-screen actions.
 - ✅ **Search Deduplication**: Verification of keyword filtering, movie soundtrack clustering, and artist queue prioritization.
@@ -138,7 +138,7 @@ To validate and verify readiness for deployment:
 # Complete one-step deployment pre-flight verification
 npm run deploy:check
 
-# Run unit and integration tests (297 tests)
+# Run unit and integration tests (316 tests)
 npm test
 
 # Validate TypeScript type consistency across all modules

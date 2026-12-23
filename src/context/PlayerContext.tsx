@@ -50,6 +50,7 @@ import {
   playbackDiagnostics,
   type PlaybackStatus,
 } from '../lib/player/playbackDiagnostics'
+import { recordInteraction } from '../lib/interaction/interactionService'
 
 export type { PlaybackStatus }
 
@@ -1127,16 +1128,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
           const currentUser = userRef.current
           if (currentUser) {
-            void fetch('/api/interaction', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: currentUser.id,
-                trackId: fast.resolvedSong.id,
-                eventType: 'play',
-                song: fast.resolvedSong,
-              }),
-            }).catch(() => {})
+            recordInteraction({
+              userId: currentUser.id,
+              trackId: fast.resolvedSong.id,
+              eventType: 'play',
+              song: fast.resolvedSong,
+            })
           }
           return true
         } catch (err: unknown) {
@@ -1332,16 +1329,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         const currentUser = userRef.current
         if (currentUser) {
-          void fetch('/api/interaction', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: currentUser.id,
-              trackId: resolvedSong.id,
-              eventType: 'play',
-              song: resolvedSong,
-            }),
-          }).catch(() => {})
+          recordInteraction({
+            userId: currentUser.id,
+            trackId: resolvedSong.id,
+            eventType: 'play',
+            song: resolvedSong,
+          })
         }
         return true
       } catch (error: unknown) {
@@ -1479,17 +1472,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     try {
       if (!isFromEnded && currentUser?.id && currentTrack && progressRef.current < (currentTrack.duration || 1) * 0.8) {
-        void fetch('/api/interaction', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.id,
-            trackId: currentTrack.id,
-            eventType: 'skip',
-            song: currentTrack,
-            context: { playbackDuration: progressRef.current },
-          }),
-        }).catch(() => {})
+        recordInteraction({
+          userId: currentUser.id,
+          trackId: currentTrack.id,
+          eventType: 'skip',
+          song: currentTrack,
+        })
       }
 
       if (!isFromEnded && currentTrack?.id && progressRef.current < 30) {
@@ -2188,16 +2176,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const currentUser = userRef.current
         const currentTrack = currentSongRef.current
         if (currentUser?.id && currentTrack) {
-          void fetch('/api/interaction', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: currentUser.id,
-              trackId: currentTrack.id,
-              eventType: 'complete',
-              song: currentTrack,
-            }),
-          }).catch(() => {})
+          recordInteraction({
+            userId: currentUser.id,
+            trackId: currentTrack.id,
+            eventType: 'complete',
+            song: currentTrack,
+          })
         }
       }
       if (Math.abs(now - lastSavedTime) > 3) {
@@ -2431,16 +2415,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       const currentUser = userRef.current
       if (currentUser?.id && currentTrack) {
-        void fetch('/api/interaction', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.id,
-            trackId: currentTrack.id,
-            eventType: 'complete',
-            song: currentTrack,
-          }),
-        }).catch(() => {})
+        recordInteraction({
+          userId: currentUser.id,
+          trackId: currentTrack.id,
+          eventType: 'complete',
+          song: currentTrack,
+        })
       }
       if (rep === 'one' && currentTrack) {
         if (audio) {

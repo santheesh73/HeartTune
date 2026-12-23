@@ -19,32 +19,47 @@ function redirectToLogin(request: NextRequest) {
 }
 
 export async function middleware(request: NextRequest) {
-  const rateLimitResponse = await enforceRateLimit(request)
+  let session: ReturnType<typeof updateSession> | undefined
+  const getSession = () => (session ??= updateSession(request))
+
+  // Supabase may have refreshed the session. Those cookies must reach the browser on
+  // every kind of response, otherwise the user is signed out.
+  const finish = async (response: NextResponse) => {
+    if (session) {
+      const { response: sessionResponse } = await session
+      if (sessionResponse !== response) {
+        sessionResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
+      }
+    }
+    return applySecurityHeaders(response)
+  }
+
+  const rateLimitResponse = await enforceRateLimit(request, async () => (await getSession()).user)
 
   if (rateLimitResponse && rateLimitResponse.status !== 200) {
-    return applySecurityHeaders(rateLimitResponse)
+    return finish(rateLimitResponse)
   }
 
   const { pathname } = request.nextUrl
-  const { response, user } = await updateSession(request)
+  const { response, user } = await getSession()
   const hasLocalSessionCookie = request.cookies.get('hearttune-session')?.value === '1'
   const isAuth = Boolean(user || hasLocalSessionCookie)
 
   if (isProtectedRoute(pathname) && !isAuth) {
-    return applySecurityHeaders(redirectToLogin(request))
+    return finish(redirectToLogin(request))
   }
 
   if (isProtectedRoute(pathname) && user && !user.email_confirmed_at) {
     const url = request.nextUrl.clone()
     url.pathname = '/verify-email'
     url.searchParams.set('from', pathname)
-    return applySecurityHeaders(NextResponse.redirect(url))
+    return finish(NextResponse.redirect(url))
   }
 
   if (PUBLIC_AUTH_ROUTES.includes(pathname) && (user?.email_confirmed_at || hasLocalSessionCookie)) {
     const url = request.nextUrl.clone()
     url.pathname = '/'
-    return applySecurityHeaders(NextResponse.redirect(url))
+    return finish(NextResponse.redirect(url))
   }
 
   if (rateLimitResponse) {
@@ -55,7 +70,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return applySecurityHeaders(response)
+  return finish(response)
 }
 
 export const config = {

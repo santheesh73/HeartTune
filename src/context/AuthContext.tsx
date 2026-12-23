@@ -36,6 +36,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null)
 const SUPABASE_UNAVAILABLE_MESSAGE =
   'Offline mode is active. Your session and library changes are saved on this device.'
+const SIGN_IN_UNAVAILABLE_MESSAGE =
+  "Can't reach HeartTune right now. Check your connection and try again."
 const LOCAL_AUTH_SESSION_KEY = 'hearttune-auth:session'
 const LOCAL_AUTH_USERS_KEY = 'hearttune-auth:users'
 
@@ -86,7 +88,10 @@ function readLocalSession(): User | null {
 
   try {
     const raw = window.localStorage.getItem(LOCAL_AUTH_SESSION_KEY)
-    return raw ? (JSON.parse(raw) as User) : null
+    const saved = raw ? (JSON.parse(raw) as User) : null
+    // Device-only accounts have no password, so they are only valid without Supabase.
+    if (isSupabaseConfigured && saved?.id?.startsWith('local-')) return null
+    return saved
   } catch {
     return null
   }
@@ -137,6 +142,14 @@ function upsertLocalUser(email: string, name?: string, avatar?: string): User {
     nextUser,
     ...users.filter((item) => item.id !== nextUser.id && item.email.toLowerCase() !== normalizedEmail),
   ])
+  writeLocalSession(nextUser)
+  return nextUser
+}
+
+/** Saves profile edits on this device, keeping the signed-in user's own id. */
+function saveUserOnDevice(user: User, name: string, avatar?: string): User {
+  if (!isSupabaseConfigured) return upsertLocalUser(user.email, name, avatar)
+  const nextUser = { ...user, name, avatar: avatar || user.avatar }
   writeLocalSession(nextUser)
   return nextUser
 }
@@ -406,7 +419,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
 
-    if (!authAvailable) {
+    if (!isSupabaseConfigured) {
       const localUser = upsertLocalUser(email, name)
       setSession(null)
       setUser(localUser)
@@ -416,6 +429,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const data = await signUpUser(email, password, name)
+      setAuthAvailable(true)
 
       if (data.user) {
         await createUserProfile(data.user.id, {
@@ -434,8 +448,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (nextError) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
-        setError(SUPABASE_UNAVAILABLE_MESSAGE)
-        return { error: SUPABASE_UNAVAILABLE_MESSAGE }
+        setError(SIGN_IN_UNAVAILABLE_MESSAGE)
+        return { error: SIGN_IN_UNAVAILABLE_MESSAGE }
       }
       const message = getErrorMessage(nextError, 'Unable to create account')
       setError(message)
@@ -443,13 +457,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [authAvailable, hydrateSessionUser])
+  }, [hydrateSessionUser])
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true)
     setError(null)
 
-    if (!authAvailable) {
+    if (!isSupabaseConfigured) {
       const localUser = upsertLocalUser(email)
       setSession(null)
       setUser(localUser)
@@ -459,16 +473,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const data = await loginUser(email, password)
+      setAuthAvailable(true)
       await hydrateSessionUser(data.session)
       return { error: null }
     } catch (nextError) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
-        const localUser = upsertLocalUser(email)
-        setSession(null)
-        setUser(localUser)
-        setError(null)
-        return { error: null }
+        setError(SIGN_IN_UNAVAILABLE_MESSAGE)
+        return { error: SIGN_IN_UNAVAILABLE_MESSAGE }
       }
       const message = getErrorMessage(nextError, 'Unable to sign in')
       setError(message)
@@ -476,7 +488,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [authAvailable, hydrateSessionUser])
+  }, [hydrateSessionUser])
 
   const logout = useCallback(async () => {
     setLoading(true)
@@ -499,7 +511,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateAvatar = useCallback(async (avatarUrl: string) => {
     if (!session?.user) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, user.name, avatarUrl.trim() || buildAvatar(user.name))
+        const nextUser = saveUserOnDevice(user, user.name, avatarUrl.trim() || buildAvatar(user.name))
         setUser(nextUser)
         return { error: null }
       }
@@ -508,7 +520,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!authAvailable) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, user.name, avatarUrl.trim() || buildAvatar(user.name))
+        const nextUser = saveUserOnDevice(user, user.name, avatarUrl.trim() || buildAvatar(user.name))
         setUser(nextUser)
         return { error: null }
       }
@@ -555,7 +567,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateProfileDetails = useCallback(async ({ name, avatarUrl }: { name: string; avatarUrl?: string }) => {
     if (!session?.user) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, name, avatarUrl || user.avatar)
+        const nextUser = saveUserOnDevice(user, name, avatarUrl || user.avatar)
         setUser(nextUser)
         return { error: null }
       }
@@ -564,7 +576,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!authAvailable) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, name, avatarUrl || user.avatar)
+        const nextUser = saveUserOnDevice(user, name, avatarUrl || user.avatar)
         setUser(nextUser)
         return { error: null }
       }
@@ -605,13 +617,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (nextError) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
-        const localUser = upsertLocalUser(
-          session.user.email || user?.email || 'local@hearttune.offline',
-          trimmedName,
-          avatarUrl || user?.avatar
-        )
         setSession(null)
-        setUser(localUser)
+        if (user) setUser(saveUserOnDevice(user, trimmedName, avatarUrl || user.avatar))
         setError(null)
         return { error: null }
       }

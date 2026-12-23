@@ -201,6 +201,31 @@ drop policy if exists "security_logs_no_client_delete" on public.security_logs;
 create policy "security_logs_no_client_delete"
   on public.security_logs for delete
   using (false);
+
+-- Users can edit their own profile, but not is_banned. API roles only: the dashboard
+-- and service_role can still ban and unban.
+create or replace function public.protect_profile_ban_flag()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.is_banned := false;
+    else
+      new.is_banned := old.is_banned;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_ban_flag on public.profiles;
+create trigger protect_profile_ban_flag
+  before insert or update on public.profiles
+  for each row execute function public.protect_profile_ban_flag();
+
 alter publication supabase_realtime add table public.profiles;
 
 create table if not exists public.liked_albums (

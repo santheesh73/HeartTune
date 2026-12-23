@@ -14,7 +14,6 @@ export default function robots(): MetadataRoute.Robots {
         '/login',
         '/forgot-password',
         '/verify-email',
-        '/sentry-example-page',
       ],
     },
     sitemap: `${siteUrl}/sitemap.xml`,

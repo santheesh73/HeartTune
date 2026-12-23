@@ -26,20 +26,20 @@ export interface RoutePolicy {
 }
 
 export const GLOBAL_RATE_LIMITS: Record<Exclude<RateLimitRole, 'admin'>, RateLimitRule> = {
-  anonymous: { limit: 100, windowSeconds: 15 * 60 },
-  authenticated: { limit: 500, windowSeconds: 15 * 60 },
+  anonymous: { limit: 300, windowSeconds: 15 * 60 },
+  authenticated: { limit: 1000, windowSeconds: 15 * 60 },
   premium: { limit: 2000, windowSeconds: 15 * 60 },
 }
 
 export const BURST_RATE_LIMIT: RateLimitRule = {
-  limit: 60,
+  limit: 240,
   windowSeconds: 60,
 }
 
 export const ROUTE_RATE_LIMITS = {
-  search: { limit: 30, windowSeconds: 60 },
-  autocomplete: { limit: 20, windowSeconds: 60 },
-  suggestions: { limit: 20, windowSeconds: 60 },
+  search: { limit: 120, windowSeconds: 60 },
+  autocomplete: { limit: 60, windowSeconds: 60 },
+  suggestions: { limit: 60, windowSeconds: 60 },
   login: { limit: 5, windowSeconds: 15 * 60 },
   signup: { limit: 3, windowSeconds: 60 * 60 },
   passwordReset: { limit: 3, windowSeconds: 60 * 60 },
@@ -121,11 +121,12 @@ export function classifyRateLimitRoute(pathname: string, searchParams: URLSearch
     return { category: 'signup', keyScope: 'ip', ...ROUTE_RATE_LIMITS.signup }
   }
 
-  if (normalizedPath.includes('password-reset') || normalizedPath.includes('reset-password')) {
+  // Only the endpoint that sends the email. Opening the /reset-password page must not use up attempts.
+  if (normalizedPath === '/api/auth/password-reset') {
     return { category: 'passwordReset', keyScope: 'ip', ...ROUTE_RATE_LIMITS.passwordReset }
   }
 
-  if (normalizedPath.includes('email-verification') || normalizedPath.includes('verify-email')) {
+  if (normalizedPath === '/api/auth/email-verification') {
     return { category: 'emailVerification', keyScope: 'ip', ...ROUTE_RATE_LIMITS.emailVerification }
   }
 

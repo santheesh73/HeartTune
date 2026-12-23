@@ -11,21 +11,23 @@ HeartTune-branded Supabase email templates are stored in `supabase/email-templat
 
 ## Authorization Model
 
-Client access uses the Supabase publishable key only. Row Level Security is enabled for profiles, liked songs, playlists, playlist songs, recently played songs, downloads, and security logs. `playlist_songs` insert/update/delete now verifies that the parent playlist belongs to `auth.uid()`.
+Client access uses the Supabase publishable key only. Row Level Security is enabled for profiles, liked songs, playlists, playlist songs, recently played songs, downloads, and security logs. `playlist_songs` insert/update/delete now verifies that the parent playlist belongs to `auth.uid()`. A trigger on `profiles` stops users from changing their own `is_banned` flag; only the dashboard and `service_role` can.
+
+`/api/redis/batch` requires a session verified by Supabase and stores every key under the caller's own `user-cache:<user id>:` namespace.
 
 ## Rate Limiting Strategy
 
 Global limits:
 
-- Anonymous: 100 requests per 15 minutes
-- Authenticated: 500 requests per 15 minutes
+- Anonymous: 300 requests per 15 minutes
+- Authenticated: 1000 requests per 15 minutes
 - Premium: 2000 requests per 15 minutes
 
 Route limits:
 
 - Login: 5 attempts per 15 minutes
 - Password reset: 3 attempts per hour
-- Search: 30 requests per minute
+- Search: 120 requests per minute
 - Streaming: 100 requests per hour
 - Downloads: 20 requests per hour
 
