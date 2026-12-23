@@ -31,6 +31,12 @@ export async function auditLog(eventType: SecurityEventType, input: AuditLogInpu
     const { supabase } = await import('./supabase')
     if (!supabase) return
 
+    // There is no session after a failed sign-in. The database records who and from where.
+    if (eventType === 'login_failure') {
+      await supabase.rpc('log_failed_login', { p_email: String(input.email ?? '') })
+      return
+    }
+
     // Audit logging is best-effort and must not turn every anonymous API error
     // into a second network failure. getSession() reads the persisted session;
     // getUser() always contacts Supabase, even when nobody is signed in.
