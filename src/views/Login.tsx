@@ -5,12 +5,17 @@ import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react'
 import PasswordStrength from '../components/PasswordStrength'
 import { useAuth } from '../hooks/useAuth'
 import { validatePassword } from '../utils/passwordPolicy'
+import { BANNED_MESSAGE } from '../services/authService'
 
 function getFriendlyAuthMessage(message: string, mode: 'signin' | 'signup') {
   const normalized = message.toLowerCase()
 
   if (normalized.includes('failed to fetch')) {
     return "Can't reach HeartTune right now. Check your connection and try again."
+  }
+
+  if (normalized.includes('user is banned')) {
+    return BANNED_MESSAGE
   }
 
   if (mode === 'signin' && normalized.includes('invalid login credentials')) {

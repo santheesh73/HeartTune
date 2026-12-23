@@ -522,7 +522,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playedShuffleIndicesRef = useRef<Set<number>>(new Set())
 
   useEffect(() => {
+    const signedOut = userRef.current && !user
     userRef.current = user
+    // The player controls are gone once signed out, so the music must not keep going.
+    if (signedOut && audioRef.current) {
+      isExplicitlyPausedRef.current = true
+      audioRef.current.pause()
+    }
   }, [user])
 
   // Sync state changes with refs

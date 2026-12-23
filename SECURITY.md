@@ -11,7 +11,7 @@ HeartTune-branded Supabase email templates are stored in `supabase/email-templat
 
 ## Authorization Model
 
-Client access uses the Supabase publishable key only. Row Level Security is enabled for profiles, liked songs, playlists, playlist songs, recently played songs, downloads, and security logs. `playlist_songs` insert/update/delete now verifies that the parent playlist belongs to `auth.uid()`. A trigger on `profiles` stops users from changing their own `is_banned` flag; only the dashboard and `service_role` can.
+Client access uses the Supabase publishable key only. Row Level Security is enabled for profiles, liked songs, playlists, playlist songs, recently played songs, downloads, and security logs. `playlist_songs` insert/update/delete now verifies that the parent playlist belongs to `auth.uid()`. A trigger on `profiles` stops users from changing their own `is_banned` flag; only the dashboard and `service_role` can. Setting the flag bans the account in Supabase Auth and ends its sessions; clearing it lifts the ban. An access token that was already issued stays valid until it expires (one hour by default).
 
 `/api/redis/batch` requires a session verified by Supabase and stores every key under the caller's own `user-cache:<user id>:` namespace.
 

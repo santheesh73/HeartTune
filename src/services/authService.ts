@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { auditLog } from '../lib/monitoring'
 import { assertNoSupabaseError, getErrorMessage, requireSupabase } from './serviceUtils'
 
+export const BANNED_MESSAGE = 'Your account has been banned.'
+
 export async function signUpUser(email: string, password: string, fullName: string) {
   const client = requireSupabase(supabase)
   const { data, error } = await client.auth.signUp({
