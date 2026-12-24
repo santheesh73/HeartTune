@@ -39,3 +39,17 @@ test('no page scrolls sideways', async ({ page }) => {
     expect(overflow, `sideways overflow on ${path}`).toBeLessThanOrEqual(0)
   }
 })
+
+test('the last song of a list is not covered by the bottom bars', async ({ page }) => {
+  await signIn(page)
+  await openAlbum(page)
+  const last = page.locator('.album-page .song-row').last()
+  await last.click()
+  await expect(page.locator('.player-bar')).toBeVisible()
+  await page.locator('.main-content').evaluate((main) => main.scrollTo(0, main.scrollHeight))
+  const covered = await last.evaluate((element) => {
+    const { left, bottom } = element.getBoundingClientRect()
+    return !element.contains(document.elementFromPoint(left + 60, bottom - 4))
+  })
+  expect(covered).toBe(false)
+})
