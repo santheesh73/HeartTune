@@ -35,6 +35,7 @@ import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
 import { useEffect, useState, useMemo, useCallback, memo, type CSSProperties } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { usePlayerHistory, type PlayerLayer } from '../hooks/usePlayerHistory'
 import { getArtworkUrl } from '../utils/artwork'
 import { subscribeOpenQueue } from '../utils/queueToast'
 import type { Song } from '../types'
@@ -256,6 +257,17 @@ export default function PlayerBar() {
   const [showLyrics, setShowLyrics] = useState(false)
   const [sheetExpanded, setSheetExpanded] = useState(false)
   const sheetDragControls = useDragControls()
+
+  const showLayers = useCallback((layers: PlayerLayer[]) => {
+    setExpanded(layers.includes('player'))
+    setShowLyrics(layers.includes('lyrics'))
+    setShowFullscreenQueue(layers.includes('queue'))
+    if (!layers.includes('queue')) setSheetExpanded(false)
+  }, [setExpanded])
+  usePlayerHistory(
+    { player: expanded && Boolean(currentSong), queue: showFullscreenQueue, lyrics: showLyrics },
+    showLayers
+  )
 
   const upcomingQueue = useMemo(() => {
     return queue
