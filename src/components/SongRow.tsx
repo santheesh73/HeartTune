@@ -232,14 +232,14 @@ export default function SongRow({
               <div className="equalizer index-number">
                 <span /><span /><span />
               </div>
-              <button className="play-icon-btn" onClick={handlePlay} aria-label="Pause song">
+              <button type="button" className="play-icon-btn" aria-label="Pause song">
                 <Pause size={16} fill="currentColor" />
               </button>
             </>
           ) : (
             <>
               <span className="index-number">{index + 1}</span>
-              <button className="play-icon-btn" onClick={handlePlay} aria-label="Play song">
+              <button type="button" className="play-icon-btn" aria-label="Play song">
                 <Play size={16} fill="currentColor" />
               </button>
             </>
@@ -247,7 +247,7 @@ export default function SongRow({
         </span>
       )}
 
-      <div className="song-row-info" onClick={handlePlay}>
+      <div className="song-row-info">
         <div className="song-row-thumb-wrap flex-shrink-0">
           <SongArtwork images={song.image} alt={`${song.name || 'Song'} album artwork`} className="song-row-thumb" size="150x150" songId={song.id} loading={index < 4 ? 'eager' : 'lazy'} />
           {hideIndex && (
@@ -269,7 +269,15 @@ export default function SongRow({
           )}
         </div>
         <div className="song-row-text min-w-0">
-          <p className={`song-row-title ${isCurrent ? 'playing' : ''}`} title={song.name || ''}>{song.name || ''}</p>
+          {/* For the keyboard. The click goes up to the row, which plays the song. */}
+          <button
+            type="button"
+            className={`song-row-title ${isCurrent ? 'playing' : ''}`}
+            title={song.name || ''}
+            aria-label={`${isCurrent && isPlaying ? 'Pause' : 'Play'} ${song.name || 'song'}`}
+          >
+            {song.name || ''}
+          </button>
           <p className="song-row-artist" title={getArtistNames(song)}>{getArtistNames(song)}</p>
         </div>
       </div>
@@ -390,7 +398,10 @@ export default function SongRow({
           {onRemove && !hideDesktopRemove ? (
             <button
               className="icon-btn"
-              onClick={onRemove}
+              onClick={(event) => {
+                event.stopPropagation()
+                onRemove()
+              }}
               title={removeTitle}
               aria-label={`${removeTitle}: ${song.name}`}
             >

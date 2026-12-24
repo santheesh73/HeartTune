@@ -866,12 +866,13 @@ export default function PlayerBar() {
                         <Shuffle size={showLyrics ? 20 : 24} />
                         {shuffle && <span className="shuffle-dot" />}
                       </button>
-                      <button className="icon-btn control-btn" onClick={playPrev}>
+                      <button className="icon-btn control-btn" onClick={playPrev} aria-label="Previous">
                         <SkipBack size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <motion.button
                         className="play-btn-circle"
                         onClick={togglePlay}
+                        aria-label={isPlaying ? 'Pause' : 'Play'}
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.96 }}
                       >
@@ -881,7 +882,7 @@ export default function PlayerBar() {
                           <Play size={showLyrics ? 28 : 34} fill="currentColor" color="currentColor" />
                         )}
                       </motion.button>
-                      <button className="icon-btn control-btn" onClick={playNext}>
+                      <button className="icon-btn control-btn" onClick={playNext} aria-label="Next">
                         <SkipForward size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <button
