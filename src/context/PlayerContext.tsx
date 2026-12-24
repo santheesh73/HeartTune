@@ -2065,24 +2065,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return false
     }
 
-    // Do not duplicate if it is already the immediate next song in the queue
-    if (baseQueue[activeIndex + 1] && areSongsDuplicate(baseQueue[activeIndex + 1], song)) {
-      return false
-    }
+    // The songs the listener added earlier come first, in the order they were added.
+    let insertIndex = Math.min(Math.max(activeIndex + 1, 0), baseQueue.length)
+    while (baseQueue[insertIndex]?._userAdded) insertIndex += 1
 
-    // If the song is already present further down in the upcoming queue,
-    // remove the later occurrence so we can move it to the top ("at the up")
-    let cleanedQueue = baseQueue
-    const existingUpcomingIndex = baseQueue.findIndex(
-      (queuedSong, idx) => idx > activeIndex + 1 && areSongsDuplicate(queuedSong, song)
+    const existingIndex = baseQueue.findIndex(
+      (queuedSong, index) => index > activeIndex && areSongsDuplicate(queuedSong, song)
     )
-    if (existingUpcomingIndex !== -1) {
-      cleanedQueue = baseQueue.filter((_, idx) => idx !== existingUpcomingIndex)
-    }
+    // It already waits among them.
+    if (existingIndex !== -1 && existingIndex < insertIndex) return false
 
-    const insertIndex = Math.min(Math.max(activeIndex + 1, 0), cleanedQueue.length)
-    const nextQueue = [...cleanedQueue]
+    // If it comes later in the queue, move it up.
+    const nextQueue = baseQueue.filter((_, index) => index !== existingIndex)
     nextQueue.splice(insertIndex, 0, markedSong)
+    const isAlreadyNext = existingIndex === activeIndex + 1
 
     setQueue(nextQueue)
     queueRef.current = nextQueue
@@ -2092,7 +2088,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       void preloadUpcomingTracksRef.current?.()
     }, 500)
 
-    return true
+    return !isAlreadyNext
   }, [playTrack])
 
   const playQueueAt = useCallback((index: number) => {
