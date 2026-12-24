@@ -4,14 +4,12 @@ import { Check, AlertCircle, ListPlus } from 'lucide-react'
 import { getArtistNames } from '../api/saavn'
 import type { Song } from '../types'
 import { subscribeQueueToast, triggerOpenQueue, type QueueToastDetail } from '../utils/queueToast'
+import { subscribeToast, type ToastMessage } from '../utils/toast'
 import SongArtwork from './SongArtwork'
 
-interface ActiveToast {
-  id: number
-  song: Song
-  status: 'added' | 'already_in_queue' | 'error'
-  message?: string
-}
+type ActiveToast =
+  | { id: number; song: Song; status: 'added' | 'already_in_queue' | 'error'; message?: string }
+  | { id: number; song?: undefined; status: ToastMessage['kind']; message: string }
 
 export default function QueueConfirmationToast() {
   const [toast, setToast] = useState<ActiveToast | null>(null)
@@ -25,24 +23,27 @@ export default function QueueConfirmationToast() {
   }
 
   useEffect(() => {
-    const unsubscribe = subscribeQueueToast((detail: QueueToastDetail) => {
+    const show = (next: ActiveToast, duration: number) => {
       clearTimer()
-      setToast({
-        id: Date.now(),
-        song: detail.song,
-        status: detail.status,
-        message: detail.message,
-      })
+      setToast(next)
 
-      // Auto-dismiss after 3.2 seconds
       timerRef.current = window.setTimeout(() => {
         setToast(null)
         timerRef.current = null
-      }, 3200)
-    })
+      }, duration)
+    }
+
+    const unsubscribeQueue = subscribeQueueToast((detail: QueueToastDetail) =>
+      show({ id: Date.now(), song: detail.song, status: detail.status, message: detail.message }, 3200)
+    )
+    const unsubscribeMessages = subscribeToast(({ text, kind }) =>
+      // An error takes longer to read than a confirmation.
+      show({ id: Date.now(), status: kind, message: text }, kind === 'error' ? 6000 : 3200)
+    )
 
     return () => {
-      unsubscribe()
+      unsubscribeQueue()
+      unsubscribeMessages()
       clearTimer()
     }
   }, [])
@@ -66,6 +67,18 @@ export default function QueueConfirmationToast() {
           role="status"
           aria-live="polite"
         >
+          {!toast.song ? (
+            <div className="queue-toast-card">
+              <span className={`queue-toast-badge ${toast.status}`}>
+                {toast.status === 'error' ? (
+                  <AlertCircle size={14} className="badge-icon" />
+                ) : (
+                  <Check size={14} className="badge-icon" />
+                )}
+                <span>{toast.message}</span>
+              </span>
+            </div>
+          ) : (
           <div className="queue-toast-card">
             {/* Song Meta Header */}
             <div className="queue-toast-header">
@@ -120,6 +133,7 @@ export default function QueueConfirmationToast() {
               </button>
             </div>
           </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

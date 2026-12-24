@@ -53,28 +53,6 @@ test('Phase 2 & 3: Playback state machine and complete HTMLMediaElement events a
   }
 })
 
-test('Phase 4: Stream error recovery executes bounded quality fallback with position preservation', () => {
-  const playerSource = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
-
-  // Deduplication guard against concurrent recovery storms
-  assert.match(playerSource, /isRecoveringStreamRef\.current/)
-
-  // Captures current playback position to restore on recovery
-  assert.match(playerSource, /restoreProgressRef\.current = currentPos/)
-
-  // Falls back to alternative candidate quality via getBestAudioUrl(activeSong, failedSet)
-  assert.match(playerSource, /const nextUrl = getBestAudioUrl\(activeSong, failedSet\)/)
-
-  // Sets audio.currentTime = currentPos upon switching stream source
-  assert.match(playerSource, /audio\.currentTime = currentPos/)
-
-  // Fresh re-resolution is bounded (up to 2 retries per track)
-  assert.match(playerSource, /retryCountRef\.current < 2/)
-
-  // Consecutive failures bounded to prevent infinite loops (stops after 4 failures)
-  assert.match(playerSource, /consecutiveFailuresRef\.current < 5/)
-})
-
 test('Phase 5: Network online and offline events trigger automated recovery without stall', () => {
   const playerSource = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
 

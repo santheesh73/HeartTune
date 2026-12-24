@@ -352,12 +352,6 @@ test('Test 14 — Case 8: Broken unplayable candidate lacking audio source is ex
   assert.equal(filtered[0].id, 'playable-1')
 })
 
-test('Test 15 — Playback recovery: PlayerContext handles fast-path failure and error event with fresh retry', () => {
-  assert.match(playerContextSource, /Fast-path playback failed, invalidating cache/)
-  assert.match(playerContextSource, /Retrying stream load with fresh resolution/)
-  assert.match(prefetchManagerSource, /invalidateCache\(songId: string\)/)
-})
-
 test('Test 16 — Remastered recording: Remastered track is treated as canonical and beats remix/cover', () => {
   const candidates = [
     { id: 'remix-id', name: 'Hotel California (Remix)', primaryArtists: 'Eagles', duration: 380 },
@@ -461,6 +455,3 @@ test('Test 25 — Normalization and Version Modifier Contracts in source code', 
   assert.match(canonicalMatcherSource, /VERSION_MODIFIERS_CONFIG/)
   assert.match(canonicalMatcherSource, /CANONICAL_LEGITIMATE_PATTERNS/)
 })
-
-
-

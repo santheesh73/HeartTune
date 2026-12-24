@@ -110,3 +110,17 @@ export async function expectPlaying(page: Page, title?: string) {
 
 export const playButton = (page: Page) => page.locator('.player-bar').getByRole('button', { name: 'Play', exact: true })
 export const pauseButton = (page: Page) => page.locator('.player-bar').getByRole('button', { name: 'Pause', exact: true })
+
+/** The small player on a phone has no Next button, so this opens the full one there. */
+export async function markNext(page: Page) {
+  if (isMobile(page)) await page.locator('.player-bar .player-title').click()
+  const bar = isMobile(page) ? '.player-fullscreen-controls' : '.player-controls-center, .player-bar'
+  const next = page.locator(bar).locator('button:has(svg.lucide-skip-forward)').locator('visible=true').first()
+  await next.evaluate((button) => button.setAttribute('data-test-next', ''))
+}
+
+/** Clicks Next without waiting for anything in between. */
+export const clickNext = (page: Page, times = 1) =>
+  page.locator('[data-test-next]').evaluate((button: HTMLButtonElement, count) => {
+    for (let i = 0; i < count; i += 1) button.click()
+  }, times)

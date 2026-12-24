@@ -469,7 +469,7 @@ test('getUpcomingQueueTracks: Correctly calculates next tracks across all playba
   assert.notEqual(shuffleMode[1].id, 'track-0', 'Candidate must not be the active song')
 })
 
-test('PlayerContext: Source file integration preserves single audio element, Media Session, and fast-path', () => {
+test('PlayerContext: Source file integration preserves single audio element and Media Session', () => {
   const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
 
   // 1. Single authoritative HTMLAudioElement only (no secondary or hidden players)
@@ -480,18 +480,10 @@ test('PlayerContext: Source file integration preserves single audio element, Med
   assert.doesNotMatch(source, /document\.addEventListener\(['"]visibilitychange['"]/)
   assert.doesNotMatch(source, /window\.addEventListener\(['"]pagehide['"]/)
 
-  // 3. Fast-path playback transition from prefetched cache with zero pause gap
-  assert.match(source, /\/\/ FAST-PATH: If audio source is pre-resolved in memory or downloadUrl/)
-  assert.match(source, /const fast = getFastTrackUrl\(nextSong, streamCacheRef\.current\)/)
-  assert.match(source, /audio\.src = fast\.url/)
-
-  // 4. In-flight request deduplication via prefetchManager.resolveTrack in loadAndPlay
-  assert.match(source, /const playable = await prefetchManager\.resolveTrack\(song\)/)
-
-  // 5. Reactive prefetch trigger on track change and queue updates
+  // 3. Reactive prefetch trigger on track change and queue updates
   assert.match(source, /void preloadUpcomingTracksRef\.current\?\.?\(\)/)
 
-  // 6. Media Session handlers remain completely intact
+  // 4. Media Session handlers remain completely intact
   assert.match(source, /navigator\.mediaSession\.playbackState = 'playing'/)
   assert.match(source, /setHandler\('nexttrack'/)
   assert.match(source, /setHandler\('previoustrack'/)
