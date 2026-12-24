@@ -22,8 +22,9 @@ import type { Song } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import { useLibrary } from '../context/LibraryContext'
 import { triggerQueueToast } from '../utils/queueToast'
-import { getArtistNames, getSong, searchArtists, searchAlbums } from '../api/saavn'
+import { findArtistId, getArtistNames, getSong, searchAlbums } from '../api/saavn'
 import { formatDuration } from '../utils/format'
+import { isKnownArtistId } from '../utils/artistId'
 import SongArtwork from './SongArtwork'
 
 export interface SongActionSheetProps {
@@ -199,43 +200,20 @@ export default function SongActionSheet({
     setNavigatingArtist(true)
 
     try {
-      let targetArtistId = primaryArtistId
       const primaryArtistName = song.artists?.primary?.[0]?.name || artistNames.split(',')[0].trim()
+      let targetArtistId = isKnownArtistId(primaryArtistId) ? primaryArtistId : ''
 
-      const isDummyId = !targetArtistId || targetArtistId === '0' || targetArtistId === '1' || targetArtistId === song.id
-
-      // 1. If ID is dummy or missing, try resolving from full song cache / API
-      if (isDummyId && song.id) {
-        try {
-          const fullSong = await getSong(song.id)
-          const resolved = fullSong?.artists?.primary?.[0]?.id
-          if (resolved && resolved !== '0' && resolved !== '1') {
-            targetArtistId = resolved
-          }
-        } catch {
-          // ignore
-        }
+      // Songs saved by older versions have made-up artist IDs. The catalogue has the real one.
+      if (!targetArtistId && song.id) {
+        const resolved = (await getSong(song.id).catch(() => null))?.artists?.primary?.[0]?.id
+        if (isKnownArtistId(resolved)) targetArtistId = resolved
       }
 
-      // 2. If still dummy, search for the artist by name
-      if ((!targetArtistId || targetArtistId === '0' || targetArtistId === '1') && primaryArtistName && primaryArtistName !== 'Unknown Artist') {
-        try {
-          const searchRes = await searchArtists(primaryArtistName, 1, 5)
-          if (searchRes?.results?.length) {
-            const clean = primaryArtistName.toLowerCase().trim()
-            const match = searchRes.results.find((a) => a.name.toLowerCase().trim() === clean) || searchRes.results[0]
-            if (match?.id) {
-              targetArtistId = match.id
-            }
-          }
-        } catch {
-          // ignore
-        }
+      if (!targetArtistId && primaryArtistName && primaryArtistName !== 'Unknown Artist') {
+        targetArtistId = await findArtistId(primaryArtistName).catch(() => '')
       }
 
-      const finalArtistRef = targetArtistId && targetArtistId !== '0' && targetArtistId !== '1'
-        ? targetArtistId
-        : encodeURIComponent(primaryArtistName)
+      const finalArtistRef = targetArtistId || encodeURIComponent(primaryArtistName)
 
       if (finalArtistRef) {
         onClose()

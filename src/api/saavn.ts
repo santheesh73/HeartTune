@@ -377,14 +377,16 @@ export function getLyricistsForLanguage(language: string) {
 export async function getArtist(id: string) {
   if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
     try {
+      // Saved songs can have no real artist ID. The page is then opened by name.
+      const isThisArtist = (a: { id: string; name: string }) => a.id === id || a.name === id
       const { getAllDownloads } = await import('../utils/downloads')
       const downloads = await getAllDownloads()
       const artistSongs = downloads
         .map((entry) => entry.song)
-        .filter((song) => song.artists?.primary?.some((a) => a.id === id))
+        .filter((song) => song.artists?.primary?.some(isThisArtist))
 
       if (artistSongs.length > 0) {
-        const firstArtist = artistSongs[0].artists.primary.find((a) => a.id === id)
+        const firstArtist = artistSongs[0].artists.primary.find(isThisArtist)
         return {
           id: id,
           name: firstArtist?.name || 'Downloaded Artist',
@@ -399,8 +401,9 @@ export async function getArtist(id: string) {
     return null
   }
 
-  const data = await fetchApi<ArtistDetail>(`/artists?id=${id}`)
-  return data
+  const data = await fetchApi<ArtistDetail>(`/artists?id=${encodeURIComponent(id)}`)
+  // JioSaavn answers an ID it doesn't know with a nameless artist.
+  return data?.name ? data : null
 }
 
 export async function getArtistSongs(artistId: string, page = 1, limit = 20) {
@@ -482,6 +485,13 @@ export async function searchArtists(query: string, page = 1, limit = 12) {
     `/search/artists?query=${encodeURIComponent(query)}&page=${page}&limit=${limit}`
   )
   return data
+}
+
+/** The ID of the artist with this name, or '' if the search finds nobody. */
+export async function findArtistId(name: string) {
+  const plain = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const { results = [] } = await searchArtists(name, 1, 5)
+  return (results.find((artist) => plain(artist.name) === plain(name)) || results[0])?.id || ''
 }
 
 export async function getAlbum(id: string) {

@@ -8,6 +8,7 @@ import {
   filterFullSongs,
 } from '../../api/saavn'
 import { areSongsDuplicate } from './queueDeduplication'
+import { isKnownArtistId } from '../../utils/artistId'
 
 /**
  * Normalizes a song title to extract its core keywords, stripping remix/version tags,
@@ -148,7 +149,7 @@ export async function buildContextualQueueForSearchSong(
   if (artistName) {
     try {
       let artistTracks: Song[] = []
-      if (artistId) {
+      if (isKnownArtistId(artistId)) {
         const res = await getArtistSongs(artistId, 1, 20)
         if (res?.songs && Array.isArray(res.songs)) {
           artistTracks = filterFullSongs(res.songs)

@@ -3,12 +3,13 @@ import { useParams } from 'react-router-dom'
 import { getAppCacheSync, getAppCache, setAppCache } from '../utils/appCache'
 import { motion } from 'framer-motion'
 import { Play, Shuffle, Heart, Share2, BadgeCheck, Users, Info } from 'lucide-react'
-import { getArtist, getArtistSongs, getArtistAlbums, searchArtists } from '../api/saavn'
+import { getArtist, getArtistSongs, getArtistAlbums, findArtistId } from '../api/saavn'
 import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import AlbumCard from '../components/AlbumCard'
 import { useQuery } from '@tanstack/react-query'
 import { getArtworkCandidates } from '../lib/utils/artwork'
+import { isKnownArtistId } from '../utils/artistId'
 import type { Song, Album, ArtistDetail } from '../types'
 
 interface ArtistFullData {
@@ -17,6 +18,9 @@ interface ArtistFullData {
   albums: Album[]
   singles: Album[]
 }
+
+/** Older versions cached the empty answer that JioSaavn gives for an unknown ID. */
+const withName = (cached: ArtistFullData | null) => (cached?.artist?.name ? cached : null)
 
 export default function ArtistPage() {
   const { id } = useParams<{ id: string }>()
@@ -35,12 +39,12 @@ export default function ArtistPage() {
   }, [])
 
   const cacheKey = id ? `artist_cache_${id}` : ''
-  const [cachedArtist, setCachedArtist] = useState<ArtistFullData | null>(() => (cacheKey ? getAppCacheSync<ArtistFullData>(cacheKey) : null))
+  const [cachedArtist, setCachedArtist] = useState<ArtistFullData | null>(() => (cacheKey ? withName(getAppCacheSync<ArtistFullData>(cacheKey)) : null))
 
   useEffect(() => {
     if (cacheKey && !cachedArtist) {
       void getAppCache<ArtistFullData>(cacheKey).then((cached) => {
-        if (cached) setCachedArtist(cached)
+        if (withName(cached)) setCachedArtist(cached)
       })
     }
   }, [cacheKey, cachedArtist])
@@ -50,24 +54,17 @@ export default function ArtistPage() {
     queryFn: async () => {
       if (!id) return null
 
+      if (!isKnownArtistId(id)) return null
+
       let resolvedId = id
       let artistData = await getArtist(resolvedId).catch(() => null)
 
-      // Fallback: If artist not found by ID or ID is a name/slug, search by name!
-      if (!artistData) {
-        try {
-          const decoded = decodeURIComponent(id).trim()
-          const searchRes = await searchArtists(decoded, 1, 5)
-          if (searchRes?.results?.length) {
-            const clean = decoded.toLowerCase()
-            const match = searchRes.results.find((a) => a.name.toLowerCase().trim() === clean) || searchRes.results[0]
-            if (match?.id) {
-              resolvedId = match.id
-              artistData = await getArtist(resolvedId).catch(() => null)
-            }
-          }
-        } catch {
-          // ignore fallback search error
+      // Not an ID: the link was made from the artist's name.
+      if (!artistData && !/^\d+$/.test(id)) {
+        const found = await findArtistId(id).catch(() => '')
+        if (found) {
+          resolvedId = found
+          artistData = await getArtist(resolvedId).catch(() => null)
         }
       }
 
@@ -96,7 +93,7 @@ export default function ArtistPage() {
     refetchOnWindowFocus: false,
     initialData: () => {
       if (cacheKey) {
-        const sync = getAppCacheSync<ArtistFullData>(cacheKey)
+        const sync = withName(getAppCacheSync<ArtistFullData>(cacheKey))
         if (sync) return sync
       }
       return cachedArtist || undefined
