@@ -741,7 +741,7 @@ export default function ImportPlaylist() {
                     .filter((t) => t.status === 'MATCHED')
                     .map((item, i) => (
                       <div
-                        key={item.externalTrack.externalId || `matched-${i}`}
+                        key={`${item.externalTrack.externalId}-${i}`}
                         style={{
                           background: 'var(--bg-elevated, #1a1a1a)',
                           border: '1px solid var(--border, rgba(255,255,255,0.06))',
@@ -822,7 +822,7 @@ export default function ImportPlaylist() {
                       .filter(({ item }) => item.status === 'AMBIGUOUS')
                       .map(({ item, originalIndex }) => (
                       <div
-                        key={item.externalTrack.externalId || `ambig-${originalIndex}`}
+                        key={`${item.externalTrack.externalId}-${originalIndex}`}
                         style={{
                           background: 'rgba(245, 158, 11, 0.05)',
                           border: '1px solid rgba(245, 158, 11, 0.2)',
@@ -922,7 +922,7 @@ export default function ImportPlaylist() {
                     .filter((t) => t.status === 'NOT_FOUND')
                     .map((item, i) => (
                       <div
-                        key={item.externalTrack.externalId || `unavail-${i}`}
+                        key={`${item.externalTrack.externalId}-${i}`}
                         style={{
                           background: 'rgba(255,255,255,0.02)',
                           border: '1px solid rgba(255,255,255,0.05)',
