@@ -1057,11 +1057,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl AND no audio is currently playing (or local blob), transition instantly without pausing!
+      // 1. FAST-PATH: If audio source is pre-resolved in memory or downloadUrl, transition instantly without pausing!
       const songFailedUrls = failedUrlsForSongRef.current.get(song.id)
-      let fast = getFastTrackUrl(song, streamCacheRef.current, songFailedUrls)
+      const fast = getFastTrackUrl(song, streamCacheRef.current, songFailedUrls)
 
-      if (fast && (!isCurrentAudioPlaying || fast.url.startsWith('blob:'))) {
+      if (fast) {
         try {
           if (blobUrlRef.current && blobUrlRef.current !== fast.url) {
             if (!Array.from(sessionBlobUrlMap.values()).includes(blobUrlRef.current)) {
@@ -1179,7 +1179,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             }
             failedUrlsForSongRef.current.get(song.id)?.add(fast.url)
           }
-          fast = null
           streamCacheRef.current.delete(song.id)
           prefetchManager.invalidateCache?.(song.id)
         }
@@ -1209,10 +1208,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
           console.log(`[Player] offline and track not downloaded: ${song.name || song.id}`)
           throw new Error('Track not available offline')
-        } else if (fast) {
-          src = fast.url
-          resolvedSong = fast.resolvedSong
-          console.log(`[Player] source = remote`)
         } else {
           console.log(`[Player] source = remote`)
           const playable = await prefetchManager.resolveTrack(song)
@@ -1232,35 +1227,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             URL.revokeObjectURL(resolvedBlobUrl)
           }
           return false
-        }
-
-        // When a new song is clicked while audio is actively playing,
-        // pre-fetch the audio stream in the background while current track continues playing.
-        // Once the next completes to fetch, transition seamlessly with 0ms buffering gap!
-        if (isCurrentAudioPlaying && !src.startsWith('blob:')) {
-          try {
-            const fetchPromise = fetch(src, { signal: abortController.signal })
-            const timeoutPromise = new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Pre-fetch timeout, streaming directly')), fast ? 15 : 50)
-            )
-            const res = await Promise.race([fetchPromise, timeoutPromise])
-            if (res.ok) {
-              const blobPromise = res.blob()
-              const blobTimeout = new Promise<Blob>((_, reject) =>
-                setTimeout(() => reject(new Error('Blob convert timeout, streaming directly')), 15)
-              )
-              const blob = await Promise.race([blobPromise, blobTimeout])
-              if (switchRequestIdRef.current === reqId) {
-                resolvedBlobUrl = URL.createObjectURL(blob)
-                src = resolvedBlobUrl
-              }
-            }
-          } catch (fetchErr) {
-            if (abortController.signal.aborted || switchRequestIdRef.current !== reqId) {
-              return false
-            }
-            console.warn('[Player] Audio pre-fetch fallback to direct URL:', fetchErr)
-          }
         }
 
         // Seamless atomic switch: update currentSong, audio source, and start playback
