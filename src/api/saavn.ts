@@ -67,7 +67,8 @@ function sanitizeApiValue<T>(value: T): T {
 let lastErrorAuditLog = 0
 let primaryDownUntil = 0
 
-async function fetchApi<T>(path: string): Promise<T> {
+/** A request with a signal is the caller's own to cancel, so nobody else gets to wait for it. */
+async function fetchApi<T>(path: string, signal?: AbortSignal): Promise<T> {
   const cached = apiResponseCache.get(path)
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data as T
@@ -87,6 +88,7 @@ async function fetchApi<T>(path: string): Promise<T> {
         const json = await secureJsonFetch<{ success?: boolean; data?: unknown }>(`${BASE}${path}`, {
           retries: 0,
           timeoutMs: 1500,
+          signal,
           validate: (value): value is { success?: boolean; data?: unknown } =>
             Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
         })
@@ -99,6 +101,7 @@ async function fetchApi<T>(path: string): Promise<T> {
           return data
         }
       } catch {
+        signal?.throwIfAborted()
         primaryDownUntil = Date.now() + 15 * 60_000 // 15 min cooldown on failure
       }
     }
@@ -119,6 +122,7 @@ async function fetchApi<T>(path: string): Promise<T> {
         const fallbackUrl = `${getOriginBase()}/api/saavn-fallback?path=${encodeURIComponent(path)}`
         const fallbackJson = await secureJsonFetch<{ success?: boolean; data?: unknown }>(fallbackUrl, {
           retries: 0,
+          signal,
           validate: (value): value is { success?: boolean; data?: unknown } =>
             Boolean(value && typeof value === 'object' && 'success' in value && 'data' in value),
         })
@@ -132,6 +136,7 @@ async function fetchApi<T>(path: string): Promise<T> {
         }
       }
     } catch {
+      signal?.throwIfAborted()
       // Fallback failed
     }
 
@@ -144,7 +149,10 @@ async function fetchApi<T>(path: string): Promise<T> {
     
     // Throw the error so callers can trigger their offline fallbacks.
     throw new Error(`API request failed for: ${path}`)
-  })().finally(() => {
+  })()
+  if (signal) return request
+
+  void request.catch(() => {}).finally(() => {
     apiInFlight.delete(path)
   })
 
@@ -197,14 +205,15 @@ function mergeUniqueSongs(songs: Song[]) {
   })
 }
 
-export async function searchSongs(query: string, page = 1, limit = 20) {
+export async function searchSongs(query: string, page = 1, limit = 20, signal?: AbortSignal) {
   const queries = buildSongSearchQueries(query).slice(0, 2)
   if (!queries.length) return { results: [], total: 0 }
 
   // 1. If only 1 query or limit <= 20, fetch primary query directly
   if (queries.length === 1 || limit <= 20) {
     const data = await fetchApi<{ results: Song[]; total: number }>(
-      `/search/songs?query=${encodeURIComponent(queries[0])}&page=${page}&limit=${limit}`
+      `/search/songs?query=${encodeURIComponent(queries[0])}&page=${page}&limit=${limit}`,
+      signal
     ).catch(() => ({ results: [] as Song[], total: 0 }))
 
     const songs = Array.isArray(data?.results) ? data.results : []
@@ -216,7 +225,8 @@ export async function searchSongs(query: string, page = 1, limit = 20) {
 
     // Otherwise, fetch secondary query to supplement
     const secData = await fetchApi<{ results: Song[]; total: number }>(
-      `/search/songs?query=${encodeURIComponent(queries[1])}&page=${page}&limit=${limit}`
+      `/search/songs?query=${encodeURIComponent(queries[1])}&page=${page}&limit=${limit}`,
+      signal
     ).catch(() => ({ results: [] as Song[], total: 0 }))
 
     const combined = mergeUniqueSongs([...songs, ...(Array.isArray(secData?.results) ? secData.results : [])])
@@ -284,9 +294,9 @@ export async function searchRelatedSongs(query: string, minimum = 20) {
   return { results: finalMerged, total: Math.max(total, finalMerged.length) }
 }
 
-export async function getSongSuggestions(query: string, limit = 8, language = 'all') {
+export async function getSongSuggestions(query: string, limit = 8, language = 'all', signal?: AbortSignal) {
   if (!query.trim()) return []
-  const songs = await searchSongs(query.trim(), 1, Math.max(limit * 2, 16)).catch(() => ({ results: [], total: 0 }))
+  const songs = await searchSongs(query.trim(), 1, Math.max(limit * 2, 16), signal).catch(() => ({ results: [], total: 0 }))
   const filtered = filterFullSongs(songs.results)
   const canonical = rankSongCandidates(filtered, query.trim(), { language })
   const topSong = canonical[0]

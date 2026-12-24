@@ -7,9 +7,10 @@ import ArtworkImage from './ArtworkImage'
 interface AlbumCardProps {
   album: Album
   index?: number
+  onOpen?: () => void
 }
 
-export default function AlbumCard({ album, index = 0 }: AlbumCardProps) {
+export default function AlbumCard({ album, index = 0, onOpen }: AlbumCardProps) {
   const images = getArtworkCandidates(album.image, '500x500')
 
   return (
@@ -19,7 +20,7 @@ export default function AlbumCard({ album, index = 0 }: AlbumCardProps) {
       transition={{ delay: index * 0.05 }}
       whileHover={{ y: -6 }}
     >
-      <Link to={`/album/${album.id}`} className="album-card">
+      <Link to={`/album/${album.id}`} onClick={onOpen} className="album-card">
         <div className="album-card-image-wrap">
           <ArtworkImage
             src={images[0]}

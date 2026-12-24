@@ -203,10 +203,10 @@ export default function Search() {
     }
   })
   const { language, setLanguage, languages } = useLanguage()
-  const { playSong, playSongFromSearch, currentSong } = usePlayer()
+  const { playSongFromSearch, currentSong } = usePlayer()
   const searchWrapRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const searchAbortRef = useRef<AbortController | null>(null)
   const searchRequestRef = useRef(0)
   const suggestionRequestRef = useRef(0)
   const lastSearchQueryRef = useRef('')
@@ -283,20 +283,48 @@ export default function Search() {
     })
   }, [recentsKey])
 
-  const doSearch = useCallback(async (q: string, hideSuggestions = true, updateUrl = false) => {
+  /** Search history feeds the recommendations, so only what the listener chose goes in. */
+  const saveSearch = useCallback((q: string) => {
+    const trimmed = decodeHtmlEntities(q).trim()
+    if (trimmed && user?.id && navigator.onLine) {
+      void addSearchHistory(user.id, trimmed)
+    }
+  }, [user])
+
+  const saveOpenedResult = (kind: TopResult['type'], item?: Song | Album | Artist | Playlist | UserPlaylist) => {
+    const q = query.trim()
+    saveSearch(q)
+    if (kind === 'song' && item) saveRecentSearchItem(buildSongRecentItem(item as Song, q))
+    else if (kind === 'album' && item) saveRecentSearchItem(buildAlbumRecentItem(item as Album, q))
+    else saveRecentSearchItem(buildAlbumRecentItem(null, q))
+  }
+
+  const playResult = (song: Song, list: Song[]) => {
+    saveOpenedResult('song', song)
+    playSongFromSearch(song, list)
+  }
+
+  const doSearch = useCallback(async (q: string, { live = false, updateUrl = false, submitted = false } = {}) => {
     const trimmed = decodeHtmlEntities(q).trim()
     if (!trimmed) return
 
-    if (user?.id && typeof navigator !== 'undefined' && navigator.onLine) {
-      void addSearchHistory(user.id, trimmed)
+    // A submitted search goes into Recents as the thing it found.
+    const saveFound = (top?: TopResult | null, firstSong?: Song, firstAlbum?: Album) => {
+      if (!submitted) return
+      const song = top ? top.song || (top.type === 'song' ? (top.item as Song) : undefined) : firstSong
+      const album = top ? top.album || (top.type === 'album' ? (top.item as Album) : undefined) : firstAlbum
+      saveRecentSearchItem(song ? buildSongRecentItem(song, trimmed) : buildAlbumRecentItem(album, trimmed))
     }
 
     const requestId = searchRequestRef.current + 1
     searchRequestRef.current = requestId
+    searchAbortRef.current?.abort()
+    const controller = new AbortController()
+    searchAbortRef.current = controller
     lastSearchQueryRef.current = trimmed
     lastSearchLanguageRef.current = language
     setSearched(true)
-    if (hideSuggestions) {
+    if (!live) {
       setShowSuggestions(false)
     }
     if (updateUrl) {
@@ -316,6 +344,7 @@ export default function Search() {
       setLoading(false)
       // If cached less than 10 minutes ago, return early
       if (Date.now() - cached.timestamp < 10 * 60 * 1000) {
+        saveFound(cached.topResult, cached.songs[0], cached.albums[0])
         return
       }
     } else {
@@ -380,7 +409,7 @@ export default function Search() {
       let searchRes: SearchResultPayload | null = null
       try {
         const apiUrl = `/api/search?q=${encodeURIComponent(trimmed)}&language=${encodeURIComponent(language)}${user?.id ? `&user_id=${encodeURIComponent(user.id)}` : ''}&limit=24`
-        const apiResponse = await fetch(apiUrl)
+        const apiResponse = await fetch(apiUrl, { signal: controller.signal })
         if (apiResponse.ok) {
           const apiJson = (await apiResponse.json()) as SearchResultPayload
           if (apiJson.success && (Array.isArray(apiJson.songs) || Array.isArray(apiJson.results))) {
@@ -390,6 +419,9 @@ export default function Search() {
       } catch {
         // Fall back to client-side engine if server route failed
       }
+
+      // A newer search has taken over.
+      if (requestId !== searchRequestRef.current) return
 
       // 2. Direct client-side hybrid search engine fallback
       if (!searchRes) {
@@ -435,20 +467,7 @@ export default function Search() {
         timestamp: Date.now(),
       })
 
-      if (searchRes.top_result) {
-        const top = searchRes.top_result
-        if (top.type === 'song' && (top.song || top.item)) {
-          const songObj = (top.song || top.item) as Song
-          saveRecentSearchItem(buildSongRecentItem(songObj, trimmed))
-        } else if (top.type === 'album' && (top.album || top.item)) {
-          const albumObj = (top.album || top.item) as Album
-          saveRecentSearchItem(buildAlbumRecentItem(albumObj, trimmed))
-        }
-      } else if (safeSongs[0]) {
-        saveRecentSearchItem(buildSongRecentItem(safeSongs[0], trimmed))
-      } else if (safeAlbums[0]) {
-        saveRecentSearchItem(buildAlbumRecentItem(safeAlbums[0], trimmed))
-      }
+      saveFound(searchRes.top_result, safeSongs[0], safeAlbums[0])
     } catch {
       try {
         const settledFallback = await Promise.allSettled([
@@ -498,7 +517,6 @@ export default function Search() {
             confidence: 0.85,
             reason: 'Primary song match',
           })
-          saveRecentSearchItem(buildSongRecentItem(finalSongs[0], trimmed))
         } else if (art.results?.[0]) {
           setTopResult({
             type: 'artist',
@@ -523,11 +541,11 @@ export default function Search() {
             confidence: 0.75,
             reason: 'Album match',
           })
-          saveRecentSearchItem(buildAlbumRecentItem(a.results[0], trimmed))
         } else {
           setTopResult(null)
         }
 
+        saveFound(null, finalSongs[0], a.results?.[0])
         searchMemoryCache.set(cacheKey, {
           topResult: finalSongs[0] ? {
             type: 'song',
@@ -566,7 +584,7 @@ export default function Search() {
   useEffect(() => {
     if (initialQ && (initialQ !== lastSearchQueryRef.current || language !== lastSearchLanguageRef.current)) {
       setQuery(initialQ)
-      void doSearch(initialQ, true, false)
+      void doSearch(initialQ)
     }
   }, [doSearch, initialQ, language])
 
@@ -581,12 +599,14 @@ export default function Search() {
   }, [])
 
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-
     const trimmed = query.trim()
     const requestId = suggestionRequestRef.current + 1
     suggestionRequestRef.current = requestId
     if (!trimmed) {
+      searchRequestRef.current += 1
+      searchAbortRef.current?.abort()
+      lastSearchQueryRef.current = ''
+      setLoading(false)
       setSuggestions([])
       setSuggestLoading(false)
       setSearched(false)
@@ -600,7 +620,8 @@ export default function Search() {
     }
 
     setSuggestLoading(true)
-    debounceRef.current = setTimeout(async () => {
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
       if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && !navigator.onLine) {
         try {
           const { searchDownloadedContent } = await import('../utils/downloads')
@@ -620,7 +641,7 @@ export default function Search() {
       }
 
       // Launch suggestions in parallel with main search for instant results
-      void getSongSuggestions(trimmed, 8, language)
+      void getSongSuggestions(trimmed, 8, language, controller.signal)
         .then((results) => {
           if (requestId === suggestionRequestRef.current) {
             setSuggestions(preferLanguageSongs(results, language))
@@ -639,13 +660,15 @@ export default function Search() {
         })
 
       // Live search as user types: automatically update main page results without clobbering input or query params
-      if (trimmed.length >= 2) {
-        void doSearch(trimmed, false, false)
+      const isShown = trimmed === lastSearchQueryRef.current && language === lastSearchLanguageRef.current
+      if (trimmed.length >= 2 && !isShown) {
+        void doSearch(trimmed, { live: true })
       }
-    }, 200)
+    }, 350)
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
+      clearTimeout(timer)
+      controller.abort()
     }
   }, [query, language, doSearch])
 
@@ -662,7 +685,8 @@ export default function Search() {
         song,
       })
     }
-    void doSearch(decodedName, true, true)
+    saveSearch(decodedName)
+    void doSearch(decodedName, { updateUrl: true })
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -671,7 +695,8 @@ export default function Search() {
       selectSuggestion(suggestions[activeSuggestion])
       return
     }
-    void doSearch(query, true, true)
+    saveSearch(query)
+    void doSearch(query, { updateUrl: true, submitted: true })
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -691,19 +716,16 @@ export default function Search() {
 
   const handleRecentSearchClick = (item: RecentSearchItem) => {
     saveRecentSearchItem(item)
+    saveSearch(item.query)
 
     if (item.kind === 'song' && item.song) {
       setQuery(item.query)
-      if (playSongFromSearch) {
-        playSongFromSearch(item.song)
-      } else {
-        playSong(item.song, [item.song])
-      }
+      playSongFromSearch(item.song)
       return
     }
 
     setQuery(item.query)
-    void doSearch(item.query, true, true)
+    void doSearch(item.query, { updateUrl: true })
   }
 
   const allCount = songs.length + artists.length + albums.length + playlists.length
@@ -822,11 +844,9 @@ export default function Search() {
                       onClick={(e) => {
                         e.stopPropagation()
                         setShowSuggestions(false)
-                        if (playSongFromSearch) {
-                          playSongFromSearch(song, suggestions)
-                        } else {
-                          playSong(song, suggestions)
-                        }
+                        saveSearch(song.name)
+                        saveRecentSearchItem(buildSongRecentItem(song))
+                        playSongFromSearch(song, suggestions)
                       }}
                     >
                       <Music size={16} />
@@ -885,7 +905,12 @@ export default function Search() {
                       <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '14px', color: 'var(--text)' }}>
                         Top result
                       </h2>
-                      <TopResultCard topResult={topResult} />
+                      <TopResultCard
+                        topResult={topResult}
+                        onOpen={() =>
+                          saveOpenedResult(topResult.type, topResult.song || topResult.album || (topResult.item as Song | Album))
+                        }
+                      />
                     </div>
                   ) : null}
 
@@ -921,7 +946,7 @@ export default function Search() {
                             song={song}
                             index={i}
                             queue={songs}
-                            onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
+                            onPlay={(s) => playResult(s, songs)}
                             hideAddToQueue
                           />
                         ))}
@@ -958,7 +983,7 @@ export default function Search() {
                   </div>
                   <div className="album-grid">
                     {albums.slice(0, 6).map((album, i) => (
-                      <AlbumCard key={album.id || `album-${i}`} album={album} index={i} />
+                      <AlbumCard key={album.id || `album-${i}`} album={album} index={i} onOpen={() => saveOpenedResult('album', album)} />
                     ))}
                   </div>
                 </section>
@@ -991,7 +1016,7 @@ export default function Search() {
                   </div>
                   <div className="playlists-grid">
                     {playlists.slice(0, 6).map((playlist, i) => (
-                      <PlaylistCard key={playlist.id || `playlist-${i}`} playlist={playlist} index={i} />
+                      <PlaylistCard key={playlist.id || `playlist-${i}`} playlist={playlist} index={i} onOpen={() => saveOpenedResult('playlist', playlist)} />
                     ))}
                   </div>
                 </section>
@@ -1020,9 +1045,7 @@ export default function Search() {
                         song={song}
                         index={i}
                         queue={relatedSongs}
-                        onPlay={(s) =>
-                          playSongFromSearch ? playSongFromSearch(s, relatedSongs) : playSong(s, relatedSongs)
-                        }
+                        onPlay={(s) => playResult(s, relatedSongs)}
                         hideAddToQueue
                       />
                     ))}
@@ -1047,7 +1070,7 @@ export default function Search() {
                   song={song}
                   index={i}
                   queue={songs}
-                  onPlay={(s) => (playSongFromSearch ? playSongFromSearch(s, songs) : playSong(s, songs))}
+                  onPlay={(s) => playResult(s, songs)}
                   hideAddToQueue
                 />
               ))}
@@ -1059,7 +1082,7 @@ export default function Search() {
           artists.length ? (
             <div className="artists-grid">
               {artists.map((artist, i) => (
-                <ArtistCard key={artist.id || `artist-tab-${i}`} artist={artist} index={i} />
+                <ArtistCard key={artist.id || `artist-tab-${i}`} artist={artist} index={i} onOpen={() => saveOpenedResult('artist', artist)} />
               ))}
             </div>
           ) : (
@@ -1069,7 +1092,7 @@ export default function Search() {
           albums.length ? (
             <div className="album-grid">
               {albums.map((album, i) => (
-                <AlbumCard key={album.id || `album-tab-${i}`} album={album} index={i} />
+                <AlbumCard key={album.id || `album-tab-${i}`} album={album} index={i} onOpen={() => saveOpenedResult('album', album)} />
               ))}
             </div>
           ) : (
@@ -1079,7 +1102,7 @@ export default function Search() {
           playlists.length ? (
             <div className="playlists-grid">
               {playlists.map((playlist, i) => (
-                <PlaylistCard key={playlist.id || `playlist-tab-${i}`} playlist={playlist} index={i} />
+                <PlaylistCard key={playlist.id || `playlist-tab-${i}`} playlist={playlist} index={i} onOpen={() => saveOpenedResult('playlist', playlist)} />
               ))}
             </div>
           ) : (

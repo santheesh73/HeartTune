@@ -7,9 +7,10 @@ import PlaylistCover from './PlaylistCover'
 interface PlaylistCardProps {
   playlist: Playlist | UserPlaylist
   index?: number
+  onOpen?: () => void
 }
 
-export default function PlaylistCard({ playlist, index = 0 }: PlaylistCardProps) {
+export default function PlaylistCard({ playlist, index = 0, onOpen }: PlaylistCardProps) {
   const isUserPlaylist = 'user_id' in playlist
   const candidateImages =
     'image' in playlist && Array.isArray(playlist.image) && playlist.image.length > 0
@@ -36,7 +37,7 @@ export default function PlaylistCard({ playlist, index = 0 }: PlaylistCardProps)
       transition={{ delay: index * 0.04 }}
       whileHover={{ y: -6 }}
     >
-      <Link to={`/playlist/${playlist.id}`} className="album-card playlist-card">
+      <Link to={`/playlist/${playlist.id}`} onClick={onOpen} className="album-card playlist-card">
         <div className="album-card-image-wrap">
           <PlaylistCover
             name={playlist.name}
