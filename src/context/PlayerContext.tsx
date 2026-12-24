@@ -56,6 +56,16 @@ import { showToast } from '../utils/toast'
 
 export type { PlaybackStatus }
 
+const VOLUME_KEY = 'hearttune_volume'
+const DEFAULT_VOLUME = 0.8
+
+/** The volume belongs to the device, not to a user. */
+function readSavedVolume() {
+  const saved = localStorage.getItem(VOLUME_KEY)
+  const volume = Number(saved)
+  return saved && volume >= 0 && volume <= 1 ? volume : DEFAULT_VOLUME
+}
+
 const queueStorageKey = (userId: string) => `hearttune_queue_state:${userId}`
 
 function sanitizeSongForStorage(song: Song | null): Song | null {
@@ -481,7 +491,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [currentSong?.id, currentSong?.image, queue, queueIndex])
 
-  const [volume, setVolumeState] = useState(0.8)
+  const [volume, setVolumeState] = useState(readSavedVolume)
   const volumeRef = useRef(volume)
   useEffect(() => {
     volumeRef.current = volume
@@ -1450,7 +1460,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     // Ensure audio starts unmuted with active volume and preload
     audio.muted = false
-    audio.volume = typeof volumeRef.current === 'number' && volumeRef.current > 0 ? volumeRef.current : 0.8
+    audio.volume = volumeRef.current
     audio.preload = 'auto'
     audio.loop = repeatRef.current === 'one'
     try {
@@ -2155,6 +2165,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const setVolume = useCallback((v: number) => {
     setVolumeState(v)
+    localStorage.setItem(VOLUME_KEY, String(v))
     if (audioRef.current) {
       audioRef.current.volume = v
       audioRef.current.muted = v === 0

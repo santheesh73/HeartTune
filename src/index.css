@@ -722,6 +722,20 @@ html, body, #root {
   border-radius: 2px;
   cursor: pointer;
   position: relative;
+  /* A finger on the bar drags it and doesn't scroll the page. */
+  touch-action: none;
+}
+
+/* The line is thin. This makes it easier to hit. */
+.progress-bar::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.progress-bar:focus-visible {
+  outline: 2px solid var(--song-accent-light, #ff446c);
+  outline-offset: 6px;
 }
 
 .progress-bar:hover { height: 6px; }
@@ -5357,11 +5371,15 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
     height: 4px;
     background: rgba(255, 255, 255, 0.24);
     border-radius: 999px;
-    overflow: hidden;
     z-index: 2;
   }
 
+  .mobile-mini-progress .progress-thumb {
+    display: none;
+  }
+
   .mobile-mini-progress .progress-fill {
+    border-radius: inherit;
     background: #ffffff;
     box-shadow: none;
   }
