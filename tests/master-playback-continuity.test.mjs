@@ -91,19 +91,6 @@ test('Phase 5: Network online and offline events trigger automated recovery with
   assert.match(playerSource, /void audio\.play\(\)/)
 })
 
-test('Phase 6 & 7: User-initiated pause is preserved and never auto-resumed', () => {
-  const playerSource = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
-
-  // isExplicitlyPausedRef is marked true on intentional pause
-  assert.match(playerSource, /isExplicitlyPausedRef\.current = true/)
-
-  // onPauseEvent aborts auto-resume if user explicitly paused
-  assert.match(playerSource, /if \(isExplicitlyPausedRef\.current\)\s*\{\s*stopProgressLoop\(\)/)
-
-  // Buffer recovery never resumes if user paused
-  assert.match(playerSource, /if \(!audio \|\| !isPlayingRef\.current \|\| isExplicitlyPausedRef\.current\) return/)
-})
-
 test('Phase 9: Playback diagnostics logs structured observability without exposing tokens', () => {
   const diagSource = fs.readFileSync(path.join(ROOT, 'src/lib/player/playbackDiagnostics.ts'), 'utf8')
 

@@ -2137,52 +2137,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     const onPauseEvent = () => {
-      // If advancing to next track or audio has reached ended, do not trigger transient recovery
-      if (isAdvancingRef.current || (audio && audio.ended)) {
-        return
-      }
+      // The browser also pauses at the end of a track. onEnd takes it from there.
+      if (audio.ended) return
 
-      // If the user intentionally commanded a pause (via UI or lock screen):
-      if (isExplicitlyPausedRef.current) {
-        stopProgressLoop()
-        setIsPlaying(false)
-        isPlayingRef.current = false
-        if ('mediaSession' in navigator) {
-          navigator.mediaSession.playbackState = 'paused'
-        }
-        updateMediaPositionState()
-        return
-      }
-
-      // If the pause was NOT initiated by the user (e.g. Android screen lock transient focus loss,
-      // lock screen click sound, or phone call / notification interrupt):
-      // Keep isPlayingRef.current = true and mediaSession.playbackState = 'playing'
-      // so Android OS knows this is an active media session and does NOT kill the process.
+      // Any other pause is meant: the button, unplugged headphones, a call, another app.
+      stopProgressLoop()
+      setIsPlaying(false)
+      isPlayingRef.current = false
       if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = 'playing'
+        navigator.mediaSession.playbackState = 'paused'
       }
-
-      // Schedule transient pause recovery across multiple phased attempts
-      // to guarantee playback resumes after lock screen click sound, notification, or temporary buffer dip.
-      const retryDelays = [150, 400, 800, 1500, 3000, 5000]
-      retryDelays.forEach((delay) => {
-        setTimeout(() => {
-          if (
-            !isAdvancingRef.current &&
-            !isExplicitlyPausedRef.current &&
-            audio.paused &&
-            !audio.ended &&
-            isPlayingRef.current
-          ) {
-            const resumePromise = audio.play()
-            if (resumePromise) {
-              resumePromise.catch((err) => {
-                console.log(`[HeartTune Audio] Transient pause recovery at ${delay}ms deferred:`, err?.name)
-              })
-            }
-          }
-        }, delay)
-      })
+      updateMediaPositionState()
     }
 
     let lastSavedTime = 0
@@ -2285,12 +2250,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         stallRecoveryTimer = null
         if (!audio || !isPlayingRef.current || isExplicitlyPausedRef.current) return
 
-        // If audio paused itself during buffering, attempt resuming
-        if (audio.paused && !audio.ended) {
-          console.log('[HeartTune Audio] Attempting playback resumption from buffer stall')
-          void audio.play().catch(() => {})
-        }
-
         // Check if stream is still stuck at readyState < 3 after 3.5 seconds
         if (audio.readyState < 3 && isPlayingRef.current && !isExplicitlyPausedRef.current && !audio.ended) {
           consecutiveStalls += 1
@@ -2370,10 +2329,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       playbackDiagnostics.recordMediaEvent('canplay', audio)
       playbackDiagnostics.recordBufferingEnd()
-      if (audio && audio.paused && isPlayingRef.current && !isExplicitlyPausedRef.current && !audio.ended) {
-        console.log('[HeartTune Audio] canplay fired, resuming stalled audio playback')
-        void audio.play().catch(() => {})
-      }
     }
 
     const onPlaying = () => {
