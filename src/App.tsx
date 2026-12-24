@@ -26,6 +26,7 @@ import AppLogoLoader from './components/AppLogoLoader'
 import { bootstrapApplication } from './services/bootstrap/appBootstrap'
 import { smartMixEngine } from './services/smartmix/smartMixEngine'
 import { QUERY_CACHE_KEY, removeUnscopedUserData } from './utils/userScope'
+import { getReturnPath } from './utils/returnPath'
 
 function PlayerRouteRedirect() {
   const { setIsPlayerExpanded } = usePlayer()
@@ -52,8 +53,9 @@ function ProtectedPage({ children }: { children: React.ReactNode }) {
 
 function PublicOnlyPage({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth()
+  const location = useLocation()
 
-  return isAuthenticated ? <Navigate to="/" replace /> : <>{children}</>
+  return isAuthenticated ? <Navigate to={getReturnPath(location)} replace /> : <>{children}</>
 }
 
 function isPasswordRecoveryUrl() {

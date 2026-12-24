@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react'
 import PasswordStrength from '../components/PasswordStrength'
@@ -38,7 +38,7 @@ function getFriendlyAuthMessage(message: string, mode: 'signin' | 'signup') {
 }
 
 export default function Login() {
-  const { login, signUp, isAuthenticated, loading, authAvailable, error: contextError } = useAuth()
+  const { login, signUp, loading, authAvailable, error: contextError } = useAuth()
   const location = useLocation()
   const [isRegister, setIsRegister] = useState(false)
   const [name, setName] = useState('')
@@ -46,11 +46,6 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
-  const redirectTo = location.state && typeof location.state === 'object' && 'from' in location.state
-    ? String(location.state.from || '/')
-    : '/'
-
-  if (isAuthenticated) return <Navigate to={redirectTo} replace />
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -179,7 +174,7 @@ export default function Login() {
           <p className="login-switch compact-auth-link">
             <a href="/forgot-password">Forgot password?</a>
             <span aria-hidden="true"> · </span>
-            <a href="/verify-email">Verify email</a>
+            <Link to={`/verify-email${location.search}`} state={location.state}>Verify email</Link>
           </p>
         )}
       </motion.div>
