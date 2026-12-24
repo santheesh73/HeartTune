@@ -210,6 +210,8 @@ export default function Search() {
   const searchRequestRef = useRef(0)
   const suggestionRequestRef = useRef(0)
   const lastSearchQueryRef = useRef('')
+  const seenUrlQueryRef = useRef('')
+  const ownUrlQueryRef = useRef('')
   const lastSearchLanguageRef = useRef(language)
 
   const handleBack = useCallback(() => {
@@ -328,6 +330,7 @@ export default function Search() {
       setShowSuggestions(false)
     }
     if (updateUrl) {
+      ownUrlQueryRef.current = trimmed
       setParams({ q: trimmed }, { replace: true })
     }
 
@@ -581,12 +584,18 @@ export default function Search() {
     }
   }, [language, saveRecentSearchItem, setParams, user])
 
+  // A search in the address bar that didn't come from the box. It only counts when it changes, so
+  // that it doesn't replace what is being typed.
   useEffect(() => {
-    if (initialQ && (initialQ !== lastSearchQueryRef.current || language !== lastSearchLanguageRef.current)) {
+    if (initialQ === seenUrlQueryRef.current) return
+    seenUrlQueryRef.current = initialQ
+    const isOwn = initialQ === ownUrlQueryRef.current
+    ownUrlQueryRef.current = ''
+    if (initialQ && !isOwn && initialQ !== lastSearchQueryRef.current) {
       setQuery(initialQ)
       void doSearch(initialQ)
     }
-  }, [doSearch, initialQ, language])
+  }, [doSearch, initialQ])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -661,7 +670,8 @@ export default function Search() {
 
       // Live search as user types: automatically update main page results without clobbering input or query params
       const isShown = trimmed === lastSearchQueryRef.current && language === lastSearchLanguageRef.current
-      if (trimmed.length >= 2 && !isShown) {
+      const isNewLanguage = trimmed === lastSearchQueryRef.current
+      if ((trimmed.length >= 2 || isNewLanguage) && !isShown) {
         void doSearch(trimmed, { live: true })
       }
     }, 350)

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectPlaying, signIn, test } from './harness'
+import { expect, expectPlaying, isMobile, signIn, test } from './harness'
 
 const box = (page: Page) => page.getByPlaceholder('What do you want to listen to?')
 const result = (page: Page, title: string) => page.locator('.search-hero-songs .song-row', { hasText: title }).first()
@@ -77,4 +77,19 @@ test('a search is saved when it is submitted, picked or opened', async ({ page }
   await expect(page).toHaveURL(/\/album\/5002/)
   expect((await saved(page)).history[0]).toBe('neon harbour')
   expect((await saved(page)).recent).toHaveLength(4)
+})
+
+test('another language searches for the typed text, not the one submitted before', async ({ page }) => {
+  test.skip(isMobile(page), 'phones choose the language elsewhere')
+  await signIn(page)
+  await page.goto('/search')
+  await box(page).fill('golden rivers')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(/q=golden/)
+  await box(page).fill('endless wind')
+  await expect(result(page, 'Endless Windows')).toBeVisible()
+  const searched = page.waitForRequest((request) => /\/api\/search\?q=endless%20wind&language=tamil/.test(request.url()))
+  await page.getByRole('combobox', { name: 'Select language' }).selectOption('tamil')
+  await searched
+  await expect(box(page)).toHaveValue('endless wind')
 })
