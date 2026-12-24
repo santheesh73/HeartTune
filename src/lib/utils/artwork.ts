@@ -158,6 +158,8 @@ export function preloadArtwork(images?: ImageQuality[] | string | null, preferre
 
   try {
     const img = new Image()
+    // Same request mode as ArtworkImage, so the preloaded copy can be reused.
+    img.crossOrigin = 'anonymous'
     img.src = url
     if ('decode' in img) {
       img.decode().catch(() => {})

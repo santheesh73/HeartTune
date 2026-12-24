@@ -61,7 +61,7 @@ export class PlaybackDiagnostics {
       this.history.shift()
     }
     if (this.isDebugEnabled()) {
-      console.log(`[HeartTune AudioDiagnostics] [${event.type.toUpperCase()}] ${event.name}`, {
+      console.log('[HeartTune AudioDiagnostics]', event.type.toUpperCase(), event.name, {
         trackId: event.trackId,
         transitionId: event.transitionId,
         ...event.details,

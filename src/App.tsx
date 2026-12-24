@@ -158,7 +158,7 @@ export default function App() {
           try {
             const target = new URL(launchParams.targetURL, window.location.origin)
             if (target.pathname === '/player') {
-              window.postMessage({ type: 'OPEN_PLAYER' }, '*')
+              window.postMessage({ type: 'OPEN_PLAYER' }, window.location.origin)
             }
           } catch {
             // Ignore parse errors

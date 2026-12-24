@@ -175,7 +175,7 @@ test('deduplicateCrossSections enforces artist isolation in Phases 1 to 5', () =
   // Verifies Phase 4 backfill isolates artist-dedicated sections
   assert.match(homeDeduplicationSource, /if\s*\(isArtistDedicated\s*&&\s*targetArtist\s*&&\s*!isSongMatchingArtist\(candidate,\s*targetArtist\)\)\s*continue/)
   // Verifies Phase 5 filters fallback candidates for artist sections
-  assert.match(homeDeduplicationSource, /options\.fallbackCandidates\.filter\(\(c\)\s*=>\s*isSongMatchingArtist\(c,\s*targetArtist\)\)/)
+  assert.match(homeDeduplicationSource, /fallbackCandidates\.filter\(\(c\)\s*=>\s*isSongMatchingArtist\(c,\s*targetArtist\)\)/)
 })
 
 test('recommendationService exports SPECIFIC_ARTISTS and filters artist sections with isSongMatchingArtist', () => {

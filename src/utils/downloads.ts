@@ -9,7 +9,7 @@ const DB_VERSION = 3
 
 function logOffline(action: string, ...args: unknown[]) {
   if (action.includes('error') || process.env.NEXT_PUBLIC_DEBUG_OFFLINE === 'true') {
-    console.warn(`[Offline] ${action}`, ...args)
+    console.warn('[Offline]', action, ...args)
   }
 }
 

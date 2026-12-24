@@ -12,7 +12,7 @@ export const PerfMonitor = {
     marks.set(eventName, now)
     if (isDev && typeof window !== 'undefined') {
       const elapsed = Math.round(now)
-      console.log(`%c[Perf] ${eventName} @ ${elapsed}ms`, 'color: #10b981; font-weight: bold;', meta || '')
+      console.log('%c[Perf] %s @ %dms', 'color: #10b981; font-weight: bold;', eventName, elapsed, meta || '')
     }
   },
 
@@ -22,7 +22,7 @@ export const PerfMonitor = {
     const end = endMark ? marks.get(endMark) || performance.now() : performance.now()
     const diff = Math.round(end - start)
     if (isDev) {
-      console.log(`%c[Perf] Duration: ${name} = ${diff}ms`, 'color: #3b82f6; font-weight: bold;')
+      console.log('%c[Perf] Duration: %s = %sms', 'color: #3b82f6; font-weight: bold;', name, diff)
     }
     return diff
   },
@@ -30,6 +30,6 @@ export const PerfMonitor = {
   trackRoute(from: string, to: string) {
     if (!isDev) return
     const now = performance.now()
-    console.log(`%c[Perf Route] ${from} → ${to} @ ${Math.round(now)}ms`, 'color: #ec4899; font-weight: bold;')
+    console.log('%c[Perf Route] %s → %s @ %dms', 'color: #ec4899; font-weight: bold;', from, to, Math.round(now))
   }
 }

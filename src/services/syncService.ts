@@ -92,7 +92,7 @@ export async function processSyncQueue() {
         if (idx !== -1) nextQueue.splice(idx, 1)
         saveSyncQueue(nextQueue)
       } catch (err: unknown) {
-        console.warn(`Sync failed for item ${item.type}:`, err)
+        console.warn('Sync failed for item', item.type, err)
         const msg = (err instanceof Error ? err.message : '').toLowerCase()
         const isNetErr = msg.includes('fetch') || msg.includes('network') || msg.includes('supabase')
         if (isOffline() || isNetErr) {

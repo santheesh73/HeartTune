@@ -39,7 +39,7 @@ class PerformanceTracker {
     this.timestamps.set(milestone, now)
 
     if (this.isDebugEnabled()) {
-      console.log(`[Perf] ⚡ ${milestone} at +${elapsed.toFixed(1)}ms`, detail || '')
+      console.log('[Perf] ⚡ %s at +%sms', milestone, elapsed.toFixed(1), detail || '')
     }
 
     return elapsed

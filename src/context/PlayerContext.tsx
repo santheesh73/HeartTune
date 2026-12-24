@@ -338,7 +338,7 @@ export async function resolvePlayableSource(
       return { url: localBlobUrl, resolvedSong, isLocal: true }
     }
   } catch (err) {
-    console.warn(`[Offline] check failed for ${song.id}:`, err)
+    console.warn('[Offline] check failed for', song.id, err)
   }
 
   console.log(`[Offline] local audio missing for ${song.id}`)
@@ -403,7 +403,7 @@ export async function resolvePlayableSource(
       return { url: playable.url, resolvedSong: playable.song, isLocal: false }
     }
   } catch (err) {
-    console.warn(`[Player] remote resolution failed for ${song.name || song.id}:`, err)
+    console.warn('[Player] remote resolution failed for', song.name || song.id, err)
   }
 
   return null

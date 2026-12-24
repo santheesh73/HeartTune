@@ -149,7 +149,7 @@ export default function AlbumPage() {
           const blob = await response.blob()
           await saveDownload(resolvedSong, blob)
         } catch (err) {
-          console.error(`Failed to download song ${song.id}:`, err)
+          console.error('Failed to download song', song.id, err)
         }
       }
     } catch (err) {

@@ -29,19 +29,8 @@ self.addEventListener('activate', (event) => {
           .map((key) => caches.delete(key))
       )
     )
+    // PWARegistration reloads open pages after an update, once no song is playing.
     .then(() => self.clients.claim())
-    .then(async () => {
-      const windowClients = await self.clients.matchAll({ type: 'window' })
-      for (const client of windowClients) {
-        if ('navigate' in client) {
-          try {
-            await client.navigate(client.url)
-          } catch {
-            // Ignore navigate failure
-          }
-        }
-      }
-    })
   )
 })
 
@@ -124,7 +113,10 @@ async function cacheFirstImage(request) {
   const cache = await caches.open(IMAGE_CACHE)
   const cachedResponse = await cache.match(request)
 
-  if (cachedResponse) return cachedResponse
+  // CSS backgrounds store opaque responses, which the browser rejects for the CORS
+  // requests that artwork <img> elements make. Fetch those again and replace the copy.
+  const isUsable = cachedResponse && !(request.mode === 'cors' && cachedResponse.type === 'opaque')
+  if (isUsable) return cachedResponse
 
   try {
     const response = await fetch(request)
