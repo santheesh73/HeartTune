@@ -131,7 +131,7 @@ export function SongCard({ song, queue, index = 0, eager = false }: SongCardProp
       </div>
       
       <div className="flex justify-between items-start mt-2 relative">
-        <div className="flex-1 overflow-hidden pr-2">
+        <div className="flex-1 overflow-hidden">
           <h3 className="song-card-title truncate" title={song.name}>{song.name}</h3>
           <p className="song-card-artist truncate" title={getArtistNames(song)}>{queueMessage || getArtistNames(song)}</p>
         </div>

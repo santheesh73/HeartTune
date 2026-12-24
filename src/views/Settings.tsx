@@ -55,7 +55,7 @@ export default function Settings() {
   }
 
   return (
-    <div className="page settings-page pb-24 px-6 md:px-12 pt-8 max-w-5xl mx-auto">
+    <div className="page settings-page pb-24 px-1 sm:px-6 md:px-12 pt-4 sm:pt-8 max-w-5xl mx-auto">
       <Link to="/profile" className="inline-flex items-center gap-2 text-white/60 hover:text-white mb-8 transition-colors">
         <ArrowLeft size={18} />
         <span className="font-medium text-sm">Back to Profile</span>
@@ -76,7 +76,7 @@ export default function Settings() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
+          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-5 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
         >
           {/* Decorative gradient blur */}
           <div className="absolute -top-24 -right-24 w-64 h-64 bg-[var(--color-primary)] opacity-10 rounded-full blur-3xl pointer-events-none" />
@@ -130,7 +130,7 @@ export default function Settings() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.15 }}
-          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
+          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-5 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
         >
           <div className="absolute -top-24 -right-24 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -211,7 +211,7 @@ export default function Settings() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.18 }}
-          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
+          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-5 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
         >
           <div className="flex items-center gap-3 mb-2">
             <div className="w-10 h-10 rounded-xl bg-white/[0.05] flex items-center justify-center border border-white/[0.1]">
@@ -276,7 +276,7 @@ export default function Settings() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
+          className="bg-white/[0.02] border border-white/[0.05] rounded-3xl p-5 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden"
         >
           <div className="flex items-center gap-3 mb-2">
             <div className="w-10 h-10 rounded-xl bg-white/[0.05] flex items-center justify-center border border-white/[0.1]">

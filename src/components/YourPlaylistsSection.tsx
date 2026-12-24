@@ -61,8 +61,8 @@ export default function YourPlaylistsSection() {
   }
 
   return (
-    <section className="mt-8 mb-6 relative group">
-      <div className="section-header px-4 sm:px-6 mb-4 flex flex-col items-start gap-3">
+    <section className="relative group">
+      <div className="section-header mb-4 flex flex-col items-start gap-3">
         <div className="flex items-center justify-between w-full">
           <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-bold tracking-tight text-white">
             <ListMusic size={24} className="text-white" />
@@ -119,7 +119,7 @@ export default function YourPlaylistsSection() {
 
         <div
           ref={sliderRef}
-          className="flex overflow-x-auto gap-3.5 sm:gap-4 px-4 sm:px-6 pb-2 pt-1 snap-x snap-mandatory hide-scrollbar"
+          className="flex overflow-x-auto gap-3.5 sm:gap-4 pb-2 pt-1 snap-x snap-mandatory hide-scrollbar"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {loading && genericSections.length === 0 ? (

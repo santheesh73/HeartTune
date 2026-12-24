@@ -62,7 +62,7 @@ export default function TamilArtistAlbums() {
       <p className="lyricist-subtitle">Albums and playlists featuring {selected.name}</p>
 
       {loading ? (
-        <div className="flex overflow-x-auto gap-4 sm:gap-6 px-4 sm:px-6 pb-6 pt-2 hide-scrollbar">
+        <div className="flex overflow-x-auto gap-4 sm:gap-6 pb-6 pt-2 hide-scrollbar">
           {Array.from({ length: 6 }).map((_, index) => (
             <div key={index} className="shrink-0 w-[110px] sm:w-[140px] md:w-[160px]">
               <div className="skeleton-card w-full aspect-square rounded-xl" />
@@ -71,7 +71,7 @@ export default function TamilArtistAlbums() {
         </div>
       ) : albums.length ? (
         <div 
-          className="flex overflow-x-auto gap-4 sm:gap-6 px-4 sm:px-6 pb-6 pt-2 snap-x snap-mandatory hide-scrollbar"
+          className="flex overflow-x-auto gap-4 sm:gap-6 pb-6 pt-2 snap-x snap-mandatory hide-scrollbar"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {albums.map((album, index) => (

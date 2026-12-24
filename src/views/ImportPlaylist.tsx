@@ -374,6 +374,7 @@ export default function ImportPlaylist() {
             <div
               style={{
                 display: 'flex',
+                flexWrap: 'wrap',
                 alignItems: 'center',
                 gap: '12px',
                 marginTop: '20px',
