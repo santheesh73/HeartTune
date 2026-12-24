@@ -22,6 +22,7 @@ import { getArtworkUrl, FALLBACK_ARTWORK_URL, mirrorArtworkUrl, resizeArtworkUrl
 import { lyricsService } from '../services/lyrics'
 import type { LyricsData } from '../api/lyrics'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
+import { showToast } from '../utils/toast'
 import {
   type DownloadDestination,
   getLocalDownloadRecords,
@@ -55,6 +56,8 @@ interface LibraryContextType {
   isDownloadedLocally: (id: string) => boolean
   downloadSong: (song: Song) => Promise<void>
   downloadInsideApp: (song: Song, packageType?: DownloadPackageType) => Promise<void>
+  /** Downloads the songs that are not on the device yet, one by one. Resolves to how many failed. */
+  downloadAll: (songs: Song[], onProgress: (current: number, total: number) => void) => Promise<number>
   downloadToDevice: (song: Song) => Promise<void>
   cancelDownload: (id: string, destination?: DownloadDestination) => void
   removeDownloaded: (id: string) => Promise<void>
@@ -406,6 +409,27 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [downloadedIds, downloadingAppIds, refreshDownloads, user]
   )
 
+  const downloadAll = useCallback<LibraryContextType['downloadAll']>(
+    async (songs, onProgress) => {
+      const missing = songs.filter((song) => !downloadedIds.has(song.id))
+      let failed = 0
+      for (const [index, song] of missing.entries()) {
+        onProgress(index + 1, missing.length)
+        // It logs the reason itself. The rest should still be tried.
+        await downloadInsideApp(song).catch(() => {
+          failed += 1
+        })
+      }
+      if (failed) {
+        showToast(`${failed} of ${missing.length} songs couldn't be downloaded. Try again later.`, 'error')
+      } else if (missing.length) {
+        showToast(missing.length === 1 ? 'Downloaded 1 song' : `Downloaded ${missing.length} songs`)
+      }
+      return failed
+    },
+    [downloadInsideApp, downloadedIds]
+  )
+
   const downloadToDevice = useCallback(
     async (song: Song) => {
       if (downloadingLocalIds.has(song.id)) return
@@ -578,6 +602,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isDownloadedLocally,
       downloadSong,
       downloadInsideApp,
+      downloadAll,
       downloadToDevice,
       cancelDownload,
       removeDownloaded,
@@ -604,6 +629,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isDownloadedLocally,
       downloadSong,
       downloadInsideApp,
+      downloadAll,
       downloadToDevice,
       cancelDownload,
       removeDownloaded,
