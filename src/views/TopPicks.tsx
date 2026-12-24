@@ -13,6 +13,7 @@ import AlbumCard from '../components/AlbumCard'
 import TamilArtistAlbums from '../components/TamilArtistAlbums'
 import { usePlayer } from '../context/PlayerContext'
 import { useLanguage } from '../context/LanguageContext'
+import { useNetwork } from '../context/NetworkContext'
 import { useRecentlyPlayed } from '../hooks/useRecentlyPlayed'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { useQuery } from '@tanstack/react-query'
@@ -22,37 +23,33 @@ export default function TopPicks() {
   const { user } = useAuth()
   const { playSong } = usePlayer()
   const { language } = useLanguage()
+  const { isOnline } = useNetwork()
   const { recentlyPlayed, loading: recentLoading } = useRecentlyPlayed(8)
 
-  const { data: topPicksData, isLoading: loading } = useQuery({
+  const { data: topPicksData, isFetching } = useQuery({
     queryKey: ['top-picks-data', language],
     queryFn: async () => {
-      try {
-        const [songsData, albumsData] = await Promise.all([
-          searchSongs(getHomeQuery(language), 1, 30),
-          searchAlbums(language === 'all' ? 'bollywood' : language, 1, 8),
-        ])
-        const fullSongs = filterFullSongs(songsData.results)
-        const filtered = preferLanguageSongs(fullSongs, language)
-        const uniqueFiltered = Array.from(new Map(filtered.map((s) => [s.id, s])).values()).slice(0, 24)
-        const result = {
-          trending: uniqueFiltered,
-          albums: albumsData.results || [],
-        }
-        writeOfflineCache(`hearttune-home:${language}`, result)
-        return result
-      } catch {
-        return readOfflineCache<{ trending: Song[]; albums: Album[] }>(
-          `hearttune-home:${language}`,
-          { trending: [], albums: [] }
-        )
+      const [songsData, albumsData] = await Promise.all([
+        searchSongs(getHomeQuery(language), 1, 30),
+        searchAlbums(language === 'all' ? 'bollywood' : language, 1, 8),
+      ])
+      const fullSongs = filterFullSongs(songsData.results)
+      const filtered = preferLanguageSongs(fullSongs, language)
+      const uniqueFiltered = Array.from(new Map(filtered.map((s) => [s.id, s])).values()).slice(0, 24)
+      const result = {
+        trending: uniqueFiltered,
+        albums: albumsData.results || [],
       }
+      writeOfflineCache(`hearttune-home:${language}`, result)
+      return result
     },
     initialData: () =>
       readOfflineCache<{ trending: Song[]; albums: Album[] }>(
         `hearttune-home:${language}`,
         { trending: [], albums: [] }
       ),
+    // Saved picks are only something to show meanwhile. Without this they count as fresh.
+    initialDataUpdatedAt: 0,
     staleTime: 10 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -60,7 +57,8 @@ export default function TopPicks() {
 
   const trending = topPicksData?.trending || []
   const albums = topPicksData?.albums || []
-  const offlineRecommendationsOnly = !loading && trending.length === 0 && albums.length === 0
+  const nothingToShow = trending.length === 0 && albums.length === 0
+  const loading = isFetching && nothingToShow
 
   return (
     <div className="page top-picks-page">
@@ -140,8 +138,12 @@ export default function TopPicks() {
                 ))}
               </div>
             )}
-            {trending.length === 0 && offlineRecommendationsOnly && (
-              <p className="lyricist-subtitle">Connect once online to refresh your top picks.</p>
+            {nothingToShow && (
+              <p className="lyricist-subtitle">
+                {isOnline
+                  ? "Top picks couldn't be loaded. Please try again in a moment."
+                  : 'Connect once online to refresh your top picks.'}
+              </p>
             )}
           </section>
 
@@ -162,7 +164,7 @@ export default function TopPicks() {
                 ))}
               </div>
             )}
-            {albums.length === 0 && offlineRecommendationsOnly && (
+            {nothingToShow && !isOnline && (
               <p className="lyricist-subtitle">Popular albums will appear here after the next online refresh.</p>
             )}
           </section>
