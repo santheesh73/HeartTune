@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import '../index.css'
+import { getSiteUrl } from '../lib/siteUrl'
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://hearttune.vercel.app'),
+  metadataBase: new URL(getSiteUrl()),
   applicationName: 'HeartTune',
   title: 'HeartTune - Next-Generation Music Streaming',
   description: 'Feel the beat. Love the music. Stream high-fidelity music, curated playlists, and personalized recommendations with zero-latency playback.',

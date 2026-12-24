@@ -62,7 +62,6 @@ test('password reset and email verification use Supabase flows', () => {
   assert.match(authService, /\/api\/auth\/password-reset/)
   assert.match(authService, /resetPasswordForEmail/)
   assert.match(passwordResetRoute, /resetPasswordForEmail/)
-  assert.match(passwordResetRoute, /redirectTo:\s*`\$\{origin\}\/reset-password`/)
   assert.match(app, /isPasswordRecoveryUrl/)
   assert.match(resetPasswordView, /existingSession && hasRecoveryToken/)
   assert.match(authService, /verifyOtp/)

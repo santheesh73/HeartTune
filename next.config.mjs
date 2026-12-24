@@ -25,15 +25,13 @@ const nextConfig = {
   typedRoutes: false,
   allowedDevOrigins: ['127.0.0.1'],
   images: {
+    // Song, album and artist artwork, its mirror, and the covers of imported playlists.
     remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-      {
-        protocol: 'http',
-        hostname: '**',
-      }
+      { protocol: 'https', hostname: '**.saavncdn.com' },
+      { protocol: 'https', hostname: 'wsrv.nl' },
+      { protocol: 'https', hostname: '**.scdn.co' },
+      { protocol: 'https', hostname: '**.spotifycdn.com' },
+      { protocol: 'https', hostname: 'i.ytimg.com' },
     ],
     localPatterns: [
       {
