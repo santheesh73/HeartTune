@@ -1,6 +1,6 @@
 # HeartWave API Rate Limiting
 
-HeartWave protects API traffic in `middleware.ts` before Next.js rewrites `/api/:path*` to the JioSaavn origin. The implementation is Edge Runtime compatible and uses Upstash Redis through its REST API, so no Node-only Redis client is required.
+HeartWave protects API traffic in `middleware.ts` before it reaches the app's route handlers. The implementation is Edge Runtime compatible and uses Upstash Redis through its REST API, so no Node-only Redis client is required.
 
 ## Request Flow
 
@@ -9,7 +9,7 @@ HeartWave protects API traffic in `middleware.ts` before Next.js rewrites `/api/
 3. Bot and suspicious request checks run first.
 4. The burst limit is checked in Upstash Redis.
 5. Supabase verifies the session. The role comes only from the verified user's `app_metadata`; `user_metadata` and unverified cookies are ignored.
-6. Global and route-specific sliding-window limits are checked, then the request continues to the Next rewrite.
+6. Global and route-specific sliding-window limits are checked, then the request continues to its route handler.
 7. Blocked requests return `403` or `429` before reaching the upstream API.
 
 Current app notes:

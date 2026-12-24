@@ -3,9 +3,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
-const rawApiUrl = process.env.NEXT_PUBLIC_SAAVN_API_URL?.trim()
-const isValidApiUrl = Boolean(rawApiUrl && (rawApiUrl.startsWith('http://') || rawApiUrl.startsWith('https://')) && !rawApiUrl.includes('your-saavn-api-url'))
-const saavnApiOrigin = (isValidApiUrl ? rawApiUrl : 'https://saavn.sumit.co').replace(/\/+$/, '')
 const isCIOrDeploy = Boolean(process.env.CI || process.env.VERCEL)
 const hasSentryAuth = Boolean(process.env.SENTRY_AUTH_TOKEN) && (isCIOrDeploy || process.env.UPLOAD_SOURCEMAPS === 'true')
 const sentryTunnelRoute = process.env.SENTRY_TUNNEL_ROUTE?.trim() || undefined
@@ -49,14 +46,6 @@ const nextConfig = {
   },
   turbopack: {
     root: projectRoot,
-  },
-  async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${saavnApiOrigin}/api/:path*`,
-      },
-    ]
   },
   async headers() {
     return [
