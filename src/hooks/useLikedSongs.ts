@@ -7,8 +7,6 @@ import { useAuth } from './useAuth'
 
 import { resizeArtworkUrl } from '../lib/utils/artwork'
 
-const LAST_LIKED_SONGS_CACHE_KEY = 'hearttune-liked-songs:last'
-
 function deduplicateLikedSongs(songs: Song[]): Song[] {
   if (!songs || !Array.isArray(songs)) return []
   const seen = new Set<string>()
@@ -26,12 +24,10 @@ function deduplicateLikedSongs(songs: Song[]): Song[] {
 
 export function useLikedSongs() {
   const { user, isAuthenticated, authAvailable } = useAuth()
-  const cacheKey = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
+  const cacheKey = user ? `hearttune-liked-songs:${user.id}` : null
   const [likedSongs, setLikedSongs] = useState<Song[]>(() => {
     if (typeof window === 'undefined') return []
-    const key = user ? `hearttune-liked-songs:${user.id}` : LAST_LIKED_SONGS_CACHE_KEY
-    const cached = readOfflineCache<Song[]>(key, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, []))
-    return deduplicateLikedSongs(cached)
+    return cacheKey ? deduplicateLikedSongs(readOfflineCache<Song[]>(cacheKey, [])) : []
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -47,22 +43,16 @@ export function useLikedSongs() {
   }, [])
 
   const readCachedLikedSongs = useCallback(
-    () => sanitizeCachedSongs(readOfflineCache<Song[]>(cacheKey, readOfflineCache<Song[]>(LAST_LIKED_SONGS_CACHE_KEY, []))),
+    () => (cacheKey ? sanitizeCachedSongs(readOfflineCache<Song[]>(cacheKey, [])) : []),
     [cacheKey, sanitizeCachedSongs]
   )
   const persistLikedSongs = useCallback((songs: Song[]) => {
-    const deduped = deduplicateLikedSongs(songs)
-    writeOfflineCache(cacheKey, deduped)
-    writeOfflineCache(LAST_LIKED_SONGS_CACHE_KEY, deduped)
+    if (cacheKey) writeOfflineCache(cacheKey, deduplicateLikedSongs(songs))
   }, [cacheKey])
 
   const refreshLikedSongs = useCallback(async () => {
     if (!user) {
-      if (isOffline()) {
-        setLikedSongs(readCachedLikedSongs())
-      } else {
-        setLikedSongs([])
-      }
+      setLikedSongs([])
       setError(null)
       return
     }

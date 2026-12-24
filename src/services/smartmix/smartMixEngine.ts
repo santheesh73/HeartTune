@@ -194,6 +194,17 @@ class SmartMixEngine {
     }
   }
 
+  /** Forgets this session's skips and plays, for when another user signs in. */
+  resetSession(): void {
+    this.recentlySkippedIds.clear()
+    this.recentlyPlayedIds.clear()
+    try {
+      sessionStorage.removeItem(SKIPPED_TRACKS_KEY)
+    } catch {
+      // Safe catch
+    }
+  }
+
   recordTrackPlayed(songId: string): void {
     if (!songId) return
     this.recentlyPlayedIds.add(songId)

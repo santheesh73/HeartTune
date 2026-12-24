@@ -31,7 +31,7 @@ export default function PlaylistDetail() {
   const { loadPlaylist, removeSongFromPlaylist, deletePlaylist } = usePlaylists()
   const { downloadInsideApp, isDownloadedInsideApp } = useLibrary()
 
-  const cacheKey = `${id}:${language}`
+  const cacheKey = `${user?.id}:${id}:${language}`
   const initialCached = playlistDetailCache.get(cacheKey) || null
   const [playlist, setPlaylist] = useState<UserPlaylist | null>(initialCached)
   const [loading, setLoading] = useState(!initialCached)

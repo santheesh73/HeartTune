@@ -46,7 +46,7 @@ import { rankSongCandidates, ensurePlayableCandidates } from '../lib/search/cano
 import { recordInteraction } from '../lib/interaction/interactionService'
 
 type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
-const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
+const recentSearchesKey = (userId?: string) => `hearttune_recent_searches:${userId || 'guest'}`
 
 interface SearchResultPayload extends Partial<HybridSearchResponse> {
   success?: boolean
@@ -172,6 +172,8 @@ function normalizeRecentSearches(value: unknown): RecentSearchItem[] {
 }
 
 export default function Search() {
+  const { user } = useAuth()
+  const recentsKey = recentSearchesKey(user?.id)
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const initialQ = params.get('q') || ''
@@ -195,7 +197,7 @@ export default function Search() {
     if (typeof window === 'undefined') return []
 
     try {
-      return normalizeRecentSearches(JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || '[]'))
+      return normalizeRecentSearches(JSON.parse(localStorage.getItem(recentsKey) || '[]'))
     } catch {
       return []
     }
@@ -209,7 +211,6 @@ export default function Search() {
   const suggestionRequestRef = useRef(0)
   const lastSearchQueryRef = useRef('')
   const lastSearchLanguageRef = useRef(language)
-  const { user } = useAuth()
 
   const handleBack = useCallback(() => {
     if (query.trim().length > 0 || searched) {
@@ -266,21 +267,21 @@ export default function Search() {
       ].slice(0, 8)
 
       try {
-        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+        localStorage.setItem(recentsKey, JSON.stringify(next))
       } catch (err) {
         console.warn('Failed to save recent search to localStorage', err)
       }
       return next
     })
-  }, [])
+  }, [recentsKey])
 
   const removeRecentSearchItem = useCallback((id: string) => {
     setRecentSearches((prev) => {
       const next = prev.filter((item) => item.id !== id)
-      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+      localStorage.setItem(recentsKey, JSON.stringify(next))
       return next
     })
-  }, [])
+  }, [recentsKey])
 
   const doSearch = useCallback(async (q: string, hideSuggestions = true, updateUrl = false) => {
     const trimmed = decodeHtmlEntities(q).trim()
@@ -303,7 +304,7 @@ export default function Search() {
     }
 
     // Check in-memory search cache for instant return
-    const cacheKey = `${trimmed.toLowerCase()}:${language}`
+    const cacheKey = `${user?.id}:${trimmed.toLowerCase()}:${language}`
     const cached = searchMemoryCache.get(cacheKey)
     if (cached) {
       setTopResult(cached.topResult)

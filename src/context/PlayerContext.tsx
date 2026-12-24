@@ -34,6 +34,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useLanguage } from './LanguageContext'
 import { addRecentlyPlayed } from '../services/recentlyPlayedService'
 import { getEffectiveUserId } from '../utils/userSession'
+import { QUERY_CACHE_KEY } from '../utils/userScope'
 import { isOfflineError } from '../services/serviceUtils'
 import { offlineRepository, getDownload, updatePlaybackPosition } from '../utils/downloads'
 import { findRelatedSongs } from '../lib/search/relatedSongsEngine'
@@ -54,7 +55,7 @@ import { recordInteraction } from '../lib/interaction/interactionService'
 
 export type { PlaybackStatus }
 
-const QUEUE_STORAGE_KEY = 'hearttune_queue_state'
+const queueStorageKey = (userId: string) => `hearttune_queue_state:${userId}`
 
 function sanitizeSongForStorage(song: Song | null): Song | null {
   if (!song) return null
@@ -79,7 +80,7 @@ function sanitizeSongForStorage(song: Song | null): Song | null {
   }
 }
 
-function saveQueueStateSafely(state: {
+function saveQueueStateSafely(userId: string | undefined, state: {
   currentSong: Song | null
   queue: Song[]
   queueIndex: number
@@ -87,7 +88,7 @@ function saveQueueStateSafely(state: {
   shuffle: boolean
   repeat: unknown
 }) {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !userId) return
 
   try {
     if (state.queue.length > 0 || state.currentSong) {
@@ -106,17 +107,17 @@ function saveQueueStateSafely(state: {
         repeat: state.repeat,
       })
 
-      localStorage.setItem(QUEUE_STORAGE_KEY, payload)
+      localStorage.setItem(queueStorageKey(userId), payload)
     } else {
-      localStorage.removeItem(QUEUE_STORAGE_KEY)
+      localStorage.removeItem(queueStorageKey(userId))
     }
   } catch {
     // If quota exceeded, clean up bloated non-essential caches and retry with minimal state
     try {
-      localStorage.removeItem('hearttune-query-cache')
+      localStorage.removeItem(QUERY_CACHE_KEY)
       if (state.currentSong) {
         localStorage.setItem(
-          QUEUE_STORAGE_KEY,
+          queueStorageKey(userId),
           JSON.stringify({
             currentSong: sanitizeSongForStorage(state.currentSong),
             queue: [sanitizeSongForStorage(state.currentSong)],
@@ -133,10 +134,10 @@ function saveQueueStateSafely(state: {
   }
 }
 
-function loadQueueState() {
-  if (typeof window === 'undefined') return null
+function loadQueueState(userId: string | undefined) {
+  if (typeof window === 'undefined' || !userId) return null
   try {
-    const saved = localStorage.getItem(QUEUE_STORAGE_KEY)
+    const saved = localStorage.getItem(queueStorageKey(userId))
     if (saved) return JSON.parse(saved)
   } catch (e) {
     console.warn('Failed to load queue state', e)
@@ -144,8 +145,8 @@ function loadQueueState() {
   return null
 }
 
-function loadInitialQueueState() {
-  const raw = loadQueueState()
+function loadInitialQueueState(userId: string | undefined) {
+  const raw = loadQueueState(userId)
   if (!raw) return null
   if (raw.queue && Array.isArray(raw.queue)) {
     const { queue: cleanQueue, newIndex } = deduplicateSongList(raw.queue, {
@@ -214,6 +215,11 @@ class PlayerProgressStore {
         // Safe catch
       }
     })
+  }
+
+  reset() {
+    this.state.duration = 0
+    this.update(0)
   }
 
   subscribe(listener: ProgressListener) {
@@ -414,7 +420,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const { language } = useLanguage()
   const audioRef = useRef<HTMLAudioElement | null>(null)
   
-  const [initialState] = useState(loadInitialQueueState)
+  const [initialState] = useState(() => loadInitialQueueState(user?.id))
   const [currentSong, setCurrentSong] = useState<Song | null>(initialState?.currentSong || null)
   const [queue, setQueue] = useState<Song[]>(initialState?.queue || [])
   const [queueIndex, setQueueIndex] = useState(initialState?.queueIndex || 0)
@@ -522,14 +528,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playedShuffleIndicesRef = useRef<Set<number>>(new Set())
 
   useEffect(() => {
-    const signedOut = userRef.current && !user
     userRef.current = user
-    // The player controls are gone once signed out, so the music must not keep going.
-    if (signedOut && audioRef.current) {
-      isExplicitlyPausedRef.current = true
-      audioRef.current.pause()
-    }
   }, [user])
+
+  // This provider belongs to one user (see UserScope in App.tsx), so when it goes, the music
+  // goes, and nothing still loading may start it again.
+  useEffect(() => {
+    const audio = audioRef.current
+    return () => {
+      switchRequestIdRef.current += 1
+      playerProgressStore.reset()
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = null
+        navigator.mediaSession.playbackState = 'none'
+      }
+      if (audio) {
+        audio.pause()
+        audio.removeAttribute('src')
+        audio.load()
+      }
+    }
+  }, [])
 
   // Sync state changes with refs
   useEffect(() => {
@@ -544,7 +563,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audioRef.current.loop = repeat === 'one'
     }
 
-    saveQueueStateSafely({
+    saveQueueStateSafely(userRef.current?.id, {
       currentSong,
       queue,
       queueIndex,
@@ -1695,7 +1714,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             updateMediaSession(activeFast.resolvedSong)
 
             // Persist immediately so background state is never overwritten
-            saveQueueStateSafely({
+            saveQueueStateSafely(userRef.current?.id, {
               currentSong: activeFast.resolvedSong,
               queue: q,
               queueIndex: nextIdx,
@@ -2192,7 +2211,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       if (Math.abs(now - lastSavedTime) > 3) {
         lastSavedTime = now
-        saveQueueStateSafely({
+        saveQueueStateSafely(userRef.current?.id, {
           currentSong: currentSongRef.current,
           queue: queueRef.current,
           queueIndex: queueIndexRef.current,
@@ -2833,7 +2852,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const newIdx = activeIndex - 1
       setQueueIndex(newIdx)
       queueIndexRef.current = newIdx
-      saveQueueStateSafely({
+      saveQueueStateSafely(userRef.current?.id, {
         currentSong: currentSongRef.current,
         queue: nextQueue,
         queueIndex: newIdx,
@@ -2848,7 +2867,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const replacementIndex = Math.min(activeIndex, nextQueue.length - 1)
       setQueueIndex(replacementIndex)
       queueIndexRef.current = replacementIndex
-      saveQueueStateSafely({
+      saveQueueStateSafely(userRef.current?.id, {
         currentSong: nextQueue[replacementIndex] || null,
         queue: nextQueue,
         queueIndex: replacementIndex,
@@ -2858,7 +2877,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       })
       void loadAndPlay(nextQueue[replacementIndex])
     } else {
-      saveQueueStateSafely({
+      saveQueueStateSafely(userRef.current?.id, {
         currentSong: currentSongRef.current,
         queue: nextQueue,
         queueIndex: activeIndex,
@@ -2926,7 +2945,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueIndexRef.current = nextIndex
     setQueueIndex(nextIndex)
 
-    saveQueueStateSafely({
+    saveQueueStateSafely(userRef.current?.id, {
       currentSong: currentSongRef.current,
       queue: nextQueue,
       queueIndex: nextIndex,
@@ -2959,7 +2978,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueRef.current = nextQueue
     setQueue(nextQueue)
 
-    saveQueueStateSafely({
+    saveQueueStateSafely(userRef.current?.id, {
       currentSong: currentSongRef.current,
       queue: nextQueue,
       queueIndex: currentIdx,
@@ -2995,7 +3014,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueRef.current = nextQueue
     setQueue(nextQueue)
 
-    saveQueueStateSafely({
+    saveQueueStateSafely(userRef.current?.id, {
       currentSong: currentSongRef.current,
       queue: nextQueue,
       queueIndex: queueIndexRef.current,
@@ -3016,7 +3035,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueIndexRef.current = 0
     setQueueIndex(0)
 
-    saveQueueStateSafely({
+    saveQueueStateSafely(userRef.current?.id, {
       currentSong: activeSong || null,
       queue: nextQueue,
       queueIndex: 0,
@@ -3045,7 +3064,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     }
     nextShuffleIndexRef.current = null
-    saveQueueStateSafely({
+    saveQueueStateSafely(userRef.current?.id, {
       currentSong,
       queue: newQueue,
       queueIndex: nextIndex,

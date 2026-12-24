@@ -6,7 +6,6 @@ import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 import { getSongs } from '../api/saavn'
 import { addToSyncQueue } from './syncService'
 
-const LAST_RECENTLY_PLAYED_CACHE_KEY = 'hearttune-recently-played:last'
 export const RECENTLY_PLAYED_UPDATED_EVENT = 'hearttune:recently-played-updated'
 
 interface CachedRecentSongEntry {
@@ -54,17 +53,11 @@ function getRecentlyPlayedCacheKey(userId: string) {
 }
 
 function readCachedRecentlyPlayed(userId: string, limit = 10) {
-  const entries = readOfflineCache<CachedRecentSongEntry[]>(
-    getRecentlyPlayedCacheKey(userId),
-    readOfflineCache<CachedRecentSongEntry[]>(LAST_RECENTLY_PLAYED_CACHE_KEY, [])
-  )
-
-  return entries.slice(0, limit)
+  return readOfflineCache<CachedRecentSongEntry[]>(getRecentlyPlayedCacheKey(userId), []).slice(0, limit)
 }
 
 function writeCachedRecentlyPlayed(userId: string, entries: CachedRecentSongEntry[], notify = true) {
   writeOfflineCache(getRecentlyPlayedCacheKey(userId), entries)
-  writeOfflineCache(LAST_RECENTLY_PLAYED_CACHE_KEY, entries)
 
   if (notify && typeof window !== 'undefined') {
     window.dispatchEvent(
