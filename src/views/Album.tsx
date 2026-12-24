@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getAppCacheSync, getAppCache, setAppCache } from '../utils/appCache'
 import { motion } from 'framer-motion'
-import { Play, Shuffle, Heart, Share2, Download, Loader2, ListPlus } from 'lucide-react'
+import { Play, Shuffle, Heart, Download, Loader2, ListPlus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { getAlbum, searchAlbums } from '../api/saavn'
 import { useLibrary } from '../context/LibraryContext'
@@ -278,28 +278,6 @@ export default function AlbumPage() {
           ) : (
             <Download size={20} />
           )}
-        </button>
-        
-        <button
-          className="flex items-center justify-center"
-          style={{ 
-            width: '40px', height: '40px', borderRadius: '50%', 
-            border: '1px solid rgba(255,255,255,0.2)', 
-            transition: 'all 0.2s', color: 'rgba(255,255,255,0.8)'
-          }}
-          onClick={() => {
-            navigator.clipboard.writeText(window.location.href)
-            window.alert('Link copied to clipboard!')
-          }}
-          title="Share"
-          onMouseOver={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
-          }}
-          onMouseOut={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-        >
-          <Share2 size={20} />
         </button>
       </div>
 

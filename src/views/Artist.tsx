@@ -10,6 +10,7 @@ import AlbumCard from '../components/AlbumCard'
 import { useQuery } from '@tanstack/react-query'
 import { getArtworkCandidates } from '../lib/utils/artwork'
 import { isKnownArtistId } from '../utils/artistId'
+import { showToast } from '../utils/toast'
 import type { Song, Album, ArtistDetail } from '../types'
 
 interface ArtistFullData {
@@ -269,17 +270,11 @@ export default function ArtistPage() {
         
         <button
           className="w-10 h-10 rounded-full border border-white/20 flex items-center justify-center text-white/80"
-          title="Follow"
-          aria-label="Follow artist"
-        >
-          <Heart size={20} />
-        </button>
-        
-        <button
-          className="w-10 h-10 rounded-full border border-white/20 flex items-center justify-center text-white/80"
           onClick={() => {
-            navigator.clipboard.writeText(window.location.href)
-            window.alert('Link copied to clipboard!')
+            navigator.clipboard.writeText(window.location.href).then(
+              () => showToast('Link copied to clipboard!'),
+              () => showToast("Couldn't copy the link.", 'error')
+            )
           }}
           title="Share"
           aria-label="Share artist"
