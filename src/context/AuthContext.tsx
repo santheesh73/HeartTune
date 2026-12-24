@@ -27,7 +27,8 @@ interface AuthContextType {
   authAvailable: boolean
   signUp: (name: string, email: string, password: string) => Promise<AuthResult>
   login: (email: string, password: string) => Promise<AuthResult>
-  logout: () => Promise<void>
+  /** True once the user is signed out. */
+  logout: () => Promise<boolean>
   refreshUser: () => Promise<void>
   updateAvatar: (avatarUrl: string) => Promise<AuthResult>
   updateProfileDetails: (updates: { name: string; avatarUrl?: string }) => Promise<AuthResult>
@@ -505,8 +506,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       writeLocalSession(null)
       setSession(null)
       setUser(null)
+      return true
     } catch (nextError) {
       setError(getErrorMessage(nextError, 'Unable to sign out'))
+      return false
     } finally {
       setLoading(false)
     }
