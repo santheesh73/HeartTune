@@ -29,9 +29,9 @@ export default function PlaylistDetail() {
   const { language } = useLanguage()
   const { playSong, shuffle, toggleShuffle } = usePlayer()
   const { loadPlaylist, removeSongFromPlaylist, deletePlaylist } = usePlaylists()
-  const { downloadInsideApp, isDownloadedInsideApp } = useLibrary()
+  const { downloadAll, isDownloadedInsideApp } = useLibrary()
 
-  const cacheKey = `${id}:${language}`
+  const cacheKey = `${user?.id}:${id}:${language}`
   const initialCached = playlistDetailCache.get(cacheKey) || null
   const [playlist, setPlaylist] = useState<UserPlaylist | null>(initialCached)
   const [loading, setLoading] = useState(!initialCached)
@@ -226,13 +226,7 @@ export default function PlaylistDetail() {
     if (isDownloadingPlaylist || !songs.length) return
     setIsDownloadingPlaylist(true)
     try {
-      const toDownload = songs.filter((s) => !isDownloadedInsideApp(s.id))
-      for (let i = 0; i < toDownload.length; i++) {
-        setPlaylistDownloadProgress({ current: i + 1, total: toDownload.length })
-        await downloadInsideApp(toDownload[i])
-      }
-    } catch (err) {
-      console.error('Playlist download failed:', err)
+      await downloadAll(songs, (current, total) => setPlaylistDownloadProgress({ current, total }))
     } finally {
       setIsDownloadingPlaylist(false)
       setPlaylistDownloadProgress(null)

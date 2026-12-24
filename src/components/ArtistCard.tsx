@@ -7,9 +7,10 @@ import ArtworkImage from './ArtworkImage'
 interface ArtistCardProps {
   artist: Artist
   index?: number
+  onOpen?: () => void
 }
 
-export default function ArtistCard({ artist, index = 0 }: ArtistCardProps) {
+export default function ArtistCard({ artist, index = 0, onOpen }: ArtistCardProps) {
   const images = getArtworkCandidates(artist.image, '500x500')
 
   return (
@@ -19,7 +20,7 @@ export default function ArtistCard({ artist, index = 0 }: ArtistCardProps) {
       transition={{ delay: index * 0.04 }}
       whileHover={{ y: -6 }}
     >
-      <Link to={`/artist/${artist.id}`} className="artist-card">
+      <Link to={`/artist/${artist.id}`} onClick={onOpen} className="artist-card">
         <div className="artist-card-avatar-wrap">
           <ArtworkImage
             src={images[0]}

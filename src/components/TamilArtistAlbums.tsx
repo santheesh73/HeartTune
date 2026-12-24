@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { searchAlbums } from '../api/saavn'
 import type { Album } from '../types'
 import AlbumCard from './AlbumCard'
+import { useNetwork } from '../context/NetworkContext'
 import { readOfflineCache, writeOfflineCache } from '../utils/offlineCache'
 
 const TAMIL_ARTISTS = [
@@ -15,28 +16,26 @@ const TAMIL_ARTISTS = [
 ]
 
 export default function TamilArtistAlbums() {
+  const { isOnline } = useNetwork()
   const [selectedId, setSelectedId] = useState(TAMIL_ARTISTS[0].id)
   const selected = TAMIL_ARTISTS.find((artist) => artist.id === selectedId) ?? TAMIL_ARTISTS[0]
 
-  const { data: albums = [], isLoading: loading } = useQuery<Album[]>({
+  const { data: albums = [], isFetching } = useQuery<Album[]>({
     queryKey: ['tamil-artist-albums', selected.id],
     queryFn: async () => {
-      try {
-        const data = await searchAlbums(selected.query, 1, 8)
-        const nextAlbums = data.results || []
-        writeOfflineCache(`hearttune-tamil-artist-albums:${selected.id}`, nextAlbums)
-        return nextAlbums
-      } catch {
-        return readOfflineCache<Album[]>(`hearttune-tamil-artist-albums:${selected.id}`, [])
-      }
+      const data = await searchAlbums(selected.query, 1, 8)
+      const nextAlbums = data.results || []
+      writeOfflineCache(`hearttune-tamil-artist-albums:${selected.id}`, nextAlbums)
+      return nextAlbums
     },
     initialData: () => readOfflineCache<Album[]>(`hearttune-tamil-artist-albums:${selected.id}`, []),
+    initialDataUpdatedAt: 0,
     staleTime: 15 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
   })
 
-  const offlineOnly = !loading && albums.length === 0
+  const loading = isFetching && albums.length === 0
 
   return (
     <section className="section">
@@ -62,7 +61,7 @@ export default function TamilArtistAlbums() {
       <p className="lyricist-subtitle">Albums and playlists featuring {selected.name}</p>
 
       {loading ? (
-        <div className="flex overflow-x-auto gap-4 sm:gap-6 px-4 sm:px-6 pb-6 pt-2 hide-scrollbar">
+        <div className="flex overflow-x-auto gap-4 sm:gap-6 pb-6 pt-2 hide-scrollbar">
           {Array.from({ length: 6 }).map((_, index) => (
             <div key={index} className="shrink-0 w-[110px] sm:w-[140px] md:w-[160px]">
               <div className="skeleton-card w-full aspect-square rounded-xl" />
@@ -71,7 +70,7 @@ export default function TamilArtistAlbums() {
         </div>
       ) : albums.length ? (
         <div 
-          className="flex overflow-x-auto gap-4 sm:gap-6 px-4 sm:px-6 pb-6 pt-2 snap-x snap-mandatory hide-scrollbar"
+          className="flex overflow-x-auto gap-4 sm:gap-6 pb-6 pt-2 snap-x snap-mandatory hide-scrollbar"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {albums.map((album, index) => (
@@ -80,7 +79,7 @@ export default function TamilArtistAlbums() {
             </div>
           ))}
         </div>
-      ) : offlineOnly ? (
+      ) : !isOnline ? (
         <p className="no-results">Connect online to load Tamil albums for {selected.name}.</p>
       ) : (
         <p className="no-results">No Tamil albums found for {selected.name}.</p>

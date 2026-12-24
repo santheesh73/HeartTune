@@ -35,9 +35,11 @@ import LyricsPanel from './LyricsPanel'
 import { useLibrary } from '../context/LibraryContext'
 import { useEffect, useState, useMemo, useCallback, memo, type CSSProperties } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { usePlayerHistory, type PlayerLayer } from '../hooks/usePlayerHistory'
 import { getArtworkUrl } from '../utils/artwork'
 import { subscribeOpenQueue } from '../utils/queueToast'
 import type { Song } from '../types'
+import SeekBar from './SeekBar'
 import SongArtwork from './SongArtwork'
 import SortableQueueList from './SortableQueueList'
 import DynamicPlayerBackground from './DynamicPlayerBackground'
@@ -71,19 +73,9 @@ const MobileMiniProgressBar = memo(function MobileMiniProgressBar({
 }) {
   const { progress, duration } = usePlayerProgress()
   const totalDuration = getSongDuration(currentSong, duration)
-  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
 
   return (
-    <div
-      className="progress-bar mobile-mini-progress"
-      onClick={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect()
-        const pct = (e.clientX - rect.left) / rect.width
-        seek(pct * totalDuration)
-      }}
-    >
-      <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-    </div>
+    <SeekBar position={progress} duration={totalDuration} onSeek={seek} className="mobile-mini-progress" />
   )
 })
 
@@ -96,23 +88,11 @@ const DesktopProgressBar = memo(function DesktopProgressBar({
 }) {
   const { progress, duration } = usePlayerProgress()
   const totalDuration = getSongDuration(currentSong, duration)
-  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
 
   return (
     <div className="progress-bar-wrap">
       <span className="time">{formatDuration(progress)}</span>
-      <div
-        className="progress-bar"
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect()
-          const pct = (e.clientX - rect.left) / rect.width
-          seek(pct * totalDuration)
-        }}
-      >
-        <div className="progress-fill" style={{ width: `${progressPct}%` }}>
-          <div className="progress-thumb" />
-        </div>
-      </div>
+      <SeekBar position={progress} duration={totalDuration} onSeek={seek} />
       <span className="time">{formatDuration(totalDuration)}</span>
     </div>
   )
@@ -129,24 +109,12 @@ const FullscreenProgressBar = memo(function FullscreenProgressBar({
 }) {
   const { progress, duration } = usePlayerProgress()
   const totalDuration = getSongDuration(currentSong, duration)
-  const progressPct = totalDuration ? (progress / totalDuration) * 100 : 0
 
   return (
     <div className="player-fullscreen-progress">
       <div className="player-fullscreen-progress-row">
         <span className="time">{formatDuration(progress)}</span>
-        <div
-          className="progress-bar player-fullscreen-progress-bar"
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect()
-            const pct = (e.clientX - rect.left) / rect.width
-            seek(pct * totalDuration)
-          }}
-        >
-          <div className="progress-fill" style={{ width: `${progressPct}%` }}>
-            <div className="progress-thumb" />
-          </div>
-        </div>
+        <SeekBar position={progress} duration={totalDuration} onSeek={seek} className="player-fullscreen-progress-bar" />
         <span className="time">{formatDuration(totalDuration)}</span>
       </div>
       {!showLyrics && (
@@ -256,6 +224,17 @@ export default function PlayerBar() {
   const [showLyrics, setShowLyrics] = useState(false)
   const [sheetExpanded, setSheetExpanded] = useState(false)
   const sheetDragControls = useDragControls()
+
+  const showLayers = useCallback((layers: PlayerLayer[]) => {
+    setExpanded(layers.includes('player'))
+    setShowLyrics(layers.includes('lyrics'))
+    setShowFullscreenQueue(layers.includes('queue'))
+    if (!layers.includes('queue')) setSheetExpanded(false)
+  }, [setExpanded])
+  usePlayerHistory(
+    { player: expanded && Boolean(currentSong), queue: showFullscreenQueue, lyrics: showLyrics },
+    showLayers
+  )
 
   const upcomingQueue = useMemo(() => {
     return queue
@@ -375,7 +354,8 @@ export default function PlayerBar() {
   const isCurrentSongDownloading = downloadingIds.has(currentSong.id)
 
   const toggleMute = () => {
-    if (muted) {
+    // The volume can also be 0 from the last visit.
+    if (muted || volume === 0) {
       setVolume(prevVolume > 0 ? prevVolume : 0.8)
       setMuted(false)
     } else {
@@ -886,12 +866,13 @@ export default function PlayerBar() {
                         <Shuffle size={showLyrics ? 20 : 24} />
                         {shuffle && <span className="shuffle-dot" />}
                       </button>
-                      <button className="icon-btn control-btn" onClick={playPrev}>
+                      <button className="icon-btn control-btn" onClick={playPrev} aria-label="Previous">
                         <SkipBack size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <motion.button
                         className="play-btn-circle"
                         onClick={togglePlay}
+                        aria-label={isPlaying ? 'Pause' : 'Play'}
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.96 }}
                       >
@@ -901,7 +882,7 @@ export default function PlayerBar() {
                           <Play size={showLyrics ? 28 : 34} fill="currentColor" color="currentColor" />
                         )}
                       </motion.button>
-                      <button className="icon-btn control-btn" onClick={playNext}>
+                      <button className="icon-btn control-btn" onClick={playNext} aria-label="Next">
                         <SkipForward size={showLyrics ? 24 : 30} fill="white" color="white" />
                       </button>
                       <button

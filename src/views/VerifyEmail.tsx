@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Mail } from 'lucide-react'
 import { resendVerificationEmail } from '../services/authService'
 import { getErrorMessage } from '../services/serviceUtils'
+import { getReturnPath } from '../utils/returnPath'
 
 export default function VerifyEmail() {
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -42,7 +44,7 @@ export default function VerifyEmail() {
         <button className="login-btn" disabled={loading}>
           {loading ? 'Sending...' : 'Resend verification'}
         </button>
-        <p className="login-switch compact-auth-link"><Link to="/login">Back to sign in</Link></p>
+        <p className="login-switch compact-auth-link"><Link to="/login" state={{ from: getReturnPath(location) }}>Back to sign in</Link></p>
       </form>
     </div>
   )

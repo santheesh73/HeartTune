@@ -1,7 +1,7 @@
 'use client'
 
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { useEffect } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useState } from 'react'
 import { AuthProvider } from './context/AuthContext'
 import { PlayerProvider, usePlayer } from './context/PlayerContext'
 import { ExperienceProvider } from './context/ExperienceContext'
@@ -24,6 +24,9 @@ import ImportPlaylist from './views/ImportPlaylist'
 import { useAuth } from './hooks/useAuth'
 import AppLogoLoader from './components/AppLogoLoader'
 import { bootstrapApplication } from './services/bootstrap/appBootstrap'
+import { smartMixEngine } from './services/smartmix/smartMixEngine'
+import { QUERY_CACHE_KEY, removeUnscopedUserData } from './utils/userScope'
+import { getReturnPath } from './utils/returnPath'
 
 function PlayerRouteRedirect() {
   const { setIsPlayerExpanded } = usePlayer()
@@ -50,8 +53,9 @@ function ProtectedPage({ children }: { children: React.ReactNode }) {
 
 function PublicOnlyPage({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth()
+  const location = useLocation()
 
-  return isAuthenticated ? <Navigate to="/" replace /> : <>{children}</>
+  return isAuthenticated ? <Navigate to={getReturnPath(location)} replace /> : <>{children}</>
 }
 
 function isPasswordRecoveryUrl() {
@@ -144,10 +148,35 @@ const queryClient = new QueryClient({
   },
 })
 
+/**
+ * Everything below belongs to one user. When the user changes, all of it is taken down (which
+ * stops the music), the shared caches are emptied, and it starts again with the new user's data.
+ */
+function UserScope({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth()
+  const userId = user?.id ?? null
+  const [scope, setScope] = useState(userId)
+
+  useLayoutEffect(() => {
+    if (scope === userId) return
+    queryClient.clear()
+    smartMixEngine.resetSession()
+    try {
+      localStorage.removeItem(QUERY_CACHE_KEY)
+    } catch {
+      // Storage is blocked, so nothing was saved there either.
+    }
+    setScope(userId)
+  }, [scope, userId])
+
+  return scope === userId ? <Fragment key={scope}>{children}</Fragment> : null
+}
+
 export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
+    removeUnscopedUserData()
     void bootstrapApplication()
 
     // Modern Chromium PWA Launch Handler: Handle launch params without interrupting audio
@@ -171,10 +200,10 @@ export default function App() {
 
     // Hydrate cache on startup (prune oversized cache if present to recover quota)
     try {
-      const savedCache = localStorage.getItem('hearttune-query-cache')
+      const savedCache = localStorage.getItem(QUERY_CACHE_KEY)
       if (savedCache) {
         if (savedCache.length > 500 * 1024) {
-          localStorage.removeItem('hearttune-query-cache')
+          localStorage.removeItem(QUERY_CACHE_KEY)
         } else {
           hydrate(queryClient, JSON.parse(savedCache))
         }
@@ -182,7 +211,7 @@ export default function App() {
     } catch (err) {
       console.warn('Failed to hydrate query cache', err)
       try {
-        localStorage.removeItem('hearttune-query-cache')
+        localStorage.removeItem(QUERY_CACHE_KEY)
       } catch {
         // Silently ignore storage errors during cache reset
       }
@@ -207,12 +236,12 @@ export default function App() {
           const serialized = JSON.stringify(dehydrated)
           // Ensure it stays small (max 200KB)
           if (serialized.length < 200 * 1024) {
-            localStorage.setItem('hearttune-query-cache', serialized)
+            localStorage.setItem(QUERY_CACHE_KEY, serialized)
           }
         } catch {
           // If storage quota exceeded, clear the query cache to protect critical app storage
           try {
-            localStorage.removeItem('hearttune-query-cache')
+            localStorage.removeItem(QUERY_CACHE_KEY)
           } catch {
             // Silently ignore storage errors during cache reset
           }
@@ -233,13 +262,15 @@ export default function App() {
           <ThemeProvider>
             <AuthProvider>
               <LanguageProvider>
-                <LibraryProvider>
-                  <PlayerProvider>
-                    <ExperienceProvider>
-                      <AppRoutes />
-                    </ExperienceProvider>
-                  </PlayerProvider>
-                </LibraryProvider>
+                <UserScope>
+                  <LibraryProvider>
+                    <PlayerProvider>
+                      <ExperienceProvider>
+                        <AppRoutes />
+                      </ExperienceProvider>
+                    </PlayerProvider>
+                  </LibraryProvider>
+                </UserScope>
               </LanguageProvider>
             </AuthProvider>
           </ThemeProvider>

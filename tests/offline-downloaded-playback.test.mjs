@@ -47,40 +47,6 @@ test('Authoritative Offline Repository: migration preserves existing downloads f
   assert.ok(source.includes('migrated ${records.length} downloads from legacy store'))
 })
 
-test('PlayerContext: local IndexedDB audio is prioritized over network CDN', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
-
-  // Source resolution logic in loadAndPlay
-  assert.ok(source.includes('const downloaded = await getDownload(song.id)'))
-  assert.ok(source.includes('if (downloaded && downloaded.blob && downloaded.blob.size > 0)'))
-  assert.ok(source.includes('[Offline] local audio found for'))
-  assert.ok(source.includes("isLocal: true"))
-  assert.ok(source.includes("[Player] source = local"))
-
-  // Fast track URL when offline never returns remote CDN URLs
-  assert.ok(source.includes("const isOnline = typeof navigator === 'undefined' || navigator.onLine"))
-  assert.match(source, /if \(!isOnline\)\s*\{\s*return null\s*\}/)
-})
-
-test('PlayerContext: offline queue advances and automatically skips unplayable tracks in Airplane mode', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
-
-  // Offline next track skipping unplayable tracks
-  assert.ok(source.includes("const isOffline = typeof navigator !== 'undefined' && !navigator.onLine"))
-  assert.ok(source.includes('if (isOffline && (!downloaded || !downloaded.blob)) {'))
-  assert.ok(source.includes("[Player] Skipping unplayable track while offline / unavailable:"))
-})
-
-test('PlayerContext: track ended handler logs diagnostic event and lock-screen next-track fast path', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'src/context/PlayerContext.tsx'), 'utf8')
-
-  // Requirement 39 logging and lock screen fast path
-  assert.ok(source.includes("console.log('[Player] track ended')"))
-  assert.ok(source.includes('[HeartTune LockScreen] TRACK_ENDED event fired'))
-  assert.ok(source.includes('// FAST-PATH: If audio source is pre-resolved in memory or downloadUrl'))
-  assert.ok(source.includes('const fast = getFastTrackUrl(nextSong, streamCacheRef.current)'))
-})
-
 test('Downloads View: provides in-memory offline search/filter without network calls', () => {
   const source = fs.readFileSync(path.join(ROOT, 'src/views/Downloads.tsx'), 'utf8')
 

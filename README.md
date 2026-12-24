@@ -165,7 +165,7 @@ HeartTune is fully configured for deployment on modern cloud platforms (Vercel, 
    - `NEXT_PUBLIC_SITE_URL`: Your production URL (e.g., `https://your-domain.vercel.app`)
    - `NEXT_PUBLIC_SUPABASE_URL`: Your Supabase project URL
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Your Supabase anon/publishable key
-   - `NEXT_PUBLIC_SAAVN_API_URL`: Catalog API upstream (e.g., `https://saavn.sumit.co`)
+   - `NEXT_PUBLIC_SAAVN_API_URL`: Catalog API that the browser tries first (e.g., `https://saavn.sumit.co`). `/api` requests are never proxied to it
    - `UPSTASH_REDIS_REST_URL`: Upstash Redis REST URL (for rate limiting and caching)
    - `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis REST Token
    - *(Optional)* `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN`, `SENTRY_AUTH_TOKEN` (for error tracking)

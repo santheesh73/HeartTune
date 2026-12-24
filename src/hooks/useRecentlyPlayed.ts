@@ -4,7 +4,7 @@ import {
   getRecentlyPlayed,
   RECENTLY_PLAYED_UPDATED_EVENT,
 } from '../services/recentlyPlayedService'
-import { getErrorMessage, isOffline, isOfflineError } from '../services/serviceUtils'
+import { getErrorMessage, isOfflineError } from '../services/serviceUtils'
 import { useAuth } from './useAuth'
 import type { Song } from '../types'
 import { readOfflineCache } from '../utils/offlineCache'
@@ -22,20 +22,13 @@ export function useRecentlyPlayed(limit = 8) {
   const [error, setError] = useState<string | null>(null)
   const readCachedRecentlyPlayed = useCallback(
     () =>
-      readOfflineCache<RecentSongEntry[]>(
-        user ? `hearttune-recently-played:${user.id}` : 'hearttune-recently-played:last',
-        readOfflineCache<RecentSongEntry[]>('hearttune-recently-played:last', [])
-      ).slice(0, limit),
+      user ? readOfflineCache<RecentSongEntry[]>(`hearttune-recently-played:${user.id}`, []).slice(0, limit) : [],
     [limit, user]
   )
 
   const refreshRecentlyPlayed = useCallback(async () => {
     if (!user) {
-      if (isOffline()) {
-        setRecentlyPlayed(readCachedRecentlyPlayed())
-      } else {
-        setRecentlyPlayed([])
-      }
+      setRecentlyPlayed([])
       setError(null)
       return
     }

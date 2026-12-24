@@ -29,7 +29,7 @@ export default function LazySection({ config, index = 0, eager = false }: LazySe
   const isContextualSection = config.id === 'continue_listening' || config.id === 'search_based'
   if (isLoading && !section && !isContextualSection) {
     return (
-      <div ref={ref} className="space-y-4 px-4 sm:px-6 mt-8 mb-4">
+      <div ref={ref} className="space-y-4">
         <div className="h-8 w-48 bg-white/10 rounded animate-pulse mb-2"></div>
         <div className="flex gap-5 sm:gap-6 overflow-hidden">
           {Array.from({ length: 5 }).map((_, i) => (

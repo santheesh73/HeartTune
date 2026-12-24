@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { applySecurityHeaders } from './securityHeaders'
+import { getReturnPath } from './src/utils/returnPath'
 import { enforceRateLimit } from './utils/rate-limit'
 import { updateSession } from './utils/supabase/middleware'
 
@@ -14,6 +15,8 @@ function isProtectedRoute(pathname: string) {
 function redirectToLogin(request: NextRequest) {
   const url = request.nextUrl.clone()
   url.pathname = '/login'
+  // The page's own query travels inside `from`.
+  url.search = ''
   url.searchParams.set('from', request.nextUrl.pathname + request.nextUrl.search)
   return NextResponse.redirect(url)
 }
@@ -52,14 +55,13 @@ export async function middleware(request: NextRequest) {
   if (isProtectedRoute(pathname) && user && !user.email_confirmed_at) {
     const url = request.nextUrl.clone()
     url.pathname = '/verify-email'
-    url.searchParams.set('from', pathname)
+    url.search = ''
+    url.searchParams.set('from', pathname + request.nextUrl.search)
     return finish(NextResponse.redirect(url))
   }
 
   if (PUBLIC_AUTH_ROUTES.includes(pathname) && (user?.email_confirmed_at || hasLocalSessionCookie)) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/'
-    return finish(NextResponse.redirect(url))
+    return finish(NextResponse.redirect(new URL(getReturnPath(request.nextUrl), request.url)))
   }
 
   if (rateLimitResponse) {

@@ -105,11 +105,14 @@ export async function secureJsonFetch<T>(url: string, options: SecureFetchOption
 
   await acquireSlot()
   try {
-    const { timeoutMs = DEFAULT_TIMEOUT_MS, retries = 1, validate, ...fetchOptions } = options
+    const { timeoutMs = DEFAULT_TIMEOUT_MS, retries = 1, validate, signal: callerSignal, ...fetchOptions } = options
 
     for (let attempt = 0; attempt <= retries; attempt += 1) {
+      callerSignal?.throwIfAborted()
       const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), timeoutMs)
+      const abort = () => controller.abort()
+      callerSignal?.addEventListener('abort', abort)
+      const timeout = setTimeout(abort, timeoutMs)
 
       try {
         const response = await fetch(url, {
@@ -137,6 +140,8 @@ export async function secureJsonFetch<T>(url: string, options: SecureFetchOption
         recordSuccess(key)
         return json as T
       } catch (error) {
+        // The caller lost interest. Nothing is wrong with the API.
+        callerSignal?.throwIfAborted()
         if (attempt >= retries) {
           recordFailure(key)
           throw error
@@ -144,6 +149,7 @@ export async function secureJsonFetch<T>(url: string, options: SecureFetchOption
         await delay(250 * (attempt + 1))
       } finally {
         clearTimeout(timeout)
+        callerSignal?.removeEventListener('abort', abort)
       }
     }
 

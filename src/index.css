@@ -1,13 +1,5 @@
 @import "tailwindcss";
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
 :root {
   --bg-primary: #0a0a0a;
   --bg-secondary: #111111;
@@ -40,43 +32,12 @@ html, body, #root {
   height: 100%;
 }
 
-.min-h-screen {
-  min-height: 100dvh;
-  min-height: 100vh;
-}
-
-.flex {
-  display: flex;
-}
-
-.flex-col {
-  flex-direction: column;
-}
-
-.flex-1 {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.justify-between {
-  justify-content: space-between;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button {
-  font-family: inherit;
-  cursor: pointer;
-  border: none;
-  background: none;
-  color: inherit;
-}
-
-input {
-  font-family: inherit;
+/* Element defaults belong in the base layer: a rule outside every layer beats all Tailwind
+   utilities. Tailwind's preflight already resets margin, padding, borders and fonts. */
+@layer base {
+  button {
+    cursor: pointer;
+  }
 }
 
 /* App boot loader */
@@ -698,15 +659,6 @@ input {
   text-overflow: ellipsis;
 }
 
-/* The reset at the top of this file overrides Tailwind's margin and padding classes. */
-.section-slider-header {
-  margin-bottom: 8px;
-}
-
-.section-slider-row {
-  padding: 8px 0 12px;
-}
-
 .playlist-badge {
   margin-left: 6px;
   padding: 1px 5px;
@@ -770,6 +722,20 @@ input {
   border-radius: 2px;
   cursor: pointer;
   position: relative;
+  /* A finger on the bar drags it and doesn't scroll the page. */
+  touch-action: none;
+}
+
+/* The line is thin. This makes it easier to hit. */
+.progress-bar::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.progress-bar:focus-visible {
+  outline: 2px solid var(--song-accent-light, #ff446c);
+  outline-offset: 6px;
 }
 
 .progress-bar:hover { height: 6px; }
@@ -3787,6 +3753,22 @@ input {
   margin: 0;
 }
 
+button.song-row-title {
+  max-width: 100%;
+  color: inherit;
+  text-align: left;
+  border-radius: 4px;
+}
+
+button.song-row-title:focus-visible {
+  outline: 2px solid var(--red-primary);
+  outline-offset: -1px;
+}
+
+.song-row:has(.song-row-title:focus-visible) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .song-row-title.playing {
   color: var(--red-primary);
 }
@@ -5405,11 +5387,15 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
     height: 4px;
     background: rgba(255, 255, 255, 0.24);
     border-radius: 999px;
-    overflow: hidden;
     z-index: 2;
   }
 
+  .mobile-mini-progress .progress-thumb {
+    display: none;
+  }
+
   .mobile-mini-progress .progress-fill {
+    border-radius: inherit;
     background: #ffffff;
     box-shadow: none;
   }
@@ -5849,7 +5835,7 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
   }
 
   .main-content {
-    padding: 10px 10px 14px;
+    padding: 10px 10px calc(var(--mobile-bottom-nav-height) + 14px);
   }
 
   .mobile-topbar {
@@ -7288,8 +7274,8 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
     padding: 20px 16px;
     margin-bottom: 24px;
     border-radius: 0;
-    margin-left: -16px;
-    margin-right: -16px;
+    margin-left: -10px;
+    margin-right: -10px;
   }
   .artist-hero h1 {
     font-size: 2.5rem;
@@ -7360,8 +7346,8 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
 @media (max-width: 640px) {
   .premium-hero {
     padding: 20px 16px;
-    margin-left: -16px;
-    margin-right: -16px;
+    margin-left: -10px;
+    margin-right: -10px;
     border-radius: 0;
     margin-bottom: 24px;
   }
@@ -8281,7 +8267,10 @@ button.shuffle-btn:not(.control-btn):not(.icon-btn) {
     width: 12px;
     height: 12px;
   }
+}
 
+/* Next to the song count, the label only fits from this width up */
+@media (max-width: 430px) {
   .fullscreen-queue-smartmix-text {
     display: none;
   }

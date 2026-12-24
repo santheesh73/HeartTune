@@ -2,19 +2,17 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getAppCacheSync, getAppCache, setAppCache } from '../utils/appCache'
 import { motion } from 'framer-motion'
-import { Play, Shuffle, Heart, Share2, Download, Loader2, ListPlus } from 'lucide-react'
+import { Play, Shuffle, Heart, Download, Loader2, ListPlus } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { getAlbum, searchAlbums } from '../api/saavn'
 import { useLibrary } from '../context/LibraryContext'
 import { getArtworkCandidates } from '../lib/utils/artwork'
-import type { Album, Song } from '../types'
+import type { Album } from '../types'
 import { usePlayer } from '../context/PlayerContext'
 import SongRow from '../components/SongRow'
 import ArtworkImage from '../components/ArtworkImage'
 import ShareButton from '../components/ShareButton'
 import { formatDuration } from '../utils/format'
-import { saveDownload, isDownloaded } from '../utils/downloads'
-import { getPlayableAudioUrl } from '../api/saavn'
 import AddToPlaylistModal from '../components/AddToPlaylistModal'
 
 export default function AlbumPage() {
@@ -24,7 +22,7 @@ export default function AlbumPage() {
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false)
 
   const { playSong, shuffle, toggleShuffle } = usePlayer()
-  const { isAlbumLiked, toggleLikedAlbum } = useLibrary()
+  const { isAlbumLiked, toggleLikedAlbum, downloadAll } = useLibrary()
   const cacheKey = id ? `album_cache_${id}` : ''
   const [cachedAlbum, setCachedAlbum] = useState<Album | null>(() => (cacheKey ? getAppCacheSync<Album>(cacheKey) : null))
 
@@ -133,27 +131,7 @@ export default function AlbumPage() {
     if (!songs.length || downloading) return
     setDownloading(true)
     try {
-      const toDownload: Song[] = []
-      for (const song of songs) {
-        const alreadyDownloaded = await isDownloaded(song.id)
-        if (!alreadyDownloaded) toDownload.push(song)
-      }
-
-      for (let i = 0; i < toDownload.length; i++) {
-        const song = toDownload[i]
-        setAlbumDownloadProgress({ current: i + 1, total: toDownload.length })
-        try {
-          const { url, song: resolvedSong } = await getPlayableAudioUrl(song)
-          const response = await fetch(url)
-          if (!response.ok) throw new Error('Network response was not ok')
-          const blob = await response.blob()
-          await saveDownload(resolvedSong, blob)
-        } catch (err) {
-          console.error('Failed to download song', song.id, err)
-        }
-      }
-    } catch (err) {
-      console.error('Album download failed:', err)
+      await downloadAll(songs, (current, total) => setAlbumDownloadProgress({ current, total }))
     } finally {
       setDownloading(false)
       setAlbumDownloadProgress(null)
@@ -300,28 +278,6 @@ export default function AlbumPage() {
           ) : (
             <Download size={20} />
           )}
-        </button>
-        
-        <button
-          className="flex items-center justify-center"
-          style={{ 
-            width: '40px', height: '40px', borderRadius: '50%', 
-            border: '1px solid rgba(255,255,255,0.2)', 
-            transition: 'all 0.2s', color: 'rgba(255,255,255,0.8)'
-          }}
-          onClick={() => {
-            navigator.clipboard.writeText(window.location.href)
-            window.alert('Link copied to clipboard!')
-          }}
-          title="Share"
-          onMouseOver={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)';
-          }}
-          onMouseOut={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-        >
-          <Share2 size={20} />
         </button>
       </div>
 

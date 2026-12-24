@@ -76,7 +76,7 @@ export default function Downloads() {
   const [localError, setLocalError] = useState<string | null>(null)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const { playSong } = usePlayer()
-  const { removeDownloaded, downloadMetadataError, isDownloaded, isDownloadedInsideApp, downloadInsideApp } = useLibrary()
+  const { removeDownloaded, downloadMetadataError, isDownloaded, isDownloadedInsideApp, downloadInsideApp, downloadCount } = useLibrary()
   const { user } = useAuth()
 
   const isMountedRef = useRef(true)
@@ -266,6 +266,11 @@ export default function Downloads() {
       window.removeEventListener('offline', handleConnectionChange)
     }
   }, [loadDownloads])
+
+  // This page stays mounted, so it has to notice downloads started elsewhere.
+  useEffect(() => {
+    if (downloadCount !== entriesLengthRef.current) void loadDownloads()
+  }, [downloadCount, loadDownloads])
 
   const handleRemove = async (id: string) => {
     await removeDownloaded(id)

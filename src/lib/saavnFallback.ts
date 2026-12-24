@@ -163,11 +163,55 @@ export function decryptMediaUrl(base64Cipher: string, keyStr = '38346591'): stri
   }
 }
 
+type Raw = Record<string, unknown>
+
+const splitList = (value: unknown) =>
+  cleanText(typeof value === 'string' ? value : '').split(',').map((part) => part.trim())
+
+/** Every name → ID pair a response carries. Which field has them depends on the endpoint. */
+function artistIdsByName(raw: Raw): Map<string, string> {
+  const ids = new Map<string, string>()
+  const add = (name: unknown, id: unknown) => {
+    const key = cleanText(name)
+    if (key && id) ids.set(key, String(id))
+  }
+
+  for (const map of [raw.artistMap, raw.artistIDMap]) {
+    if (map && typeof map === 'object') Object.entries(map).forEach(([name, id]) => add(name, id))
+  }
+
+  // Album search: { music: [[name, id]], singers: [[name, id]] }
+  if (raw.artist && typeof raw.artist === 'object') {
+    for (const pairs of Object.values(raw.artist)) {
+      if (Array.isArray(pairs)) pairs.forEach((pair) => Array.isArray(pair) && add(pair[0], pair[1]))
+    }
+  }
+
+  const lists: [unknown, unknown][] = [
+    [raw.music, raw.music_id],
+    [raw.primaryArtists, raw.primaryArtistsIds],
+    [raw.primary_artists, raw.primary_artists_id],
+  ]
+  for (const [nameList, idList] of lists) {
+    const names = splitList(nameList)
+    const listed = splitList(idList)
+    // A name can contain a comma. The two lists then no longer line up.
+    if (names.length === listed.length) names.forEach((name, i) => add(name, listed[i]))
+  }
+  return ids
+}
+
+/** The ID is empty when the response doesn't give one. */
+function creditedArtists(raw: Raw, ...nameFields: string[]) {
+  const nameList = nameFields.map((field) => raw[field]).find((value) => typeof value === 'string' && value)
+  const ids = artistIdsByName(raw)
+  return splitList(nameList)
+    .filter(Boolean)
+    .map((name) => ({ id: ids.get(name) || '', name }))
+}
+
 function formatSong(raw: Record<string, unknown>): Song {
-  const primaryArtists = cleanText(raw.primary_artists || raw.singers || raw.music || '')
-    .split(',')
-    .map((name, i) => ({ id: `artist-${i}`, name: name.trim() }))
-    .filter((a) => Boolean(a.name))
+  const primaryArtists = creditedArtists(raw, 'primary_artists', 'singers', 'music')
 
   const img = String(raw.image || '')
   let downloadUrl: { quality: string; url: string }[] = []
@@ -208,7 +252,7 @@ function formatSong(raw: Record<string, unknown>): Song {
       url: String(raw.album_url || ''),
     },
     artists: {
-      primary: primaryArtists.length ? primaryArtists : [{ id: 'unknown', name: 'Unknown Artist' }],
+      primary: primaryArtists.length ? primaryArtists : [{ id: '', name: 'Unknown Artist' }],
       all: primaryArtists,
     },
     image: formatImages(img),
@@ -220,13 +264,7 @@ function formatAlbum(raw: Record<string, unknown>): Album {
   const rawSongs = Array.isArray(raw.songs) ? (raw.songs as Record<string, unknown>[]) : []
   const imgUrl = String(raw.image || raw.imageUrl || raw.img || '')
   const albumTitle = cleanText(raw.name || raw.title || raw.album || '')
-  const artistText = cleanText(
-    raw.primary_artists || raw.primaryArtists || raw.music || raw.artist || raw.singers || ''
-  )
-  const primaryArtists = artistText
-    .split(',')
-    .map((name, i) => ({ id: `artist-${i}`, name: name.trim() }))
-    .filter((a) => Boolean(a.name))
+  const primaryArtists = creditedArtists(raw, 'primary_artists', 'primaryArtists', 'music', 'artist', 'singers')
 
   return {
     id: String(raw.id || raw.albumid || raw.album_id || ''),
@@ -236,7 +274,7 @@ function formatAlbum(raw: Record<string, unknown>): Album {
     songCount: rawSongs.length || Number(raw.numsongs || raw.numSongs || 0),
     url: String(raw.perma_url || raw.url || ''),
     artists: {
-      primary: primaryArtists.length ? primaryArtists : [{ id: 'unknown', name: 'Unknown Artist' }],
+      primary: primaryArtists.length ? primaryArtists : [{ id: '', name: 'Unknown Artist' }],
     },
     image: formatImages(imgUrl),
     songs: rawSongs.map(formatSong),
@@ -297,8 +335,16 @@ export async function executeSaavnFallback(reqPath: string): Promise<{ success: 
       const id = parsedUrl.searchParams.get('ids') || parsedUrl.searchParams.get('id') || pathname.split('/').filter(Boolean).pop() || ''
 
     let saavnUrl = ''
+    // /artists/{id}/songs and /artists/{id}/albums. They must be checked before /songs and /albums.
+    const artistList = /\/artists\/([^/]+)\/(songs|albums)\/?$/.exec(pathname)
 
-    if (pathname.includes('/search/songs')) {
+    if (artistList) {
+      const [, artistId, kind] = artistList
+      const size = kind === 'songs' ? `n_song=${limit}&n_album=0` : `n_song=0&n_album=${limit}`
+      // This call counts pages from 0.
+      const upstreamPage = Math.max(0, Number(page) - 1) || 0
+      saavnUrl = `https://www.jiosaavn.com/api.php?__call=artist.getArtistPageDetails&artistId=${encodeURIComponent(decodeURIComponent(artistId))}&page=${upstreamPage}&${size}&_format=json`
+    } else if (pathname.includes('/search/songs')) {
       saavnUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&p=${page}&n=${limit}&q=${encodeURIComponent(query)}`
     } else if (pathname.includes('/search/albums')) {
       saavnUrl = `https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&p=${page}&n=${limit}&q=${encodeURIComponent(query)}`
@@ -335,7 +381,13 @@ export async function executeSaavnFallback(reqPath: string): Promise<{ success: 
 
     let data: unknown
 
-    if (pathname.includes('/search/songs')) {
+    if (artistList?.[2] === 'songs') {
+      const list = Array.isArray(json.topSongs?.songs) ? json.topSongs.songs : []
+      data = { songs: list.map(formatSong), total: Number(json.topSongs?.total || list.length) }
+    } else if (artistList) {
+      const list = Array.isArray(json.topAlbums?.albums) ? json.topAlbums.albums : []
+      data = { albums: list.map(formatAlbum), total: Number(json.topAlbums?.total || list.length) }
+    } else if (pathname.includes('/search/songs')) {
       const results = Array.isArray(json.results) ? json.results.map(formatSong) : []
       data = { results, total: Number(json.total || results.length) }
     } else if (pathname.includes('/search/albums')) {

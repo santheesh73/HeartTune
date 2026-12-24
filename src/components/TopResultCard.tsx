@@ -9,9 +9,10 @@ import ArtworkImage from './ArtworkImage'
 
 interface TopResultCardProps {
   topResult: TopResult
+  onOpen?: () => void
 }
 
-export default function TopResultCard({ topResult }: TopResultCardProps) {
+export default function TopResultCard({ topResult, onOpen }: TopResultCardProps) {
   const navigate = useNavigate()
   const { currentSong, isPlaying, playSong, playSongFromSearch, togglePlay, loadingSongId } = usePlayer()
 
@@ -35,6 +36,7 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
       : []
 
   const handleCardClick = () => {
+    onOpen?.()
     if (isSong && resolvedSong) {
       if (isCurrentSong) {
         togglePlay()
@@ -66,19 +68,7 @@ export default function TopResultCard({ topResult }: TopResultCardProps) {
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (isSong && resolvedSong) {
-      if (isCurrentSong) {
-        togglePlay()
-      } else {
-        if (playSongFromSearch) {
-          playSongFromSearch(resolvedSong)
-        } else {
-          playSong(resolvedSong, [resolvedSong])
-        }
-      }
-    } else {
-      handleCardClick()
-    }
+    handleCardClick()
   }
 
   const badgeColorClass =

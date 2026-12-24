@@ -1,5 +1,6 @@
 import type { Song } from '../../../types'
 import { searchRelatedSongs, searchSongs, filterFullSongs } from '../../../api/saavn'
+import { isKnownArtistId } from '../../../utils/artistId'
 
 export interface SequentialCandidate {
   trackId: string
@@ -29,7 +30,7 @@ export async function getSequentialNextTrackCandidates(
       const next = recentHistory[i + 1]
       // If the song matches the last played or shares primary artist
       const sharesArtist =
-        prev.artists?.primary?.[0]?.id &&
+        isKnownArtistId(prev.artists?.primary?.[0]?.id) &&
         prev.artists?.primary?.[0]?.id === lastPlayedSong.artists?.primary?.[0]?.id
 
       if (prev.id === lastPlayedSong.id || sharesArtist) {

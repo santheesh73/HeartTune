@@ -34,8 +34,8 @@ function SectionSlider({ section, eager = false }: SectionSliderProps) {
   if (section.items.length === 0) return null
 
   return (
-    <section className="mt-14 sm:mt-8 mb-8 sm:mb-4 relative group">
-      <div className="section-slider-header flex items-start justify-between gap-4">
+    <section className="relative group">
+      <div className="mb-2 flex items-start justify-between gap-4">
         <div className="flex-1 overflow-hidden">
           <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white/90 drop-shadow-sm truncate">{section.title}</h2>
           {section.subtitle && (
@@ -64,7 +64,7 @@ function SectionSlider({ section, eager = false }: SectionSliderProps) {
 
         <div 
           ref={sliderRef}
-          className="section-slider-row flex overflow-x-auto gap-4 sm:gap-6 snap-x snap-mandatory hide-scrollbar"
+          className="flex overflow-x-auto pt-2 pb-3 gap-4 sm:gap-6 snap-x snap-mandatory hide-scrollbar"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {section.items.map((song, i) => (

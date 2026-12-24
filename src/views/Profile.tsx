@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Camera, LogOut, PencilLine, User2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 
 function getEditableAvatarUrl(avatar?: string) {
@@ -22,6 +23,7 @@ function isValidAvatarValue(value: string) {
 
 export default function Profile() {
   const { user, logout, updateProfileDetails } = useAuth()
+  const navigate = useNavigate()
   const avatarFileInputId = useId()
   const defaultAvatars = useMemo(
     () => ['/avatars/avatar-1.png', '/avatars/avatar-2.png', '/avatars/avatar-3.png', '/avatars/avatar-4.png'],
@@ -219,7 +221,8 @@ export default function Profile() {
             type="button"
             className="profile-logout-btn"
             onClick={() => {
-              void logout()
+              // Whoever signs in next starts on Home, not on the last user's page.
+              void logout().then((signedOut) => signedOut && navigate('/login', { replace: true }))
             }}
           >
             <LogOut size={16} />
