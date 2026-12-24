@@ -22,7 +22,7 @@ test('typing shows live results but saves nothing', async ({ page }) => {
   const calls: string[] = []
   page.on('request', (request) => {
     // Other parts of the page load their own songs. These are the ones for the typed text.
-    const typed = decodeURIComponent(request.url()).match(/\/api\/.*[?&]q(?:uery)?=([^&]+)/)?.[1]
+    const typed = decodeURIComponent(decodeURIComponent(request.url())).match(/\/api\/.*[?&]q(?:uery)?=([^&]+)/)?.[1]
     if (typed && 'anirudh ravichander'.startsWith(typed)) calls.push(typed)
   })
   await box(page).pressSequentially('anirudh ravichander', { delay: 250 })
