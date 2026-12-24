@@ -49,11 +49,26 @@ export default function PWARegistration() {
     let onlineHandler: (() => void) | null = null
     let refreshing = false
 
+    let isFirstInstall = !navigator.serviceWorker.controller
+    let reloadTimer: ReturnType<typeof setInterval> | undefined
+
     const handleControllerChange = () => {
-      if (!refreshing) {
-        refreshing = true
+      // The page is already current when the first worker takes over.
+      if (isFirstInstall) {
+        isFirstInstall = false
+        return
+      }
+      if (refreshing) return
+      refreshing = true
+
+      // Apply an update without cutting off the song that is playing.
+      const reloadWhenIdle = () => {
+        if (navigator.mediaSession?.playbackState === 'playing') return
+        clearInterval(reloadTimer)
         window.location.reload()
       }
+      reloadTimer = setInterval(reloadWhenIdle, 5000)
+      reloadWhenIdle()
     }
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange)
 
@@ -107,6 +122,7 @@ export default function PWARegistration() {
 
     return () => {
       cancelled = true
+      clearInterval(reloadTimer)
       navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange)
       if (visibilityHandler) {
         document.removeEventListener('visibilitychange', visibilityHandler)

@@ -265,7 +265,7 @@ class LyricsTranslationService {
         }
 
         // Fallback: If external API fails, keep original lyrics available with error status
-        console.warn(`[LyricsTranslationService] Translation failed for ${trackId}:`, err)
+        console.warn('[LyricsTranslationService] Translation failed for', trackId, err)
         return {
           trackId,
           lyricsHash,

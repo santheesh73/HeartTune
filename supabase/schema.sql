@@ -78,6 +78,7 @@ create table if not exists public.security_logs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete set null,
   event_type text not null,
+  action text,
   metadata jsonb not null default '{}'::jsonb,
   ip_address inet,
   user_agent text,
@@ -126,6 +127,7 @@ create policy "liked_songs_manage_own"
 drop policy if exists "user_playlists_select_owner_or_public" on public.user_playlists;
 create policy "user_playlists_select_owner_or_public"
   on public.user_playlists for select
+  to authenticated
   using (is_public = true or auth.uid() = user_id);
 
 drop policy if exists "user_playlists_manage_own" on public.user_playlists;
@@ -137,9 +139,9 @@ create policy "user_playlists_manage_own"
 drop policy if exists "playlist_songs_select_owner_or_public" on public.playlist_songs;
 create policy "playlist_songs_select_owner_or_public"
   on public.playlist_songs for select
+  to authenticated
   using (
-    auth.uid() = user_id
-    or exists (
+    exists (
       select 1
       from public.user_playlists playlists
       where playlists.id = playlist_songs.playlist_id
@@ -181,10 +183,57 @@ create policy "downloads_manage_own"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+-- Failed sign-ins happen without a session, so they go through a function instead of
+-- opening the table to anonymous inserts. The server fills in the IP address and
+-- browser, and records at most 20 per IP address per hour.
 drop policy if exists "security_logs_insert_own_or_anonymous" on public.security_logs;
-create policy "security_logs_insert_own_or_anonymous"
+drop policy if exists "security_logs_insert_own" on public.security_logs;
+create policy "security_logs_insert_own"
   on public.security_logs for insert
-  with check (user_id is null or auth.uid() = user_id);
+  to authenticated
+  with check (auth.uid() = user_id);
+
+create index if not exists security_logs_login_failure_idx
+  on public.security_logs(created_at)
+  where event_type = 'login_failure';
+
+create or replace function public.log_failed_login(p_email text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  headers json := nullif(current_setting('request.headers', true), '')::json;
+  entry public.security_logs;
+begin
+  entry.ip_address := trim(coalesce(
+    headers ->> 'cf-connecting-ip',
+    split_part(headers ->> 'x-forwarded-for', ',', 1)
+  ));
+
+  if (
+    select count(*)
+    from public.security_logs logs
+    where logs.event_type = 'login_failure'
+      and logs.created_at > now() - interval '1 hour'
+      and logs.ip_address is not distinct from entry.ip_address
+  ) >= 20 then
+    return;
+  end if;
+
+  select users.id into entry.user_id
+    from auth.users users
+    where users.email = lower(trim(p_email))
+    limit 1;
+
+  insert into public.security_logs (user_id, event_type, action, ip_address, user_agent)
+    values (entry.user_id, 'login_failure', 'login_failure', entry.ip_address, left(headers ->> 'user-agent', 300));
+end;
+$$;
+
+revoke execute on function public.log_failed_login(text) from public;
+grant execute on function public.log_failed_login(text) to anon, authenticated;
 
 drop policy if exists "security_logs_select_admin" on public.security_logs;
 create policy "security_logs_select_admin"
@@ -201,6 +250,67 @@ drop policy if exists "security_logs_no_client_delete" on public.security_logs;
 create policy "security_logs_no_client_delete"
   on public.security_logs for delete
   using (false);
+
+-- Users can edit their own profile, but not is_banned. API roles only: the dashboard
+-- and service_role can still ban and unban.
+create or replace function public.protect_profile_ban_flag()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.is_banned := false;
+    else
+      new.is_banned := old.is_banned;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_ban_flag on public.profiles;
+create trigger protect_profile_ban_flag
+  before insert or update on public.profiles
+  for each row execute function public.protect_profile_ban_flag();
+
+-- Setting profiles.is_banned (dashboard or service_role) now bans the account in
+-- Supabase Auth: existing sessions end, and sign-in and token refresh are refused.
+-- Clearing it lifts the ban.
+create or replace function public.apply_profile_ban()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update auth.users
+    set banned_until = case when new.is_banned then now() + interval '100 years' end
+    where id = new.id;
+  if new.is_banned then
+    delete from auth.sessions where user_id = new.id;
+  end if;
+  return null;
+end;
+$$;
+
+revoke execute on function public.apply_profile_ban() from public, anon, authenticated;
+
+drop trigger if exists apply_profile_ban on public.profiles;
+create trigger apply_profile_ban
+  after update on public.profiles
+  for each row
+  when (old.is_banned is distinct from new.is_banned)
+  execute function public.apply_profile_ban();
+
+drop trigger if exists apply_profile_ban_on_insert on public.profiles;
+create trigger apply_profile_ban_on_insert
+  after insert on public.profiles
+  for each row
+  when (new.is_banned)
+  execute function public.apply_profile_ban();
+
 alter publication supabase_realtime add table public.profiles;
 
 create table if not exists public.liked_albums (

@@ -4,12 +4,13 @@ HeartWave protects API traffic in `middleware.ts` before Next.js rewrites `/api/
 
 ## Request Flow
 
-1. Browser requests `/api/...`, auth-related app paths, or other protected paths.
+1. Browser requests `/api/...` or `/auth/...`. Pages such as `/reset-password` are not limited, only the endpoint that sends the email.
 2. `middleware.ts` calls `enforceRateLimit`.
 3. Bot and suspicious request checks run first.
-4. Burst, global, and route-specific sliding-window limits are checked in Upstash Redis.
-5. Allowed requests continue to Supabase session refresh and then to the Next rewrite.
-6. Blocked requests return `403` or `429` before reaching the upstream API.
+4. The burst limit is checked in Upstash Redis.
+5. Supabase verifies the session. The role comes only from the verified user's `app_metadata`; `user_metadata` and unverified cookies are ignored.
+6. Global and route-specific sliding-window limits are checked, then the request continues to the Next rewrite.
+7. Blocked requests return `403` or `429` before reaching the upstream API.
 
 Current app notes:
 
@@ -23,8 +24,8 @@ Global limits:
 
 | Role | Limit |
 | --- | --- |
-| Anonymous | 100 requests / 15 minutes |
-| Authenticated | 500 requests / 15 minutes |
+| Anonymous | 300 requests / 15 minutes |
+| Authenticated | 1000 requests / 15 minutes |
 | Premium | 2000 requests / 15 minutes |
 | Admin | Unlimited |
 
@@ -32,10 +33,10 @@ Route limits:
 
 | Category | Limit |
 | --- | --- |
-| Burst | 60 requests / minute |
-| Search | 30 searches / minute |
-| Autocomplete | 20 requests / minute |
-| Suggestions | 20 requests / minute |
+| Burst | 240 requests / minute |
+| Search | 120 searches / minute |
+| Autocomplete | 60 requests / minute |
+| Suggestions | 60 requests / minute |
 | Login | 5 attempts / 15 minutes |
 | Signup | 3 attempts / hour |
 | Password reset | 3 requests / hour |
@@ -108,7 +109,7 @@ npm run lint
 npm run build
 ```
 
-The included tests validate that the required quotas, environment variables, and middleware ordering remain in place.
+`tests/middleware-behavior.test.mjs` runs the real middleware against an in-memory Redis and Supabase stand-in.
 
 ## Troubleshooting
 

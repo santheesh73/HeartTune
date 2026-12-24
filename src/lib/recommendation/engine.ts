@@ -18,6 +18,7 @@ import { getLikedSongs } from '../../services/likedSongsService'
 import { getRecentlyPlayed } from '../../services/recentlyPlayedService'
 import { getUserPlaylists } from '../../services/playlistService'
 import { getDownloads } from '../../services/downloadService'
+import { getAvoidedTrackIds, getUserTasteState } from '../interaction/interactionService'
 
 /**
  * Infers the user's current context based on server/local time and user agent.
@@ -59,6 +60,7 @@ export async function getRecommendations(
   let playlists: UserPlaylist[] = []
   let topArtists: string[] = []
   let isColdStart = true
+  const taste = userId ? getUserTasteState(userId) : null
 
   if (userId) {
     try {
@@ -92,6 +94,10 @@ export async function getRecommendations(
         }
       })
 
+      Object.entries(taste?.topArtists || {}).forEach(([artist, score]) => {
+        if (score > 0) artistMap.set(artist, (artistMap.get(artist) || 0) + score)
+      })
+
       topArtists = Array.from(artistMap.entries())
         .sort((a, b) => b[1] - a[1])
         .map((e) => e[0])
@@ -113,6 +119,7 @@ export async function getRecommendations(
       recentSongs,
       playlists,
       topArtists,
+      tasteVector: taste?.vector,
       language,
     },
     3000
@@ -122,8 +129,9 @@ export async function getRecommendations(
 
   // STAGE 1.5: Duplicate Detection, Alternate Version Filtering & Canonical Original Selection
   const recentlyRecommendedKeys = getRecentRecommendedCanonicalKeys(userId)
+  const avoidedTrackIds = getAvoidedTrackIds(taste)
   const canonicalCandidates = filterAndSelectCanonicalCandidates(
-    mergeResult.candidates,
+    mergeResult.candidates.filter((c) => !avoidedTrackIds.has(c.trackId)),
     {
       userId,
       recentlyPlayedSongIds: recentSongs.map((s) => s.id),

@@ -231,6 +231,8 @@ export default function PlayerBar() {
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      // Other sites that embed or open the app must not control the player.
+      if (event.currentTarget === window && event.origin !== window.location.origin) return
       if (event.data?.type === 'OPEN_PLAYER') {
         setExpanded(true)
       }
@@ -543,7 +545,7 @@ export default function PlayerBar() {
                     <Shuffle size={18} />
                     {shuffle && <span className="shuffle-dot" />}
                   </button>
-                  <button className="icon-btn" onClick={playPrev}>
+                  <button className="icon-btn" onClick={playPrev} title="Previous" aria-label="Previous">
                     <SkipBack size={20} fill="currentColor" />
                   </button>
                   <motion.button
@@ -551,6 +553,7 @@ export default function PlayerBar() {
                     onClick={togglePlay}
                     whileHover={{ scale: 1.08 }}
                     whileTap={{ scale: 0.95 }}
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
                   >
                     {isPlaying ? (
                       <Pause size={24} fill="currentColor" />
@@ -558,7 +561,7 @@ export default function PlayerBar() {
                       <Play size={24} fill="currentColor" />
                     )}
                   </motion.button>
-                  <button className="icon-btn" onClick={playNext}>
+                  <button className="icon-btn" onClick={playNext} title="Next" aria-label="Next">
                     <SkipForward size={20} fill="currentColor" />
                   </button>
                     <button
@@ -588,7 +591,7 @@ export default function PlayerBar() {
               </div>
 
               <div className="player-extra">
-                <button className="icon-btn" onClick={() => setExpanded(true)}>
+                <button className="icon-btn" onClick={() => setExpanded(true)} title="Expand player" aria-label="Expand player">
                   <Maximize2 size={18} />
                 </button>
                 <button
@@ -602,10 +605,10 @@ export default function PlayerBar() {
                 >
                   <Mic2 size={18} />
                 </button>
-                <button className={`icon-btn ${showQueue ? 'active' : ''}`} onClick={() => setShowQueue((value) => !value)}>
+                <button className={`icon-btn ${showQueue ? 'active' : ''}`} onClick={() => setShowQueue((value) => !value)} title="Queue" aria-label="Queue">
                   <ListMusic size={18} />
                 </button>
-                <button className="icon-btn" onClick={toggleMute}>
+                <button className="icon-btn" onClick={toggleMute} title={muted ? 'Unmute' : 'Mute'} aria-label={muted ? 'Unmute' : 'Mute'}>
                   {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
                 </button>
                 <input

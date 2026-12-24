@@ -158,7 +158,7 @@ export default function YourPlaylistsSection() {
                       <h3 className="album-card-title">{pl.name}</h3>
                       <p className="album-card-artist flex items-center gap-1.5 flex-wrap mt-1">
                         <span>{pl.songCount || 0} songs</span>
-                        <span style={{ background: 'rgba(255,255,255,0.1)', padding: '1px 5px', borderRadius: '4px', fontSize: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        <span className="playlist-badge">
                           {pl.is_public ? 'Public' : 'By You'}
                         </span>
                       </p>
@@ -203,7 +203,7 @@ export default function YourPlaylistsSection() {
                       <h3 className="album-card-title">{cleanPlaylistTitle(section.title)}</h3>
                       <p className="album-card-artist flex items-center gap-1.5 flex-wrap mt-1">
                         <span>{section.items.length || 0} songs</span>
-                        <span style={{ background: 'rgba(255,255,255,0.1)', padding: '1px 5px', borderRadius: '4px', fontSize: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        <span className="playlist-badge">
                           Curated
                         </span>
                       </p>

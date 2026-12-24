@@ -2,6 +2,7 @@ import type { Song } from '../../../types'
 import {
   generateTrackEmbedding,
   generateUserTasteVector,
+  normalizeVector,
   VectorIndex,
 } from '../embeddings'
 import { searchSongs, searchRelatedSongs, filterFullSongs } from '../../../api/saavn'
@@ -13,7 +14,8 @@ export interface CollaborativeCandidate {
 }
 
 /**
- * Generates collaborative filtering candidates.
+ * Generates taste-match candidates from this user's own listening (likes, recent plays and
+ * learned interactions). It does not compare the user with other listeners.
  * Calculates user_embedding · track_embedding using vector similarity.
  * Target: Top 1000 candidates.
  */
@@ -21,14 +23,18 @@ export async function getCollaborativeCandidates(
   userSongs: Song[],
   topArtists: string[],
   language = 'all',
-  targetCount = 1000
+  targetCount = 1000,
+  tasteVector?: number[]
 ): Promise<CollaborativeCandidate[]> {
   if (!userSongs.length && !topArtists.length) {
     return []
   }
 
   // 1. Build user taste embedding
-  const userEmbedding = generateUserTasteVector(userSongs)
+  const songEmbedding = generateUserTasteVector(userSongs)
+  const userEmbedding = tasteVector
+    ? normalizeVector(songEmbedding.map((v, i) => v + tasteVector[i]))
+    : songEmbedding
 
   // 2. Collect track pool from user's preferred artists and related queries
   const poolQueries = [

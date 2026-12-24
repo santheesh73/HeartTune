@@ -10,6 +10,7 @@ import { deduplicateRecommendations } from '../lib/recommendation/deduplication/
 import { deduplicateCrossSections, isSongMatchingArtist, deduplicateItems } from '../lib/recommendation/deduplication/homeDeduplication'
 import { deduplicateSongList } from '../lib/utils/queueDeduplication'
 import { getEffectiveUserId } from '../utils/userSession'
+import { getUserTasteState } from '../lib/interaction/interactionService'
 
 export interface HomeSection {
   id: string
@@ -312,6 +313,9 @@ export async function generateUserPreferenceModel(userId: string): Promise<UserP
   addWeight(likedSongs, LIKED_WEIGHT)
   addWeight(downloads, DOWNLOAD_WEIGHT)
   addWeight(recentSongs, RECENT_WEIGHT)
+  Object.entries(getUserTasteState(userId)?.topArtists || {}).forEach(([artist, score]) => {
+    if (score > 0) artistWeights.set(artist, (artistWeights.get(artist) || 0) + score)
+  })
 
   searches.forEach(search => {
     if (search.query) {

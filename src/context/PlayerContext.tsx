@@ -50,6 +50,7 @@ import {
   playbackDiagnostics,
   type PlaybackStatus,
 } from '../lib/player/playbackDiagnostics'
+import { recordInteraction } from '../lib/interaction/interactionService'
 
 export type { PlaybackStatus }
 
@@ -337,7 +338,7 @@ export async function resolvePlayableSource(
       return { url: localBlobUrl, resolvedSong, isLocal: true }
     }
   } catch (err) {
-    console.warn(`[Offline] check failed for ${song.id}:`, err)
+    console.warn('[Offline] check failed for', song.id, err)
   }
 
   console.log(`[Offline] local audio missing for ${song.id}`)
@@ -402,7 +403,7 @@ export async function resolvePlayableSource(
       return { url: playable.url, resolvedSong: playable.song, isLocal: false }
     }
   } catch (err) {
-    console.warn(`[Player] remote resolution failed for ${song.name || song.id}:`, err)
+    console.warn('[Player] remote resolution failed for', song.name || song.id, err)
   }
 
   return null
@@ -521,7 +522,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playedShuffleIndicesRef = useRef<Set<number>>(new Set())
 
   useEffect(() => {
+    const signedOut = userRef.current && !user
     userRef.current = user
+    // The player controls are gone once signed out, so the music must not keep going.
+    if (signedOut && audioRef.current) {
+      isExplicitlyPausedRef.current = true
+      audioRef.current.pause()
+    }
   }, [user])
 
   // Sync state changes with refs
@@ -1127,16 +1134,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
           const currentUser = userRef.current
           if (currentUser) {
-            void fetch('/api/interaction', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: currentUser.id,
-                trackId: fast.resolvedSong.id,
-                eventType: 'play',
-                song: fast.resolvedSong,
-              }),
-            }).catch(() => {})
+            recordInteraction({
+              userId: currentUser.id,
+              trackId: fast.resolvedSong.id,
+              eventType: 'play',
+              song: fast.resolvedSong,
+            })
           }
           return true
         } catch (err: unknown) {
@@ -1332,16 +1335,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         const currentUser = userRef.current
         if (currentUser) {
-          void fetch('/api/interaction', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: currentUser.id,
-              trackId: resolvedSong.id,
-              eventType: 'play',
-              song: resolvedSong,
-            }),
-          }).catch(() => {})
+          recordInteraction({
+            userId: currentUser.id,
+            trackId: resolvedSong.id,
+            eventType: 'play',
+            song: resolvedSong,
+          })
         }
         return true
       } catch (error: unknown) {
@@ -1479,17 +1478,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     try {
       if (!isFromEnded && currentUser?.id && currentTrack && progressRef.current < (currentTrack.duration || 1) * 0.8) {
-        void fetch('/api/interaction', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.id,
-            trackId: currentTrack.id,
-            eventType: 'skip',
-            song: currentTrack,
-            context: { playbackDuration: progressRef.current },
-          }),
-        }).catch(() => {})
+        recordInteraction({
+          userId: currentUser.id,
+          trackId: currentTrack.id,
+          eventType: 'skip',
+          song: currentTrack,
+        })
       }
 
       if (!isFromEnded && currentTrack?.id && progressRef.current < 30) {
@@ -2188,16 +2182,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const currentUser = userRef.current
         const currentTrack = currentSongRef.current
         if (currentUser?.id && currentTrack) {
-          void fetch('/api/interaction', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: currentUser.id,
-              trackId: currentTrack.id,
-              eventType: 'complete',
-              song: currentTrack,
-            }),
-          }).catch(() => {})
+          recordInteraction({
+            userId: currentUser.id,
+            trackId: currentTrack.id,
+            eventType: 'complete',
+            song: currentTrack,
+          })
         }
       }
       if (Math.abs(now - lastSavedTime) > 3) {
@@ -2431,16 +2421,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       const currentUser = userRef.current
       if (currentUser?.id && currentTrack) {
-        void fetch('/api/interaction', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.id,
-            trackId: currentTrack.id,
-            eventType: 'complete',
-            song: currentTrack,
-          }),
-        }).catch(() => {})
+        recordInteraction({
+          userId: currentUser.id,
+          trackId: currentTrack.id,
+          eventType: 'complete',
+          song: currentTrack,
+        })
       }
       if (rep === 'one' && currentTrack) {
         if (audio) {

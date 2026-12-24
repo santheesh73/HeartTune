@@ -4,6 +4,7 @@ import { buildSongRecord, mapRecordToSong } from './songRecord'
 import { assertNoSupabaseError, requireSupabase, isOffline, isLocalOrAnonymousUser } from './serviceUtils'
 import { getSongs } from '../api/saavn'
 import { addToSyncQueue } from './syncService'
+import { recordInteraction } from '../lib/interaction/interactionService'
 
 async function hydrateLikedSongs(songs: Song[]) {
   if (!songs.length) return songs
@@ -69,16 +70,12 @@ export async function likeSong(userId: string, song: Song, skipQueue = false) {
   
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('hearttune:recommendations-invalidate'))
-    void fetch('/api/interaction', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId,
-        trackId: song.id,
-        eventType: 'save',
-        song,
-      }),
-    }).catch(() => {})
+    recordInteraction({
+      userId,
+      trackId: song.id,
+      eventType: 'save',
+      song,
+    })
   }
   
   return data

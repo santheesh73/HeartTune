@@ -43,6 +43,7 @@ import { useAuth } from '../hooks/useAuth'
 import { addSearchHistory } from '../services/searchHistoryService'
 import { executeHybridSearch } from '../lib/search/hybridSearchEngine'
 import { rankSongCandidates, ensurePlayableCandidates } from '../lib/search/canonicalSongMatcher'
+import { recordInteraction } from '../lib/interaction/interactionService'
 
 type Tab = 'all' | 'songs' | 'artists' | 'albums' | 'playlists'
 const RECENT_SEARCHES_KEY = 'hearttune_recent_searches'
@@ -653,17 +654,12 @@ export default function Search() {
     setQuery(decodedName)
     setShowSuggestions(false)
     if (user?.id) {
-      void fetch('/api/interaction', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user.id,
-          trackId: song.id,
-          eventType: 'search_click',
-          song,
-          context: { query: decodedName },
-        }),
-      }).catch(() => {})
+      recordInteraction({
+        userId: user.id,
+        trackId: song.id,
+        eventType: 'search_click',
+        song,
+      })
     }
     void doSearch(decodedName, true, true)
   }

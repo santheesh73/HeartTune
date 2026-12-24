@@ -7,11 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
+import { isAuthApiError, type AuthChangeEvent, type Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
-import { getCurrentUser, loginUser, logoutUser, signUpUser } from '../services/authService'
-import { createUserProfile, getProfile, updateProfile } from '../services/profileService'
-import { getErrorMessage, requireSupabase } from '../services/serviceUtils'
+import { BANNED_MESSAGE, getCurrentUser, loginUser, logoutUser, signUpUser } from '../services/authService'
+import { createUserProfile, getProfile, isUserBanned, updateProfile } from '../services/profileService'
+import { getErrorMessage, isOffline, requireSupabase } from '../services/serviceUtils'
 import type { User } from '../types'
 
 interface AuthResult {
@@ -36,6 +36,9 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null)
 const SUPABASE_UNAVAILABLE_MESSAGE =
   'Offline mode is active. Your session and library changes are saved on this device.'
+const SIGN_IN_UNAVAILABLE_MESSAGE =
+  "Can't reach HeartTune right now. Check your connection and try again."
+const SESSION_ENDED_MESSAGE = 'Your session has ended. Please sign in again.'
 const LOCAL_AUTH_SESSION_KEY = 'hearttune-auth:session'
 const LOCAL_AUTH_USERS_KEY = 'hearttune-auth:users'
 
@@ -86,7 +89,10 @@ function readLocalSession(): User | null {
 
   try {
     const raw = window.localStorage.getItem(LOCAL_AUTH_SESSION_KEY)
-    return raw ? (JSON.parse(raw) as User) : null
+    const saved = raw ? (JSON.parse(raw) as User) : null
+    // Device-only accounts have no password, so they are only valid without Supabase.
+    if (isSupabaseConfigured && saved?.id?.startsWith('local-')) return null
+    return saved
   } catch {
     return null
   }
@@ -141,6 +147,14 @@ function upsertLocalUser(email: string, name?: string, avatar?: string): User {
   return nextUser
 }
 
+/** Saves profile edits on this device, keeping the signed-in user's own id. */
+function saveUserOnDevice(user: User, name: string, avatar?: string): User {
+  if (!isSupabaseConfigured) return upsertLocalUser(user.email, name, avatar)
+  const nextUser = { ...user, name, avatar: avatar || user.avatar }
+  writeLocalSession(nextUser)
+  return nextUser
+}
+
 function mapUser(session: Session | null, fullName?: string | null, avatarUrl?: string | null): User | null {
   const authUser = session?.user
   if (!authUser || !authUser.email) return null
@@ -165,6 +179,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => !readLocalSession() && isSupabaseConfigured)
   const [authAvailable, setAuthAvailable] = useState(isSupabaseConfigured)
   const [error, setError] = useState<string | null>(null)
+
+  const endSession = useCallback(async (message: string) => {
+    // A failed sign-out only means the server has already dropped the session.
+    await supabase?.auth.signOut({ scope: 'local' }).catch(() => {})
+    writeLocalSession(null)
+    setSession(null)
+    setUser(null)
+    setError(message)
+  }, [])
 
   const hydrateSessionUser = useCallback(async (nextSession: Session | null) => {
     setSession(nextSession)
@@ -201,13 +224,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
       }
 
+      if (profile.is_banned) {
+        await endSession(BANNED_MESSAGE)
+        return
+      }
+
       const profiledUser = mapUser(nextSession, profile.full_name, profile.avatar_url)
       setUser(profiledUser)
       if (profiledUser) writeLocalSession(profiledUser)
     } catch (nextError) {
       setError(getErrorMessage(nextError, 'Unable to load your profile'))
     }
-  }, [])
+  }, [endSession])
 
   const refreshUser = useCallback(async () => {
     if (!authAvailable || !isSupabaseConfigured || !supabase) {
@@ -246,12 +274,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (isSupabaseNetworkError(userError)) {
             throw userError
           }
-          const isBannedMessage = userError.message?.toLowerCase().includes('ban') || userError.message?.toLowerCase().includes('suspend')
-          await client.auth.signOut()
-          writeLocalSession(null)
-          setSession(null)
-          setUser(null)
-          setError(isBannedMessage ? 'ADMIN IS BANNED YOU' : 'Your account has been removed.')
+          const banned = await isUserBanned(data.session.user.id, data.session.access_token)
+          await endSession(banned ? BANNED_MESSAGE : SESSION_ENDED_MESSAGE)
           setLoading(false)
           return
         }
@@ -279,7 +303,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [authAvailable, hydrateSessionUser])
+  }, [authAvailable, endSession, hydrateSessionUser])
 
   useEffect(() => {
     if (!authAvailable || !isSupabaseConfigured || !supabase) {
@@ -310,28 +334,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               if (savedUser) setSessionCookie(true)
               return
             }
-            const isBannedMessage = userError.message?.toLowerCase().includes('ban') || userError.message?.toLowerCase().includes('suspend')
-            await client.auth.signOut()
-            writeLocalSession(null)
-            setSession(null)
-            setUser(null)
-            setError(isBannedMessage ? 'ADMIN IS BANNED YOU' : 'Your account has been removed.')
+            const banned = await isUserBanned(data.session.user.id, data.session.access_token)
+            await endSession(banned ? BANNED_MESSAGE : SESSION_ENDED_MESSAGE)
             if (mounted) setLoading(false)
             return
           }
           await hydrateSessionUser(data.session)
-        } else {
-          const savedUser = readLocalSession()
-          if (savedUser) {
-            setUser(savedUser)
-            setSessionCookie(true)
-          } else {
-            setUser(null)
-            setSessionCookie(false)
-          }
+        } else if (!isOffline()) {
+          // No session at all: the saved user must not keep the app open.
+          if (readLocalSession()) setError(SESSION_ENDED_MESSAGE)
+          writeLocalSession(null)
+          setUser(null)
         }
       } catch (nextError) {
         if (mounted) {
+          // Supabase refused to renew the session, for example after a ban.
+          if (isAuthApiError(nextError) && nextError.status < 500) {
+            await endSession(SESSION_ENDED_MESSAGE)
+            return
+          }
           if (isSupabaseNetworkError(nextError)) {
             setAuthAvailable(false)
             setError(null)
@@ -375,7 +396,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [authAvailable, hydrateSessionUser])
+  }, [authAvailable, endSession, hydrateSessionUser])
 
   useEffect(() => {
     if (!authAvailable || !isSupabaseConfigured || !supabase || !session?.user?.id) return
@@ -387,11 +408,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${session.user.id}` },
         async (payload) => {
           if (payload.new && payload.new.is_banned) {
-            await client.auth.signOut()
-            writeLocalSession(null)
-            setSession(null)
-            setUser(null)
-            setError('ADMIN IS BANNED YOU')
+            await endSession(BANNED_MESSAGE)
           }
         }
       )
@@ -400,13 +417,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       client.removeChannel(channel)
     }
-  }, [authAvailable, session?.user?.id])
+  }, [authAvailable, endSession, session?.user?.id])
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
     setLoading(true)
     setError(null)
 
-    if (!authAvailable) {
+    if (!isSupabaseConfigured) {
       const localUser = upsertLocalUser(email, name)
       setSession(null)
       setUser(localUser)
@@ -416,6 +433,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const data = await signUpUser(email, password, name)
+      setAuthAvailable(true)
 
       if (data.user) {
         await createUserProfile(data.user.id, {
@@ -434,8 +452,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (nextError) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
-        setError(SUPABASE_UNAVAILABLE_MESSAGE)
-        return { error: SUPABASE_UNAVAILABLE_MESSAGE }
+        setError(SIGN_IN_UNAVAILABLE_MESSAGE)
+        return { error: SIGN_IN_UNAVAILABLE_MESSAGE }
       }
       const message = getErrorMessage(nextError, 'Unable to create account')
       setError(message)
@@ -443,13 +461,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [authAvailable, hydrateSessionUser])
+  }, [hydrateSessionUser])
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true)
     setError(null)
 
-    if (!authAvailable) {
+    if (!isSupabaseConfigured) {
       const localUser = upsertLocalUser(email)
       setSession(null)
       setUser(localUser)
@@ -459,16 +477,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const data = await loginUser(email, password)
+      setAuthAvailable(true)
       await hydrateSessionUser(data.session)
       return { error: null }
     } catch (nextError) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
-        const localUser = upsertLocalUser(email)
-        setSession(null)
-        setUser(localUser)
-        setError(null)
-        return { error: null }
+        setError(SIGN_IN_UNAVAILABLE_MESSAGE)
+        return { error: SIGN_IN_UNAVAILABLE_MESSAGE }
       }
       const message = getErrorMessage(nextError, 'Unable to sign in')
       setError(message)
@@ -476,7 +492,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [authAvailable, hydrateSessionUser])
+  }, [hydrateSessionUser])
 
   const logout = useCallback(async () => {
     setLoading(true)
@@ -499,7 +515,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateAvatar = useCallback(async (avatarUrl: string) => {
     if (!session?.user) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, user.name, avatarUrl.trim() || buildAvatar(user.name))
+        const nextUser = saveUserOnDevice(user, user.name, avatarUrl.trim() || buildAvatar(user.name))
         setUser(nextUser)
         return { error: null }
       }
@@ -508,7 +524,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!authAvailable) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, user.name, avatarUrl.trim() || buildAvatar(user.name))
+        const nextUser = saveUserOnDevice(user, user.name, avatarUrl.trim() || buildAvatar(user.name))
         setUser(nextUser)
         return { error: null }
       }
@@ -555,7 +571,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateProfileDetails = useCallback(async ({ name, avatarUrl }: { name: string; avatarUrl?: string }) => {
     if (!session?.user) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, name, avatarUrl || user.avatar)
+        const nextUser = saveUserOnDevice(user, name, avatarUrl || user.avatar)
         setUser(nextUser)
         return { error: null }
       }
@@ -564,7 +580,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!authAvailable) {
       if (user) {
-        const nextUser = upsertLocalUser(user.email, name, avatarUrl || user.avatar)
+        const nextUser = saveUserOnDevice(user, name, avatarUrl || user.avatar)
         setUser(nextUser)
         return { error: null }
       }
@@ -605,13 +621,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (nextError) {
       if (isSupabaseNetworkError(nextError)) {
         setAuthAvailable(false)
-        const localUser = upsertLocalUser(
-          session.user.email || user?.email || 'local@hearttune.offline',
-          trimmedName,
-          avatarUrl || user?.avatar
-        )
         setSession(null)
-        setUser(localUser)
+        if (user) setUser(saveUserOnDevice(user, trimmedName, avatarUrl || user.avatar))
         setError(null)
         return { error: null }
       }

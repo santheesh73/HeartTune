@@ -26,7 +26,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.warn(`[ErrorBoundary${this.props.name ? `:${this.props.name}` : ''}] caught an error:`, error, errorInfo)
+    console.warn('[ErrorBoundary] caught an error:', this.props.name || 'app', error, errorInfo)
   }
 
   handleRetry = () => {

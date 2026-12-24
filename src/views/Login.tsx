@@ -5,12 +5,17 @@ import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react'
 import PasswordStrength from '../components/PasswordStrength'
 import { useAuth } from '../hooks/useAuth'
 import { validatePassword } from '../utils/passwordPolicy'
+import { BANNED_MESSAGE } from '../services/authService'
 
 function getFriendlyAuthMessage(message: string, mode: 'signin' | 'signup') {
   const normalized = message.toLowerCase()
 
   if (normalized.includes('failed to fetch')) {
-    return 'Offline mode is active. Sign in again to continue with the library saved on this device.'
+    return "Can't reach HeartTune right now. Check your connection and try again."
+  }
+
+  if (normalized.includes('user is banned')) {
+    return BANNED_MESSAGE
   }
 
   if (mode === 'signin' && normalized.includes('invalid login credentials')) {
@@ -102,9 +107,9 @@ export default function Login() {
         </div>
 
         <form onSubmit={handleSubmit} className="login-form">
-          {!authAvailable && (
+          {!authAvailable && !error && (
             <p className="login-offline-note">
-              Offline mode: sign in with your email to use HeartTune on this device.
+              Can&apos;t reach HeartTune right now. You can sign in once the connection is back.
             </p>
           )}
 

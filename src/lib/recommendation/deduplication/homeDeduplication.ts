@@ -123,6 +123,8 @@ export function isSongMatchingArtist(song: Song | null | undefined, targetArtist
 
   return keywords.some((k) => {
     const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    // Keywords are escaped above, and the pattern has no nested repetition.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const rx = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i')
     return rx.test(combined)
   })
@@ -350,6 +352,9 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
       }
     }
 
+    // Listening history must only show songs the user has played, however few there are.
+    const fallbackCandidates = section.id === 'continue_listening' ? undefined : options.fallbackCandidates
+
     const candidatePool = (isArtistDedicated && targetArtist)
       ? sourceCandidates.filter((item) => isSongMatchingArtist(item, targetArtist))
       : sourceCandidates
@@ -504,8 +509,8 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
         if (isArtistDedicated && targetArtist && !isSongMatchingArtist(candidate, targetArtist)) continue
         tryAcceptTrack(candidate, false)
       }
-      if (uniqueItems.length < targetSize && Array.isArray(options.fallbackCandidates)) {
-        for (const candidate of options.fallbackCandidates) {
+      if (uniqueItems.length < targetSize && Array.isArray(fallbackCandidates)) {
+        for (const candidate of fallbackCandidates) {
           if (uniqueItems.length >= targetSize) break
           if (isArtistDedicated && targetArtist && !isSongMatchingArtist(candidate, targetArtist)) continue
           tryAcceptTrack(candidate, false)
@@ -520,10 +525,10 @@ export function deduplicateCrossSections<S extends HomeSectionCandidate>(
     if (uniqueItems.length < targetSize) {
       const candidatesToTry = [
         ...candidatePool,
-        ...(Array.isArray(options.fallbackCandidates)
+        ...(Array.isArray(fallbackCandidates)
           ? (isArtistDedicated && targetArtist
-              ? options.fallbackCandidates.filter((c) => isSongMatchingArtist(c, targetArtist))
-              : options.fallbackCandidates)
+              ? fallbackCandidates.filter((c) => isSongMatchingArtist(c, targetArtist))
+              : fallbackCandidates)
           : []),
       ]
       for (const candidate of candidatesToTry) {

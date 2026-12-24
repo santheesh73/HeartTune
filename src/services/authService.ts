@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { auditLog } from '../lib/monitoring'
 import { assertNoSupabaseError, getErrorMessage, requireSupabase } from './serviceUtils'
 
+export const BANNED_MESSAGE = 'Your account has been banned.'
+
 export async function signUpUser(email: string, password: string, fullName: string) {
   const client = requireSupabase(supabase)
   const { data, error } = await client.auth.signUp({
@@ -29,13 +31,13 @@ export async function loginUser(email: string, password: string) {
   })
 
   if (error) {
-    await auditLog('login_failure', { action: 'login_failure', email, reason: error.message })
+    void auditLog('login_failure', { action: 'login_failure', email, reason: error.message })
     assertNoSupabaseError(error, 'Unable to sign in')
   }
 
   if (data.user && !data.user.email_confirmed_at) {
     await client.auth.signOut()
-    await auditLog('login_failure', { action: 'login_failure', email, reason: 'email_not_verified' })
+    void auditLog('login_failure', { action: 'login_failure', email, reason: 'email_not_verified' })
     throw new Error('Please verify your email before signing in.')
   }
 

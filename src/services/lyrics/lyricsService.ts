@@ -144,7 +144,7 @@ class LyricsService {
               break
             }
           } catch (err) {
-            console.warn(`[LyricsService] Provider ${provider.name} failed:`, err)
+            console.warn('[LyricsService] Provider failed:', provider.name, err)
           }
         }
 

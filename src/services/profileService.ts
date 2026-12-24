@@ -42,6 +42,24 @@ export async function getProfile(userId: string) {
   return data as Profile | null
 }
 
+/**
+ * Whether the signed-in user is banned. Takes the access token because a ban ends the
+ * session, and the client drops its own copy of the token when it finds out.
+ */
+export async function isUserBanned(userId: string, accessToken: string) {
+  try {
+    const { data } = await requireSupabase(supabase)
+      .from('profiles')
+      .select('is_banned')
+      .eq('id', userId)
+      .setHeader('Authorization', `Bearer ${accessToken}`)
+      .maybeSingle()
+    return Boolean(data?.is_banned)
+  } catch {
+    return false
+  }
+}
+
 export async function updateProfile(userId: string, updates: ProfileInput) {
   const client = requireSupabase(supabase)
   const payload: ProfileUpdate = {
